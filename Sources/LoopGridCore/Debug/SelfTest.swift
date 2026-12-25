@@ -1,0 +1,237 @@
+import Foundation
+
+/// Pruebas con respuesta conocida. `LoopGrid selftest` sale con código 1 si alguna falla.
+public enum SelfTest {
+    public static func run(outDir: URL, sampleRate sr: Double = 48000) throws -> [CheckResult] {
+        var out: [CheckResult] = []
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        // 1. Tempo de loops sintéticos.
+        for (bpm, bars) in [(97.0, 2), (128.0, 1), (85.0, 4), (174.0, 2), (120.0, 4), (140.0, 2)] {
+            let b = Synth.drums(bpm: bpm, bars: bars, sampleRate: sr)
+            let t = TempoDetector.detect(b.mono, sampleRate: sr, isLoop: true)
+            out.append(CheckResult("tempo drums \(Int(bpm)) bpm \(bars) comp.",
+                                   pass: abs(t.bpm - bpm) < 0.05 && t.beats == bars * 4, value: t.bpm,
+                                   limit: "±0.05 y \(bars * 4) tiempos",
+                                   "\(t.method), libre \(String(format: "%.2f", t.freeBpm)), \(t.beats ?? -1) tiempos"))
+        }
+
+        // 2. Tonalidad de progresiones sintéticas.
+        for (keyName, bpm) in [("E", 110.0), ("F#m", 92.0), ("Bb", 124.0), ("Cm", 100.0), ("A", 128.0), ("Gm", 90.0)] {
+            let k = MusicalKey.parse(keyName)!
+            let b = Synth.chords(key: k, bpm: bpm, bars: 4, sampleRate: sr)
+            let est = KeyDetector.detect(b.mono, sampleRate: sr)
+            let shift = KeyDetector.bestShift(chroma: est.chroma, target: k).best
+            out.append(CheckResult("tonalidad acordes \(keyName)", pass: est.key == k, value: est.score,
+                                   limit: "= \(keyName)",
+                                   "detectada \(est.key.short) (\(est.confidence)), top \(est.top.map { "\($0.key) \($0.score)" }), "
+                                       + "desplazamiento a la propia \(shift.semitones)"))
+        }
+
+        // 3. Altura de notas sueltas.
+        for midi in [45.17, 40.0 - 0.3, 72.0, 57.0 + 0.08, 33.0, 84.4] {
+            let b = Synth.tone(midi: midi, seconds: 1.2, sampleRate: sr)
+            if let p = PitchDetector.detect(b.mono, sampleRate: sr) {
+                let err = (p.midi - midi) * 100
+                out.append(CheckResult("altura MIDI \(midi)", pass: abs(err) < 5 && p.confidence > 0.5, value: err,
+                                       limit: "±5 cents, confianza > 0.5",
+                                       "\(p.note) \(p.cents)c, \(String(format: "%.1f", p.hz)) Hz, confianza \(String(format: "%.2f", p.confidence))"))
+            } else {
+                out.append(CheckResult("altura MIDI \(midi)", pass: false, "sin detección"))
+            }
+        }
+
+        // 4. Warp: tempo, tonalidad y afinación tras el render.
+        func warpCase(_ label: String, _ source: StereoBuffer, kind: SampleKind, bpm: Double, key: String) throws {
+            let analysis = Analyzer.analyze(source, name: label, forcedKind: kind)
+            let plan = WarpPlanner.plan(analysis: analysis, sourceFrames: source.frames, sampleRate: sr,
+                                        targetBpm: bpm, targetKey: MusicalKey.parse(key)!, autoPitch: true)
+            let warped = try Warper.render(source: source, plan: plan)
+            try AudioIO.writeWAV(warped, to: outDir.appendingPathComponent("warp-\(label).wav"))
+            out.append(CheckResult("warp \(label): plan", pass: true, "\(plan.pitchReason); rate \(String(format: "%.4f", plan.rate))"))
+            out += Checks.warpedClip(source: source, warped: warped, plan: plan, sourceAnalysis: analysis, label: "warp \(label)")
+        }
+        try warpCase("drums97→120", Synth.drums(bpm: 97, bars: 2, sampleRate: sr), kind: .loop, bpm: 120, key: "Am")
+        try warpCase("drums128→100", Synth.drums(bpm: 128, bars: 2, sampleRate: sr), kind: .loop, bpm: 100, key: "Am")
+        try warpCase("E110→G124", Synth.chords(key: MusicalKey.parse("E")!, bpm: 110, bars: 4, sampleRate: sr),
+                     kind: .loop, bpm: 124, key: "G")
+        try warpCase("F#m92→Dm92", Synth.chords(key: MusicalKey.parse("F#m")!, bpm: 92, bars: 4, sampleRate: sr),
+                     kind: .loop, bpm: 92, key: "Dm")
+        try warpCase("A3+17c→C", Synth.tone(midi: 57.17, seconds: 1.2, sampleRate: sr), kind: .oneShot, bpm: 120, key: "C")
+        try warpCase("E2-30c→Am", Synth.tone(midi: 39.7, seconds: 1.2, sampleRate: sr), kind: .oneShot, bpm: 120, key: "Am")
+
+        // 5. Controles negativos: las comprobaciones tienen que cazar un clip roto.
+        let good = Synth.chords(key: MusicalKey.parse("C")!, bpm: 120, bars: 2, sampleRate: sr)
+        let cut = good.slice(0..<(good.frames - Int(0.0123 * sr)))
+        let seamCut = Checks.seamJump(cut).ratio
+        out.append(CheckResult("control: empalme roto se detecta", pass: seamCut >= 1.5, value: seamCut, limit: "≥ 1.5",
+                               "loop recortado 12.3 ms a mitad de ciclo"))
+        let drums = Synth.drums(bpm: 120, bars: 2, sampleRate: sr)
+        var late = StereoBuffer(frames: drums.frames, sampleRate: sr)
+        let shift = Int(0.012 * sr)
+        for i in 0..<drums.frames {
+            late.left[(i + shift) % drums.frames] = drums.left[i]
+            late.right[(i + shift) % drums.frames] = drums.right[i]
+        }
+        let d = Checks.onsetAlignmentMs(source: drums, warped: late, sourceBpm: 120, targetBpm: 120).ms
+        out.append(CheckResult("control: retraso de 12 ms se mide", pass: abs(d - 12) < 2, value: d, limit: "12 ± 2 ms",
+                               "loop desplazado 12 ms a propósito"))
+        var clicky = good
+        clicky.left[good.frames / 2] += 0.6
+        let nClicks = Checks.clicks(clicky).count
+        out.append(CheckResult("control: chasquido se detecta", pass: nClicks >= 1, value: Double(nClicks), limit: "≥ 1",
+                               "impulso de 0.6 a mitad del clip"))
+
+        do {
+            // Un clip "transpuesto +3" que en realidad no se ha movido tiene que suspender.
+            let src = Synth.chords(key: MusicalKey.parse("E")!, bpm: 120, bars: 2, sampleRate: sr)
+            let analysis = Analyzer.analyze(src, name: "control", forcedKind: .loop, useNameHints: false)
+            var plan = WarpPlanner.plan(analysis: analysis, sourceFrames: src.frames, sampleRate: sr, targetBpm: 120,
+                                        targetKey: MusicalKey.parse("E")!, autoPitch: false)
+            plan.semitones = 3
+            plan.cents = 300
+            let caught = Checks.warpedClip(source: src, warped: src, plan: plan, sourceAnalysis: analysis, label: "control")
+                .first { $0.name.hasSuffix("transposición") }
+            out.append(CheckResult("control: transposición no aplicada se detecta", pass: caught?.pass == false,
+                                   value: caught?.value, limit: "la comprobación suspende", caught?.detail ?? "sin comprobación"))
+        }
+
+        // Guardar y abrir: una sesión restaurada tiene que volver a guardarse igual.
+        do {
+            let dir = outDir.appendingPathComponent("sesion-guardada")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let a = dir.appendingPathComponent("a.wav"), b = dir.appendingPathComponent("b.wav")
+            try AudioIO.writeWAV(Synth.drums(bpm: 100, bars: 2, sampleRate: sr), to: a)
+            try AudioIO.writeWAV(Synth.chords(key: MusicalKey.parse("G")!, bpm: 100, bars: 2, sampleRate: sr), to: b)
+            var tracks = (0..<8).map { TrackMix(name: "\($0 + 1)") }
+            tracks[2] = TrackMix(name: "Bajo raro", volumeDb: -7.5, mute: true, solo: false)
+            tracks[5].solo = true
+            let file = SessionController.File(
+                bpm: 97.5, key: "F#m", quantum: 2, masterDb: -1.5, tracks: tracks,
+                slots: [.init(track: 4, scene: 6, path: b.path, kind: .loop, autoPitch: false),
+                        .init(track: 0, scene: 0, path: a.path, kind: nil, autoPitch: true)])
+            var withFx = file
+            var fx = Array(repeating: EffectSetting.defaults, count: 8)
+            fx[3][0] = EffectSetting(kind: .distortion, amount: 0.35)
+            fx[6][2] = EffectSetting(kind: .none, amount: 0)
+            fx[1][1] = EffectSetting(kind: .phaser, amount: 0.6, on: false)
+            withFx.effects = fx
+            let backFx = SessionController.roundTrip(withFx, sampleRate: sr)
+            out.append(CheckResult("sesión: efectos guardados", pass: backFx.normalized().effects == fx,
+                                   "distorsión 35 % en la pista 4, un hueco vacío en la 7 y un phaser apagado en la 2"))
+            let back = SessionController.roundTrip(file, sampleRate: sr)
+            out.append(CheckResult("sesión: guardar y abrir", pass: back.normalized() == file.normalized(),
+                                   back.normalized() == file.normalized() ? "tempo, tonalidad, mezcla y casillas iguales"
+                                       : "distinto: \(back) frente a \(file)"))
+        }
+
+        // Ordenar por densidad: acordes (un ataque por compás) arriba, batería abajo, vacías al final.
+        do {
+            let dir = outDir.appendingPathComponent("densidad")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let drums = dir.appendingPathComponent("drums.wav"), chords = dir.appendingPathComponent("chords.wav")
+            try AudioIO.writeWAV(Synth.drums(bpm: 100, bars: 2, sampleRate: sr), to: drums)
+            try AudioIO.writeWAV(Synth.chords(key: MusicalKey.parse("G")!, bpm: 100, bars: 2, sampleRate: sr), to: chords)
+            let s = SessionController(mixer: Mixer(sampleRate: sr), synchronous: true)
+            s.load(drums, into: SlotID(track: 2, scene: 0))
+            s.load(chords, into: SlotID(track: 2, scene: 3))
+            let dDrums = s.slot(SlotID(track: 2, scene: 0)).analysis?.onsetsPerBeat ?? -1
+            let dChords = s.slot(SlotID(track: 2, scene: 3)).analysis?.onsetsPerBeat ?? -1
+            // Con la batería sonando: tiene que seguir sonando, ya en su casilla nueva.
+            func play(_ seconds: Double) {
+                var l = [Float](repeating: 0, count: 512), r = l
+                for _ in 0..<Int(seconds * sr / 512) {
+                    l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in
+                        s.mixer.render(frames: 512, left: lp.baseAddress!, right: rp.baseAddress!)
+                    } }
+                    s.pump()
+                }
+            }
+            s.launch(SlotID(track: 2, scene: 0))
+            play(3)
+            let before = s.playingSlot[2]
+            let moved = s.sortByDensity(tracks: [2])
+            let rightAway = s.playingSlot[2]
+            play(1)
+            out.append(CheckResult("ordenar con la pista sonando", pass: before == 0 && rightAway == 1 && s.playingSlot[2] == 1,
+                                   "sonaba en \(before ?? -1), tras ordenar \(rightAway ?? -1) y luego \(s.playingSlot[2] ?? -1)"))
+            let names = (0..<3).map { s.slot(SlotID(track: 2, scene: $0)).name }
+            let clipsFollow = s.clipBuffer(SlotID(track: 2, scene: 0)) != nil && s.clipBuffer(SlotID(track: 2, scene: 1)) != nil
+                && s.clipBuffer(SlotID(track: 2, scene: 3)) == nil
+            out.append(CheckResult("ordenar por densidad", pass: names == ["chords", "drums", ""] && moved == 2 && clipsFollow,
+                                   "densidad acordes \(String(format: "%.2f", dChords)), batería \(String(format: "%.2f", dDrums)) "
+                                       + "ataques/tiempo; orden \(names), movidas \(moved ?? -1)"))
+            let again = s.sortByDensity()
+            out.append(CheckResult("ordenar dos veces no mueve nada", pass: again == 0, "movidas \(again ?? -1)"))
+        }
+
+        // Auto impro: misma semilla, misma impro; cambia a compás, suena y no satura.
+        do {
+            let dir = outDir.appendingPathComponent("impro")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let d = dir.appendingPathComponent("drums 100 bpm.wav"), c = dir.appendingPathComponent("chords 100 bpm G.wav")
+            try AudioIO.writeWAV(Synth.drums(bpm: 100, bars: 2, sampleRate: sr), to: d)
+            try AudioIO.writeWAV(Synth.chords(key: MusicalKey.parse("G")!, bpm: 100, bars: 2, sampleRate: sr), to: c)
+            var tracks = (0..<8).map { TrackMix(name: "\($0 + 1)") }
+            tracks[0].name = "Batería"
+            tracks[2].name = "Teclas"
+            let file = SessionController.File(bpm: 100, key: "G", quantum: 4, masterDb: -3, tracks: tracks,
+                                              slots: [.init(track: 0, scene: 0, path: d.path, kind: .loop, autoPitch: true),
+                                                      .init(track: 2, scene: 0, path: c.path, kind: .loop, autoPitch: true)])
+            let a = try ImproRender.run(file: file, name: "prueba", minutes: 0.6, seed: 7, out: dir.appendingPathComponent("a.m4a"), sampleRate: sr)
+            let b = try ImproRender.run(file: file, name: "prueba", minutes: 0.6, seed: 7, out: dir.appendingPathComponent("b.m4a"), sampleRate: sr)
+            let same = a.events.map(\.detail) == b.events.map(\.detail)
+            let launches = a.events.filter { $0.kind == "frase" || $0.kind == "variación" }
+            out.append(CheckResult("impro: misma semilla, misma impro", pass: same && !launches.isEmpty,
+                                   "\(a.events.count) decisiones; primera: \(launches.first?.detail ?? "ninguna")"))
+            // "Saturando" = muestras en la rodilla del limitador suave (> -2 dBFS); unas pocas son normales.
+            let clipped = a.phrases.map(\.clipped).reduce(0, +)
+            let loud = a.phrases.allSatisfy { $0.rmsDb > -40 } && Double(clipped) < 0.001 * 0.6 * 60 * sr
+            out.append(CheckResult("impro: suena y no satura", pass: loud, value: a.phrases.map(\.rmsDb).min(),
+                                   limit: "> -40 dB y < 0,1 % en el limitador",
+                                   "\(a.phrases.count) frases, nota \(a.score)/100, \(clipped) muestras en el limitador"))
+        }
+
+        // AUTO en directo, estrellas y graves.
+        out += try ImproTest.run(outDir: outDir, sampleRate: sr)
+
+        // 6. Sesión completa en diferido.
+        let sc = Scenario(
+            name: "selftest-sesion", sampleRate: sr, bpm: 120, key: "G", quantum: 4, seconds: 20,
+            slots: [
+                .init(track: 0, scene: 0, synth: .init(type: "drums", bpm: 97, bars: 2)),
+                .init(track: 1, scene: 0, synth: .init(type: "chords", bpm: 110, bars: 4, key: "E")),
+                .init(track: 1, scene: 1, synth: .init(type: "chords", bpm: 130, bars: 2, key: "Dm")),
+                .init(track: 2, scene: 0, synth: .init(type: "tone", midi: 57.17, seconds: 1.2)),
+                .init(track: 3, scene: 1, synth: .init(type: "drums", bpm: 140, bars: 1)),
+            ],
+            actions: [
+                .init(t: 0, do: "launchScene", scene: 0),
+                .init(t: 3.1, do: "launch", track: 1, scene: 1),
+                .init(t: 5.0, do: "launch", track: 3, scene: 1),
+                .init(t: 6.0, do: "tempo", bpm: 126),
+                .init(t: 9.0, do: "key", key: "C"),
+                .init(t: 10.5, do: "mute", track: 0, on: true),
+                .init(t: 12.0, do: "mute", track: 0, on: false),
+                .init(t: 13.0, do: "launch", track: 2, scene: 0),
+                .init(t: 15.0, do: "stop", track: 1),
+                .init(t: 18.0, do: "stopAll"),
+            ]
+        )
+        let report = try ScenarioRunner.runOffline(sc, outDir: outDir.appendingPathComponent("sesion"), dumpClips: true)
+        out += report.checks.map { var c = $0; c.name = "sesión: " + c.name; return c }
+        let swaps = report.events.filter { $0.kind == "clipSwapped" }.count
+        out.append(CheckResult("sesión: re-warp en caliente", pass: swaps >= 2, value: Double(swaps), limit: "≥ 2",
+                               "clips cambiados en caliente tras tempo y tonalidad"))
+
+        // Página PADS: golpes, patrón, cuantización, swing, choke, REPEAT, trozos y lecciones.
+        out += DrumsTest.run()
+        // Parecidos y sugerencias («¿Y ahora?»), con samples sintéticos en la carpeta de salida.
+        out += SimilarTest.quick(outDir: outDir)
+        // PAISAJES: guardar, no duplicar, lanzar, la nota, el empalme, el disco y el protocolo.
+        out += LandscapeTest.run(outDir: outDir)
+        // Buscar con frases normales: el intérprete solo (sin índice; el resto en `search-test`).
+        out += SearchTest.parserChecks()
+        return out
+    }
+}

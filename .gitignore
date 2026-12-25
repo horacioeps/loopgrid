@@ -1,0 +1,10 @@
+.build/
+build/
+.swiftpm/
+.DS_Store
+__pycache__/
+*.env
+*.xcodeproj/
+ipad/Sources/Info.plist
+ipad/phone/Info.plist
+.claude/

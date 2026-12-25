@@ -1,0 +1,23 @@
+{
+  "name": "sintetico-basico",
+  "bpm": 120, "key": "G", "quantum": 4, "seconds": 16,
+  "slots": [
+    {"track": 0, "scene": 0, "synth": {"type": "drums", "bpm": 97, "bars": 2}},
+    {"track": 1, "scene": 0, "synth": {"type": "chords", "bpm": 110, "bars": 4, "key": "E"}},
+    {"track": 1, "scene": 1, "synth": {"type": "chords", "bpm": 130, "bars": 2, "key": "Dm"}},
+    {"track": 2, "scene": 0, "synth": {"type": "tone", "midi": 57.17, "seconds": 1.2}},
+    {"track": 3, "scene": 1, "synth": {"type": "drums", "bpm": 140, "bars": 1}}
+  ],
+  "actions": [
+    {"t": 0.5, "do": "volume", "track": 0, "db": -6},
+    {"t": 0.6, "do": "launchScene", "scene": 0},
+    {"t": 3.1, "do": "launch", "track": 1, "scene": 1},
+    {"t": 5.0, "do": "launchScene", "scene": 1},
+    {"t": 6.0, "do": "tempo", "bpm": 126},
+    {"t": 8.0, "do": "key", "key": "C"},
+    {"t": 9.5, "do": "mute", "track": 3, "on": true},
+    {"t": 10.5, "do": "solo", "track": 1, "on": true},
+    {"t": 12.0, "do": "launch", "track": 2, "scene": 0},
+    {"t": 13.0, "do": "stop", "track": 1}
+  ]
+}

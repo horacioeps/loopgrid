@@ -1,0 +1,37 @@
+# HUB de LoopGrid: /etc/systemd/system/loopgrid-hub.service
+# Los tokens van en /etc/loopgrid-hub.env (root, 600): LOOPGRID_HUB_TOKENS=ipad:…,mac:…
+[Unit]
+Description=LoopGrid HUB (almacén de loops y sesiones para el iPad)
+After=network.target
+
+[Service]
+User=loopgrid
+Group=loopgrid
+EnvironmentFile=/etc/loopgrid-hub.env
+Environment=LOOPGRID_HUB_ROOT=/home/loopgrid/hub
+Environment=LOOPGRID_HUB_HOST=127.0.0.1
+Environment=LOOPGRID_HUB_PORT=8796
+Environment=LOOPGRID_HUB_MAX_MB=2000
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/loopgrid/app/loopgrid_hub.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+# Solo escribe en su almacén.
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/loopgrid/hub
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

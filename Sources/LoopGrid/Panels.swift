@@ -1,0 +1,470 @@
+import AppKit
+import LoopGridCore
+import LoopGridPadsUI
+import SwiftUI
+
+/// Lo que sale encima de la ventana: efectos de una pista, tono, cuantizar y sesión
+/// (`KeyboardMap.Panel`). Uno a la vez; mientras está abierto, el teclado es suyo (sus teclas van
+/// pintadas dentro) y el resto se oscurece. Esc, clic fuera o su botón otra vez lo cierran.
+///
+/// Van dentro de la ventana y no en un popover de AppKit: así las teclas no dependen de qué
+/// ventana tenga el foco y `ui-snapshot --panel` los pinta sin enseñar nada.
+
+extension View {
+    /// Dónde está el botón de un panel (para sacarlo pegado a él): `LGAnchorKey`, compartida con las
+    /// vistas del iPad (el banco de PADS, las lecciones, TRAVESÍA).
+    func panelAnchor(_ panel: KeyboardMap.Panel) -> some View {
+        lgAnchor(panel.anchorID)
+    }
+
+    func panelChrome() -> some View {
+        clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.22), lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
+    }
+}
+
+/// La capa de encima: fondo oscurecido (clic: cerrar) y el panel abierto junto a su botón.
+struct PanelLayer: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var keys = KeyboardMap.shared
+    let anchors: [String: Anchor<CGRect>]
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let p = keys.panel, p.overlays, p.kind != .fx || model.page == .clips {
+                ZStack(alignment: .topLeading) {
+                    // «Menú de un clip»: sin oscurecer, que se vean las teclas de los clips.
+                    Color.black.opacity(p == .clipPick ? 0.08 : 0.3)
+                        .contentShape(Rectangle())
+                        .onTapGesture { keys.panel = nil }
+                    PanelPlacement(anchor: anchors[p.anchorID].map { proxy[$0] }, above: p.above) {
+                        content(p).panelChrome()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ p: KeyboardMap.Panel) -> some View {
+        switch p {
+        case .fx(let t): FXPanel(session: model.visibleSession, track: t)
+        case .tonic: TonicPanel(model: model, session: model.session)
+        case .quantum: QuantumPanel(session: model.session)
+        case .session: SessionPanel(model: model, session: model.session)
+        case .clipPick: ClipPickPanel()
+        case .slot(let id): SlotPanel(model: model, session: model.visibleSession, id: id)
+        case .list(let kind): ListPanel(model: model, kind: kind)
+        case .link: LinkPanel(model: model, hub: model.controller, mirror: model.mirror)
+        case .sequence(let t): SequencePanel(model: model, session: model.visibleSession, track: t)
+        case .share: SharePanel(model: model, share: model.share)
+        case .select: EmptyView()
+        }
+    }
+}
+
+/// Coloca el panel debajo de su botón (o encima, el de efectos, que sale del mezclador), sin
+/// salirse de la ventana. Sin botón a la vista, centrado arriba.
+struct PanelPlacement: Layout {
+    let anchor: CGRect?
+    let above: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let v = subviews.first else { return }
+        let s = v.sizeThatFits(.unspecified)
+        let a = anchor ?? CGRect(x: bounds.width / 2, y: 40, width: 0, height: 0)
+        var x = above || anchor == nil ? a.midX - s.width / 2 : a.minX
+        var y = above ? a.minY - 8 - s.height : a.maxY + 8
+        // Si no cabe por ese lado, por el otro.
+        if !above, y + s.height > bounds.height - 8, a.minY - 8 - s.height >= 8 { y = a.minY - 8 - s.height }
+        if above, y < 8, a.maxY + 8 + s.height <= bounds.height - 8 { y = a.maxY + 8 }
+        x = min(max(8, x), max(8, bounds.width - s.width - 8))
+        y = min(max(8, y), max(8, bounds.height - s.height - 8))
+        v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), anchor: .topLeading, proposal: ProposedViewSize(s))
+    }
+}
+
+/// Título del panel, y a la derecha cerrar (con su tecla, esc).
+struct PanelHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.lg(size: 13, weight: .semibold)).lineLimit(1)
+            Spacer(minLength: 16)
+            KeyHint(.closePanel)
+            Button { KeyboardMap.shared.panel = nil } label: {
+                Image(systemName: "xmark").font(.lg(size: 10, weight: .bold)).foregroundColor(Palette.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Cerrar (esc)")
+        }
+    }
+}
+
+/// Botón de la barra de arriba que abre un panel (tono, cuantizar): el valor y la flechita.
+struct PanelButton: View {
+    @ObservedObject private var keys = KeyboardMap.shared
+    let panel: KeyboardMap.Panel
+    let title: String
+    var weight: Font.Weight = .medium
+
+    var body: some View {
+        Button { keys.toggle(panel) } label: {
+            HStack(spacing: 4) {
+                Text(title).font(.lg(size: 12, weight: weight)).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.lg(size: 9))
+            }
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 4).fill(keys.panel == panel ? Palette.clip : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .panelAnchor(panel)
+    }
+}
+
+/// Tono: las 12 notas en la fila de los números (1 = C … ¡ = B), como en el teclado.
+struct TonicPanel: View {
+    let model: AppModel
+    @ObservedObject var session: SessionController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PanelHeader(title: "Tono")
+            HStack(spacing: 4) {
+                ForEach(0..<12, id: \.self) { pc in
+                    VStack(spacing: 4) {
+                        Chip(title: NoteName.pitchClass(pc), selected: session.key.tonic == pc, hue: nil) {
+                            session.setKey(MusicalKey(tonic: pc, mode: session.key.mode))
+                            KeyboardMap.shared.panel = nil
+                        }
+                        .frame(width: lgs(44))
+                        KeyHint(.pickTonic(pc))
+                    }
+                }
+            }
+            Text("Escala por la que se sube o baja cada clip (menú del clip, + y −)").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(lgs(138)), spacing: 4), count: 4), spacing: 6) {
+                ForEach(Array(ScaleKind.allCases.enumerated()), id: \.offset) { i, k in
+                    HStack(spacing: 4) {
+                        Chip(title: k.title, selected: session.scale == k, hue: nil) { model.eachDeck { $0.setScale(k) } }
+                        KeyHint(.ui("scale.\(i)")).frame(width: lgs(18))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+}
+
+/// Cuantizar: cuándo entra lo que se lanza (1 = nada … 5 = 2 compases).
+struct QuantumPanel: View {
+    @ObservedObject var session: SessionController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PanelHeader(title: "Cuantizar")
+            HStack(spacing: 4) {
+                ForEach(KeyboardMap.quanta.indices, id: \.self) { i in
+                    let q = KeyboardMap.quanta[i]
+                    VStack(spacing: 4) {
+                        Chip(title: TopBar.quantumTitle(q), selected: session.quantum == q, hue: nil) {
+                            session.setQuantum(q)
+                            KeyboardMap.shared.panel = nil
+                        }
+                        .frame(width: lgs(90))
+                        KeyHint(.pickQuantum(i))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+}
+
+/// Sesión: lo del antiguo menú, cada cosa con su letra, y las guardadas (↑ ↓ y ⏎).
+struct SessionPanel: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var session: SessionController
+    @ObservedObject private var keys = KeyboardMap.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PanelHeader(title: "Sesión · \(model.title)")
+            VStack(alignment: .leading, spacing: 1) {
+                row(.sessionNew, "Nueva")
+                row(.sessionOpen, "Abrir…")
+                row(.sessionSave, "Guardar")
+                row(.sessionSaveAs, "Guardar como…")
+                row(.sessionSort, "Ordenar todas las columnas por densidad")
+                row(.sessionAutoSort, "Ordenar siempre por densidad", check: session.autoSort)
+                    .help("En cada columna: arriba los loops con menos notas, abajo los más densos; las vacías al final")
+                row(.sessionFolder, "Mostrar carpeta de sesiones")
+                row(.ui("export.sounding"), "Exportar a Ableton solo lo que suena…", disabled: model.exporting)
+                row(.sessionExport, model.exporting ? "Exportando…" : "Exportar a Ableton Live…", disabled: model.exporting)
+            }
+            Divider()
+            HStack(spacing: 4) {
+                Text("Guardadas (\(model.savedSessions.count))")
+                    .font(.lg(size: 11, weight: .semibold)).foregroundColor(Palette.secondary)
+                Spacer(minLength: 8)
+                KeyHint(.sessionMove(-1))
+                KeyHint(.sessionMove(1))
+                Text("elegir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                KeyHint(.sessionPick).padding(.leading, 4)
+                Text("abrir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(model.savedSessions.enumerated()), id: \.offset) { i, url in
+                            Button {
+                                keys.panel = nil
+                                DispatchQueue.main.async { model.open(url) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(url.deletingPathExtension().lastPathComponent).font(.lg(size: 12)).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if url == model.currentURL {
+                                        Text("abierta").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                                    }
+                                }
+                                .padding(.horizontal, 8)
+                                .frame(height: lgs(22))
+                                .background(RoundedRectangle(cornerRadius: 4).fill(i == keys.sessionCursor ? Palette.clip : Color.clear))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .id(i)
+                        }
+                    }
+                }
+                .frame(height: lgs(300))
+                .onAppear { proxy.scrollTo(keys.sessionCursor, anchor: .center) }
+                .onChange(of: keys.sessionCursor) { _, v in proxy.scrollTo(v, anchor: .center) }
+            }
+        }
+        .padding(14)
+        .frame(width: lgs(420))
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+
+    private func row(_ action: KeyboardMap.Action, _ title: String, check: Bool? = nil, disabled: Bool = false) -> some View {
+        Button { keys.perform(action, model: model) } label: {
+            HStack(spacing: 8) {
+                KeyHint(action).frame(minWidth: lgs(18), alignment: .leading)
+                if let check {
+                    Image(systemName: check ? "checkmark.square.fill" : "square").font(.lg(size: 11))
+                }
+                Text(title).font(.lg(size: 12)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: lgs(22))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.5 : 1)
+    }
+}
+
+/// «Menú de un clip» (↓): primero la tecla del clip; luego sale lo de su clic derecho.
+struct ClipPickPanel: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PanelHeader(title: "Menú de un clip")
+            Text("Pulsa la tecla del clip (con ⇧ las escenas 5-8): sale lo mismo que con el clic derecho, cada cosa con su letra.")
+                .font(.lg(size: 12)).foregroundColor(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: lgs(360))
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+}
+
+/// Lo del clic derecho de una casilla, con letras.
+struct SlotPanel: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var session: SessionController
+    @ObservedObject private var keys = KeyboardMap.shared
+    let id: SlotID
+
+    var body: some View {
+        let info = session.slot(id)
+        let ready = info.status == .ready
+        let file = info.path != nil
+        VStack(alignment: .leading, spacing: 8) {
+            PanelHeader(title: "\(session.mix[id.track].name) · escena \(id.scene + 1)")
+            Text(info.status == .empty ? "vacía" : SlotInfo.displayName(info.name))
+                .font(.lg(size: 11)).foregroundColor(Palette.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                row("slot.load", "Cargar sample…")
+                row("slot.scratch", "Scratch", enabled: ready)
+                if let m = session.dupes.mark(id) {
+                    row("slot.distinct", "Cambiar por uno distinto (se parece a la escena \(m.of + 1), \(m.pct) %)")
+                }
+                row("slot.morph", morphTitle, enabled: ready)
+                row("slot.morphBars", "Compases del fundido: \(session.clipMorph.bars)")
+                row("slot.seq", "Secuencias de la columna…")
+                Divider().padding(.vertical, 3)
+                HStack(spacing: 6) {
+                    degree("slot.degree-", "−", file)
+                    degree("slot.degree+", "+", file)
+                    degree("slot.degree0", "0", file && info.degree != 0)
+                    Text("Tono en la escala: " + session.degreeText(id)).font(.lg(size: 12)).lineLimit(1).opacity(file ? 1 : 0.45)
+                }
+                .padding(.horizontal, 6).frame(height: lgs(24))
+                row("slot.scale", "Escala: \(session.scale.title)")
+                Divider().padding(.vertical, 3)
+                row("slot.kind", "Tipo: " + kindTitle(info.kindOverride), enabled: file)
+                row("slot.autoPitch", "Ajustar tono automáticamente", check: info.autoPitch, enabled: file)
+                row("slot.finder", "Mostrar en el Finder", enabled: file)
+                row("slot.copy", "Copiar análisis (JSON)", enabled: file)
+                row("slot.arm", session.drums.armed == id ? "Desarmar" : "Armar para trocear en los pads", enabled: ready)
+                row("slot.mark", model.selection.contains(track: id.track, scene: id.scene) ? "Quitar de SELEC" : "Marcar para SELEC",
+                    enabled: ready)
+                row("slot.clear", "Vaciar casilla", enabled: info.status != .empty)
+                Divider().padding(.vertical, 3)
+                row("slot.rename", "Renombrar la pista…")
+                row("slot.sort", "Ordenar la columna por densidad (menos notas arriba)")
+            }
+        }
+        .padding(14)
+        .frame(width: lgs(480))
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+
+    static let morphBarChoices = [1, 2, 4, 8, 16, 32]
+
+    /// Lo que va a pasar al fundir: directo o con un puente.
+    private var morphTitle: String {
+        guard session.transportPlaying, let from = session.playingSlot[id.track] else { return "Fundir con este (ahora no suena nada: entra sin más)" }
+        guard from != id.scene else { return "Fundir con este (ya es el que suena)" }
+        let via = session.clipMorph.bridge(track: id.track, from: from, to: id.scene)
+        return "Fundir la escena \(from + 1) con esta" + (via.map { ", pasando por la \($0 + 1)" } ?? "")
+    }
+
+    private func degree(_ key: String, _ title: String, _ enabled: Bool) -> some View {
+        Button { keys.perform(.ui(key), model: model) } label: {
+            HStack(spacing: 3) { Text(title); KeyHint(.ui(key)) }.barChip()
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.45)
+    }
+
+    private func kindTitle(_ k: SampleKind?) -> String {
+        switch k {
+        case .none: return "automático"
+        case .some(.loop): return "loop"
+        case .some(.oneShot): return "one-shot"
+        }
+    }
+
+    private func row(_ key: String, _ title: String, check: Bool? = nil, enabled: Bool = true) -> some View {
+        Button { keys.perform(.ui(key), model: model) } label: {
+            HStack(spacing: 8) {
+                KeyHint(.ui(key)).frame(minWidth: lgs(22), alignment: .leading)
+                if let check { Image(systemName: check ? "checkmark.square.fill" : "square").font(.lg(size: 11)) }
+                Text(title).font(.lg(size: 12)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: lgs(22))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+/// Una lista para elegir con ↑ ↓ y ⏎ (o con clic): bancos de PADS, lecciones, origen y destino de TRAVESÍA.
+struct ListPanel: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var keys = KeyboardMap.shared
+    @ObservedObject private var drums: DrumController
+    @ObservedObject private var scapes: LandscapeRecorder
+    let kind: KeyboardMap.Panel.ListKind
+
+    init(model: AppModel, kind: KeyboardMap.Panel.ListKind) {
+        self.model = model
+        self.kind = kind
+        drums = model.session.drums
+        scapes = model.session.scapes
+    }
+
+    private var title: String {
+        switch kind {
+        case .kit: return "Banco de sonidos"
+        case .lesson: return "Aprender: lecciones"
+        case .travelFrom: return "TRAVESÍA desde"
+        case .travelTo: return "TRAVESÍA hasta"
+        case .decks: return "DOS PLATOS"
+        }
+    }
+
+    var body: some View {
+        let entries = keys.listEntries(kind, model: model)
+        VStack(alignment: .leading, spacing: 8) {
+            PanelHeader(title: title)
+            HStack(spacing: 4) {
+                KeyHint(.ui("list.up"))
+                KeyHint(.ui("list.down"))
+                Text("elegir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                KeyHint(.ui("list.pick")).padding(.leading, 4)
+                Text("aceptar").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                Spacer(minLength: 0)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
+                            if e.header {
+                                Text(e.title).font(.lg(size: 11, weight: .semibold)).foregroundColor(Palette.secondary)
+                                    .padding(.top, 6).padding(.horizontal, 6).id(i)
+                            } else {
+                                Button {
+                                    keys.panel = nil
+                                    e.run()
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "checkmark").font(.lg(size: 10, weight: .bold)).opacity(e.checked ? 1 : 0)
+                                        Text(e.title).font(.lg(size: 12)).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                    }
+                                    .padding(.horizontal, 6)
+                                    .frame(height: lgs(22))
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(i == keys.listCursor ? Palette.clip : Color.clear))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .id(i)
+                            }
+                        }
+                    }
+                }
+                .frame(height: min(lgs(340), CGFloat(entries.count) * lgs(23) + 8))
+                .onAppear { proxy.scrollTo(keys.listCursor, anchor: .center) }
+                .onChange(of: keys.listCursor) { _, v in proxy.scrollTo(v, anchor: .center) }
+            }
+        }
+        .padding(14)
+        .frame(width: lgs(380))
+        .foregroundColor(Palette.text)
+        .background(Palette.background)
+    }
+}

@@ -1,0 +1,280 @@
+import Foundation
+import Network
+
+/// Puerto en el que la app del iPad espera la conexión por el cable USB.
+public extension RemoteProtocol {
+    static let usbPort: UInt16 = 47_821
+}
+
+/// Una conexión: mensajes de una línea de JSON en cada sentido. Todo en la cola principal.
+///
+/// Va sobre la red (NWConnection) o sobre un socket ya abierto: el canal por el cable USB
+/// que da `usbmuxd` en el Mac es un descriptor de fichero, no algo que Network sepa adoptar.
+public final class RemoteLink: @unchecked Sendable {
+    public let connection: NWConnection?
+    public var onMessage: ((RemoteMessage) -> Void)?
+    public var onState: ((NWConnection.State) -> Void)?
+    /// "wifi", "cable" (red sobre USB-C o Ethernet), "usb" (canal de usbmuxd) o "red".
+    /// En las conexiones de red se decide al conectar, mirando la interfaz que usa.
+    public private(set) var transport: String
+    public var peerDescription: String
+    /// Un iPad en Autónomo: no quiere el estado ni los medidores del Mac (suena él).
+    public var standalone = false
+    private var buffer = Data()
+    private var fd: Int32 = -1
+    private var readSource: DispatchSourceRead?
+    private let writeQueue = DispatchQueue(label: "loopgrid.link.write")
+    private var closed = false
+
+    public init(connection: NWConnection) {
+        self.connection = connection
+        transport = "wifi"
+        peerDescription = "\(connection.endpoint)"
+    }
+
+    /// Sobre un socket ya conectado (el cable USB). La conexión se queda con el descriptor.
+    public init(socket fd: Int32, description: String) {
+        connection = nil
+        self.fd = fd
+        transport = "usb"
+        peerDescription = description
+    }
+
+    /// TCP sin Nagle: una pulsación no puede esperar a juntarse con otras. Sin conexión
+    /// directa entre aparatos (AWDL): hace que el chip wifi salte de canal y la latencia
+    /// pasaba de 27 ms de media a 83, con picos de 300.
+    public static var parameters: NWParameters {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 5
+        let p = NWParameters(tls: nil, tcp: tcp)
+        p.includePeerToPeer = false
+        return p
+    }
+
+    public static func connect(to endpoint: NWEndpoint) -> RemoteLink {
+        RemoteLink(connection: NWConnection(to: endpoint, using: parameters))
+    }
+
+    public func start() {
+        if let connection {
+            connection.stateUpdateHandler = { [weak self] state in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if case .ready = state, let path = connection.currentPath {
+                        self.transport = path.usesInterfaceType(.wiredEthernet) ? "cable"
+                            : path.usesInterfaceType(.wifi) ? "wifi" : "red"
+                    }
+                    self.onState?(state)
+                }
+            }
+            connection.start(queue: .main)
+            receive()
+            return
+        }
+        var one: Int32 = 1
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        source.setEventHandler { [weak self] in self?.readSocket() }
+        source.resume()
+        readSource = source
+        DispatchQueue.main.async { self.onState?(.ready) }
+    }
+
+    public func cancel() {
+        if let connection {
+            connection.cancel()
+            return
+        }
+        closeSocket()
+    }
+
+    public func send(_ message: RemoteMessage) {
+        guard let data = message.encoded() else { return }
+        send(data: data)
+    }
+
+    public func send(data: Data) {
+        if let connection {
+            connection.send(content: data, completion: .contentProcessed { _ in })
+            return
+        }
+        let fd = self.fd
+        writeQueue.async { [weak self] in
+            data.withUnsafeBytes { raw in
+                var off = 0
+                while off < raw.count {
+                    let n = Darwin.write(fd, raw.baseAddress! + off, raw.count - off)
+                    if n <= 0 {
+                        DispatchQueue.main.async { self?.closeSocket() }
+                        return
+                    }
+                    off += n
+                }
+            }
+        }
+    }
+
+    private func consume(_ data: Data) {
+        buffer.append(data)
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<nl]
+            buffer.removeSubrange(buffer.startIndex...nl)
+            if let msg = RemoteMessage.decode(Data(line)) { onMessage?(msg) }
+        }
+    }
+
+    private func receive() {
+        connection?.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let data, !data.isEmpty { consume(data) }
+            if isComplete || error != nil {
+                connection?.cancel()
+                return
+            }
+            receive()
+        }
+    }
+
+    private func readSocket() {
+        var chunk = [UInt8](repeating: 0, count: 1 << 16)
+        let n = Darwin.read(fd, &chunk, chunk.count)
+        if n > 0 {
+            consume(Data(chunk[0..<n]))
+        } else {
+            closeSocket()
+        }
+    }
+
+    private func closeSocket() {
+        guard !closed, fd >= 0 else { return }
+        closed = true
+        readSource?.cancel()
+        readSource = nil
+        Darwin.close(fd)
+        onState?(.cancelled)
+    }
+}
+
+/// El lado del Mac: escucha, se anuncia por Bonjour y reparte mensajes a los iPads conectados.
+public final class RemoteServer: @unchecked Sendable {
+    public private(set) var links: [RemoteLink] = []
+    public var onCommand: ((RemoteCommand, RemoteLink) -> Void)?
+    /// Un iPad nuevo: hay que mandarle el estado completo.
+    public var onConnect: ((RemoteLink) -> Void)?
+    /// Se fue (se desenchufó, cerró la app, perdió la wifi).
+    public var onDisconnect: ((RemoteLink) -> Void)?
+    /// Saludó: ya se sabe si está en Mando o en Autónomo (`link.standalone`).
+    public var onHello: ((RemoteHello, RemoteLink) -> Void)?
+    /// Launch Control y JUNTOS (`LinkProtocol.swift`).
+    public var onPeerMessage: ((RemoteMessage, RemoteLink) -> Void)?
+    public var onLog: ((String, [String: Any]) -> Void)?
+    /// Ida y vuelta medida desde el Mac, en ms, por enlace.
+    public var onLatency: ((RemoteLink, Double) -> Void)?
+    private var listener: NWListener?
+    public private(set) var port: UInt16 = 0
+    /// Ya escucha, en este puerto.
+    public var onPort: ((UInt16) -> Void)?
+
+    public init() {}
+
+    /// port 0: cualquiera libre. `advertise`: anunciarse por Bonjour con este nombre. `type`: el
+    /// servicio Bonjour (el del mando de paisajes del iPad 2 es otro, `ScapeRemote.serviceType`).
+    public func start(port: UInt16 = RemoteProtocol.defaultPort, advertise name: String?,
+                      type: String = RemoteProtocol.serviceType) throws {
+        let listener = try NWListener(using: RemoteLink.parameters, on: port == 0 ? .any : NWEndpoint.Port(rawValue: port)!)
+        if let name { listener.service = NWListener.Service(name: name, type: type) }
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            if case .ready = state {
+                self.port = listener.port?.rawValue ?? 0
+                self.onPort?(self.port)
+            }
+            self.onLog?("servidor", ["state": "\(state)", "port": Int(listener.port?.rawValue ?? 0)])
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            DispatchQueue.main.async { self?.adopt(RemoteLink(connection: conn)) }
+        }
+        listener.start(queue: .main)
+        self.listener = listener
+    }
+
+    public func stop() {
+        listener?.cancel()
+        links.forEach { $0.cancel() }
+        links.removeAll()
+    }
+
+    /// Mete un enlace ya creado (de la red o del cable) en la lista de iPads conectados.
+    public func adopt(_ link: RemoteLink) {
+        link.onMessage = { [weak self, weak link] msg in
+            guard let self, let link else { return }
+            switch msg {
+            case .command(let c): onCommand?(c, link)
+            case .ping(let t): link.send(.pong(t))
+            case .hello(let h):
+                link.standalone = h.mode == "standalone"
+                onLog?("hola", ["name": h.name, "mode": h.mode, "version": h.version, "transport": link.transport])
+                onHello?(h, link)
+            case .launchControl, .mirror: onPeerMessage?(msg, link)
+            case .pong(let t): onLatency?(link, (Date().timeIntervalSince1970 - t) * 1000)
+            default: break
+            }
+        }
+        link.onState = { [weak self, weak link] state in
+            guard let self, let link else { return }
+            switch state {
+            case .ready:
+                onLog?("conectado", ["peer": link.peerDescription, "transport": link.transport])
+                onConnect?(link)
+            case .failed, .cancelled:
+                let known = links.contains { $0 === link }
+                links.removeAll { $0 === link }
+                if known { onDisconnect?(link) }
+                onLog?("desconectado", ["peer": link.peerDescription, "transport": link.transport, "clients": links.count])
+            default: break
+            }
+        }
+        links.append(link)
+        link.start()
+    }
+
+    public func broadcast(_ message: RemoteMessage) {
+        let to = links.filter { !$0.standalone }
+        guard !to.isEmpty, let data = message.encoded() else { return }
+        for l in to { l.send(data: data) }
+    }
+}
+
+/// El lado del iPad: busca Macs con LoopGrid en la red local.
+public final class RemoteBrowser: @unchecked Sendable {
+    public struct Found: Identifiable, Hashable, Sendable {
+        public var id: String { name }
+        public var name: String
+        public var endpoint: NWEndpoint
+    }
+
+    public var onChange: (([Found]) -> Void)?
+    private var browser: NWBrowser?
+
+    public init() {}
+
+    public func start() {
+        let b = NWBrowser(for: .bonjour(type: RemoteProtocol.serviceType, domain: nil), using: RemoteLink.parameters)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            let found = results.compactMap { r -> Found? in
+                if case .service(let name, _, _, _) = r.endpoint { return Found(name: name, endpoint: r.endpoint) }
+                return nil
+            }.sorted { $0.name < $1.name }
+            DispatchQueue.main.async { self?.onChange?(found) }
+        }
+        b.start(queue: .main)
+        browser = b
+    }
+
+    public func stop() {
+        browser?.cancel()
+    }
+}

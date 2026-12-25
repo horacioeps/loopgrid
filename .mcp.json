@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "loopgrid": {
+      "command": "/Applications/LoopGrid.app/Contents/MacOS/LoopGrid",
+      "args": ["mcp"]
+    }
+  }
+}
