@@ -17,8 +17,15 @@ public struct SampleAnalysis: Codable, Sendable {
     public var nameKey: String?
     /// El nombre indica percusión (drum, perc, hat...): no se transpone.
     public var percussiveByName = false
-    /// Ataques por tiempo: la "densidad de notas" con la que se ordenan las columnas.
+    /// Ataques por tiempo: la "densidad de notas".
     public var onsetsPerBeat: Double?
+    /// Lo fuerte que se oye, en LUFS (ITU-R BS.1770, sin puertas).
+    public var loudness: Double?
+    /// Golpes o notas por tiempo, contados por bandas (`Loudness.notes`). `onsetsPerBeat` es la medida de antes, con la que
+    /// están ajustados AUTO, los paisajes y el índice: esos siguen con ella.
+    public var notesPerBeat: Double?
+    /// Con lo que se ordenan las columnas: lo fuerte que se oye más lo lleno que va de notas.
+    public var intensity: Double? { loudness.map { Loudness.intensity(lufs: $0, notesPerBeat: notesPerBeat) } }
     public var ms: Double
 }
 
@@ -97,6 +104,8 @@ public enum Analyzer {
                 analysis.key = key
                 let beats = tempo.beats.map(Double.init) ?? buffer.duration * tempo.bpm / 60
                 analysis.onsetsPerBeat = Double(Checks.onsets(mono, sampleRate: buffer.sampleRate).count) / max(1, beats)
+                analysis.loudness = Loudness.lufs(buffer)
+                analysis.notesPerBeat = Double(Loudness.notes(mono, sampleRate: buffer.sampleRate)) / max(1, beats)
             case .oneShot:
                 analysis.pitch = PitchDetector.detect(mono, sampleRate: buffer.sampleRate)
             }

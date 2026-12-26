@@ -137,10 +137,10 @@ struct LandscapesPageBody: View {
             }
             // MORPHING (o una travesía con «Crossfade»): el crossfader mientras dura.
             if let t = scapes.travel, t.playing, t.fader != nil {
-                MorphFader(travel: t, all: scapes, font: metrics.font, send: send)
+                MorphFader(travel: t, all: scapes, font: metrics.font, send: send).lgManual("morphing")
             }
             if ui.showTravel && !scapes.scapes.isEmpty {
-                TravelPanel(all: scapes, slots: slots, trackNames: trackNames, font: metrics.font, send: send) { ui.showTravel = false }
+                TravelPanel(all: scapes, slots: slots, trackNames: trackNames, font: metrics.font, send: send) { ui.showTravel = false }.lgManual("travesia")
             }
             keysLegend
             footer
@@ -181,9 +181,11 @@ struct LandscapesPageBody: View {
     private var header: some View {
         HStack(spacing: 12) {
             Text("PAISAJES").font(.lg(size: metrics.font + 2, weight: .bold))
+                .lgHelp("Un paisaje es una foto de lo que suena: qué clip hay en cada pista. Se guarda solo cuando algo suena igual 4 compases.")
             Text("\(scapes.scapes.count) paisaje\(scapes.scapes.count == 1 ? "" : "s")")
                 .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                 .lineLimit(1)
+                .lgHelp("Cuántos paisajes hay guardados de esta canción. Las otras canciones tienen los suyos.")
             // Te gusta lo que suena: a la parrilla con esos clips sonando.
             if let openClips, let cur = scapes.current {
                 Button { openClips(cur) } label: {
@@ -194,6 +196,7 @@ struct LandscapesPageBody: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
+                .lgHelp("Lleva este paisaje a la parrilla, con sus clips sonando, para seguir desde ahí.")
             }
             Spacer(minLength: 0)
             if mode == .network && scapes.canMorph == true {
@@ -207,7 +210,7 @@ struct LandscapesPageBody: View {
                 }
                 .buttonStyle(.plain)
                 .lgKey("scapes.morph", .bottomTrailing, below: true)
-                .help("Encendido, tocar un paisaje va hasta él con fundido cruzado: de 1 compás si se parece a lo que suena; si no, por una travesía de intermedios. Sale un crossfader para llevarlo a mano.")
+                .lgHelp("Encendido, tocar un paisaje va hasta él con fundido cruzado: de 1 compás si se parece a lo que suena; si no, por una travesía de intermedios. Sale un crossfader para llevarlo a mano.")
             }
             if mode == .linear {
                 Button { ui.onlyBest.toggle() } label: {
@@ -220,7 +223,7 @@ struct LandscapesPageBody: View {
                 }
                 .buttonStyle(.plain)
                 .lgKey("scapes.best", .bottomTrailing, below: true)
-                .help("Solo los paisajes con estrella a mano o con 4★ o más en AUTO")
+                .lgHelp("Solo los paisajes con estrella a mano o con 4★ o más en AUTO")
             }
             HStack(spacing: 2) {
                 ForEach(Mode.allCases, id: \.self) { m in
@@ -237,6 +240,7 @@ struct LandscapesPageBody: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .lgHelp(m == .next ? "El paisaje de ahora y los que mejor le siguen." : m == .linear ? "Todos los paisajes en fila, en el orden en que sonaron." : "Todos los paisajes en un mapa, unidos por las mejores transiciones.")
                 }
             }
             .fixedSize()
@@ -287,15 +291,18 @@ public struct LandscapeThumb: View {
     let mark: Int
     /// Marcado con el teclado (↑ ↓ en el Mac).
     var keyMarked = false
+    /// Nombres de las pistas, para el globo de ayuda de cada columna.
+    var trackNames: [String] = []
     let star: () -> Void
 
     public init(scape: RemoteLandscapes.Scape, slots: [[RemoteState.Slot]], width: CGFloat, mark: Int, keyMarked: Bool = false,
-                star: @escaping () -> Void) {
+                trackNames: [String] = [], star: @escaping () -> Void) {
         self.scape = scape
         self.slots = slots
         self.width = width
         self.mark = mark
         self.keyMarked = keyMarked
+        self.trackNames = trackNames
         self.star = star
     }
 
@@ -308,9 +315,11 @@ public struct LandscapeThumb: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 3) {
                 Text("#\(scape.number)").font(.lg(size: font, weight: .bold).monospacedDigit())
+                    .lgHelp("Número del paisaje: el orden en que se guardó en esta canción.")
                 Spacer(minLength: 0)
                 if scape.stars > 0 {
                     Text("\(scape.stars)★").font(.lg(size: font - 1, weight: .semibold)).foregroundColor(PadsColor.amber)
+                        .lgHelp("Las estrellas que le pusiste con AUTO, de 1 a 5.")
                 }
                 Button(action: star) {
                     Image(systemName: scape.isFavorite ? "star.fill" : "star")
@@ -320,13 +329,14 @@ public struct LandscapeThumb: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(scape.isFavorite ? "Quitar la estrella" : "Marcar como de los mejores")
+                .lgHelp(scape.isFavorite ? "Es de tus mejores. Clic: quitarle la estrella." : "Clic: marcarlo con una estrella, como de los mejores.")
             }
             HStack(spacing: 1.5) {
-                ForEach(0..<8, id: \.self) { t in column(t) }
+                ForEach(0..<8, id: \.self) { t in column(t).contentShape(Rectangle()).lgHelp(columnHelp(t)) }
             }
             Text("\(scape.key) · \(scape.trackCount) pista\(scape.trackCount == 1 ? "" : "s")")
                 .font(.lg(size: font - 2)).foregroundColor(PadsColor.secondary).lineLimit(1)
+                .lgHelp("El tono en el que sonaba (\(scape.key)) y cuántas pistas sonaban a la vez (\(scape.trackCount) de 8).")
         }
         .padding(5)
         .frame(width: width, height: height)
@@ -336,6 +346,16 @@ public struct LandscapeThumb: View {
             .stroke(mark == 2 ? PadsColor.green : mark == 1 ? PadsColor.amber : Color.clear, lineWidth: 2.5))
         .overlay(RoundedRectangle(cornerRadius: 9).inset(by: -3)
             .stroke(keyMarked ? Color.lgInk : Color.clear, style: StrokeStyle(lineWidth: 2, dash: [5, 3])))
+    }
+
+    private func columnHelp(_ t: Int) -> String {
+        let sc = scape.scenes.indices.contains(t) ? scape.scenes[t] : -1
+        let name = trackNames.indices.contains(t) && !trackNames[t].isEmpty ? trackNames[t] : "Pista \(t + 1)"
+        if sc == -2 { return "\(name): el clip que sonaba aquí ya no está en la parrilla." }
+        guard sc >= 0 else { return "\(name): callada en este paisaje. Cada columna es una pista; en gris, no suena." }
+        let clip = slots.indices.contains(t) && slots[t].indices.contains(sc) ? " «\(slots[t][sc].name)»" : ""
+        let fx = (scape.fx ?? 0) & (1 << t) != 0 ? " El punto de abajo: sonaba con un efecto." : ""
+        return "\(name): suena\(clip), de la escena \(sc + 1). El dibujo es la forma de su sonido.\(fx)"
     }
 
     @ViewBuilder private func column(_ t: Int) -> some View {
@@ -406,7 +426,7 @@ struct ScoreBadge: View {
                 .overlay(Capsule().stroke(Color.lgInk, lineWidth: selected ? 2 : 0))
         }
         .buttonStyle(.plain)
-        .help(link.reason)
+        .lgHelp("Nota de 0 a 100: lo bien que se pasa de un paisaje al otro.", more: link.reason)
     }
 }
 
@@ -426,6 +446,7 @@ struct LandscapeLinkDetail: View {
                 Spacer(minLength: 0)
                 Button(action: close) { Image(systemName: "xmark.circle.fill").font(.lgIcon(size: font + 4)) }
                     .buttonStyle(.plain).foregroundColor(PadsColor.secondary)
+                    .lgHelp("Cierra esta explicación.")
             }
             Text(link.reason).font(.lg(size: font)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
@@ -445,6 +466,8 @@ struct LandscapeLinkDetail: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .lgHelp("Una parte de la nota: \(p.title.lowercased()). Cuanto más llena la barra, mejor.")
                 }
             }
         }
@@ -512,10 +535,10 @@ struct LandscapeCell: View {
 
     var body: some View {
         let mark = all.current == scape.id ? (all.sounding ? 2 : 1) : 0
-        LandscapeThumb(scape: scape, slots: slots, width: width, mark: mark, keyMarked: keyMarked) { send(RemoteLandscapes.star(scape.id)) }
+        LandscapeThumb(scape: scape, slots: slots, width: width, mark: mark, keyMarked: keyMarked, trackNames: trackNames) { send(RemoteLandscapes.star(scape.id)) }
             .contentShape(Rectangle())
             .onTapGesture { send(RemoteLandscapes.launch(scape.id)) }
-            .help(clips)
+            .lgHelp("Un paisaje: clips que han sonado juntos. Clic: volver a lanzarlo.", more: clips)
             .contextMenu {
                 Text(clips)
                 LandscapeMenu(scape: scape, isCurrent: all.current == scape.id, send: send, travel: travel)
@@ -591,6 +614,7 @@ struct LandscapeNextView: View {
         let past = trail.compactMap { all.scape($0) }
         return HStack(spacing: 6) {
             Text(past.isEmpty ? "Empiezas aquí" : "Venías de").font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
+                .lgHelp("Los últimos paisajes por los que has pasado. Clic en uno: volver.")
             ForEach(Array(past.enumerated()), id: \.element.id) { i, s in
                 Button { send(RemoteLandscapes.launch(s.id)) } label: {
                     Text("#\(s.number)").font(.lg(size: metrics.font, weight: .semibold).monospacedDigit())
@@ -600,12 +624,13 @@ struct LandscapeNextView: View {
                 }
                 .buttonStyle(.plain)
                 .lgKeyBeside("scapes.trail.\(i)")
-                .help("Volver a #\(s.number)")
+                .lgHelp("Volver a #\(s.number)")
                 Image(systemName: "chevron.right").font(.lgIcon(size: metrics.font - 2, weight: .bold)).foregroundColor(PadsColor.secondary)
             }
             Text("#\(center.number)").font(.lg(size: metrics.font, weight: .bold).monospacedDigit())
                 .padding(.horizontal, 10).frame(height: metrics.font * 2.3)
                 .overlay(Capsule().stroke(PadsColor.green, lineWidth: 2))
+                .lgHelp("El paisaje de ahora.")
             Spacer(minLength: 0)
         }
         .frame(height: metrics.font * 2.3)
@@ -639,10 +664,11 @@ struct LandscapeNextView: View {
                 .foregroundColor(m == 2 ? PadsColor.green : m == 1 ? PadsColor.amber : PadsColor.secondary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(height: NextLayout.label, alignment: .topLeading)
-            LandscapeThumb(scape: s, slots: slots, width: b.w, mark: m, keyMarked: ui.marked == s.id) { send(RemoteLandscapes.star(s.id)) }
+                .lgHelp("El paisaje grande es el de ahora. A la derecha, los que mejor le siguen.")
+            LandscapeThumb(scape: s, slots: slots, width: b.w, mark: m, keyMarked: ui.marked == s.id, trackNames: trackNames) { send(RemoteLandscapes.star(s.id)) }
                 .contentShape(Rectangle())
                 .onTapGesture { if m != 2 { send(RemoteLandscapes.launch(s.id)) } }
-                .help(clips(s))
+                .lgHelp("El paisaje de ahora.", more: clips(s))
                 .contextMenu {
                     Text(clips(s))
                     LandscapeMenu(scape: s, isCurrent: true, send: send, travel: travel)
@@ -661,14 +687,14 @@ struct LandscapeNextView: View {
         let score = Text("\(n.link.score)").font(.lg(size: scoreSize, weight: .bold).monospacedDigit())
             .foregroundColor(ScoreColor.color(n.link.score))
         let word = Text(n.word).font(.lg(size: metrics.font, weight: .medium)).foregroundColor(PadsColor.text)
-        let thumb = LandscapeThumb(scape: s, slots: slots, width: tw, mark: mark(s.id), keyMarked: ui.marked == s.id) { send(RemoteLandscapes.star(s.id)) }
+        let thumb = LandscapeThumb(scape: s, slots: slots, width: tw, mark: mark(s.id), keyMarked: ui.marked == s.id, trackNames: trackNames) { send(RemoteLandscapes.star(s.id)) }
         return Group {
             if wide {
                 HStack(spacing: 10) {
                     thumb
                     VStack(alignment: .leading, spacing: 2) {
-                        score
-                        word.lineLimit(2).minimumScaleFactor(0.8)
+                        score.lgHelp("Nota de 0 a 100: lo bien que suena pasar del paisaje de ahora a este.", more: n.link.reason)
+                        word.lineLimit(2).minimumScaleFactor(0.8).lgHelp("Lo que más pesa en la nota.", more: n.link.reason)
                     }
                     Spacer(minLength: 0)
                 }
@@ -692,7 +718,7 @@ struct LandscapeNextView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { send(RemoteLandscapes.launch(s.id)) }
-        .help(n.link.reason + "\n" + clips(s))
+        .lgHelp("Un paisaje que puede seguir a este. Clic: lanzarlo.", more: n.link.reason + "\n" + clips(s))
         .contextMenu {
             Text("\(n.link.score)/100: \(n.link.reason)")
             LandscapeMenu(scape: s, isCurrent: false, send: send, travel: travel)
@@ -730,7 +756,7 @@ struct LandscapeGraph: View {
                          orderCount: all.scapes.count, font: metrics.font, focus: $focus) { node, look in
             if let s = all.scape(node.id) {
                 let mark = all.current == s.id ? (all.sounding ? 2 : 1) : 0
-                LandscapeThumb(scape: s, slots: slots, width: look.width, mark: mark, keyMarked: marked == s.id) { send(RemoteLandscapes.star(s.id)) }
+                LandscapeThumb(scape: s, slots: slots, width: look.width, mark: mark, keyMarked: marked == s.id, trackNames: trackNames) { send(RemoteLandscapes.star(s.id)) }
             }
         } menu: { node in
             if let s = all.scape(node.id) {
@@ -745,6 +771,16 @@ struct LandscapeGraph: View {
             // Como en Siguientes: tocar lo lanza (y queda enfocado con sus vecinos). Con MORPHING, va
             // hasta él con fundido cruzado.
             send(morphing ? RemoteLandscapes.morph(id) : RemoteLandscapes.launch(id))
+        } nodeHelp: { node in
+            guard let s = all.scape(node.id) else { return nil }
+            let now = all.current != s.id ? "" : all.sounding ? " Con borde verde: es lo que suena ahora." : " Con borde verde o ámbar: el último que has lanzado."
+            return LGHelpText("Paisaje #\(s.number): los clips que sonaron juntos. Clic: \(morphing ? "ir hasta él poco a poco" : "que vuelva a sonar").\(now)",
+                              more: LandscapeCell.clips(s, slots: slots, trackNames: trackNames))
+        } edgeHelp: { e in
+            guard let a = all.scape(e.a), let b = all.scape(e.b) else { return nil }
+            let l = links.first { $0.a == e.a && $0.b == e.b }
+            return LGHelpText("El paso entre #\(a.number) y #\(b.number): nota \(e.score) de 100, lo bien que suena ir de uno a otro. "
+                              + (e.solid ? "Línea llena: ya lo has hecho." : "Línea a rayas: aún no lo has hecho."), more: l?.reason)
         }
     }
 }

@@ -22,7 +22,8 @@ public enum Warper {
         let sr = source.sampleRate
         switch plan.kind {
         case .loop:
-            let out = plan.isIdentity ? src : try renderLoop(src, plan: plan, sampleRate: sr)
+            let out = plan.isIdentity ? src : isNearNative(plan) ? renderNative(src, plan: plan)
+                : try renderLoop(src, plan: plan, sampleRate: sr)
             return declickSeam(out)
         case .oneShot:
             if plan.isIdentity { return src }
@@ -32,6 +33,22 @@ public enum Warper {
             trace("warp", "one-shot renderizado", ["cents": plan.cents, "latencyFrames": latency])
             return rendered.slice(latency..<(latency + plan.outFrames))
         }
+    }
+
+    /// A su tempo (o a menos de un 0,5 %) y sin transponer: el TimePitch no pinta nada. Un loop cortado de una
+    /// canción nunca mide justo sus tiempos (107,99 BPM en una sesión a 108), y pasarlo por el vocoder de fase
+    /// por esas milésimas emborrona los ataques y lo deja como enlatado. Se remuestrea a la longitud exacta:
+    /// un 0,5 % son 9 cents como mucho; lo normal, menos de 1.
+    static func isNearNative(_ plan: WarpPlan) -> Bool { abs(plan.cents) < 0.5 && abs(plan.rate - 1) <= 0.005 }
+
+    static func renderNative(_ src: StereoBuffer, plan: WarpPlan) -> StereoBuffer {
+        // El loop se sigue a sí mismo: antes de la primera muestra va la última.
+        let n = src.frames, edge = min(64, n)
+        var ring = StereoBuffer(frames: 0, sampleRate: src.sampleRate)
+        ring.left = Array(src.left[(n - edge)...]) + src.left + Array(src.left[..<edge])
+        ring.right = Array(src.right[(n - edge)...]) + src.right + Array(src.right[..<edge])
+        trace("warp", "a su tempo: sin TimePitch", ["rate": plan.rate, "sourceFrames": n, "outFrames": plan.outFrames])
+        return resample(ring, start: Double(edge), length: Double(n), to: plan.outFrames)
     }
 
     /// Loop: tres vueltas seguidas y se queda la del medio, así el TimePitch ve el
@@ -170,26 +187,57 @@ public enum Warper {
         return (offset, slope, residual)
     }
 
-    /// Remuestrea `length` fotogramas (no enteros) desde `start` a exactamente `count`,
-    /// con interpolación de Hermite de 4 puntos.
+    /// Seno cardinal con ventana de Kaiser (32 puntos, 512 fases): plano hasta 20 kHz a 48 kHz.
+    /// Antes era Hermite de 4 puntos, que se come los agudos.
+    private static let sincTaps = 32, sincPhases = 512
+    private static let sincTable: [Float] = {
+        func i0(_ x: Double) -> Double {
+            var s = 1.0, k = 1.0, term = 1.0
+            while term > 1e-12 * s { term *= (x / (2 * k)) * (x / (2 * k)); s += term; k += 1 }
+            return s
+        }
+        let half = Double(sincTaps / 2), beta = 8.0
+        var table = [Float](repeating: 0, count: (sincPhases + 1) * sincTaps)
+        for p in 0...sincPhases {
+            let frac = Double(p) / Double(sincPhases)
+            var row = (0..<sincTaps).map { k -> Double in
+                let d = Double(k) - (half - 1) - frac
+                let w = abs(d) < half ? i0(beta * (1 - (d / half) * (d / half)).squareRoot()) / i0(beta) : 0
+                return (abs(d) < 1e-9 ? 1 : sin(.pi * d) / (.pi * d)) * w
+            }
+            let sum = row.reduce(0, +)
+            row = row.map { $0 / sum }
+            for k in 0..<sincTaps { table[p * sincTaps + k] = Float(row[k]) }
+        }
+        return table
+    }()
+
+    /// Remuestrea `length` fotogramas (no enteros) desde `start` a exactamente `count`.
     static func resample(_ b: StereoBuffer, start: Double, length: Double, to count: Int) -> StereoBuffer {
         var out = StereoBuffer(frames: count, sampleRate: b.sampleRate)
-        let step = length / Double(count)
-        func hermite(_ x: [Float], _ pos: Double) -> Float {
-            let i = Int(pos.rounded(.down))
-            let t = Float(pos - Double(i))
-            func at(_ k: Int) -> Float { x[min(max(k, 0), x.count - 1)] }
-            let xm1 = at(i - 1), x0 = at(i), x1 = at(i + 1), x2 = at(i + 2)
-            let c1 = 0.5 * (x1 - xm1)
-            let c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2
-            let c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1)
-            return ((c3 * t + c2) * t + c1) * t + x0
+        let step = length / Double(count), taps = sincTaps, phases = Double(sincPhases), n = b.frames
+        guard n > 0 else { return out }
+        func run(_ x: [Float], _ y: inout [Float]) {
+            // Con los extremos repetidos, para no mirar en cada muestra si se sale.
+            let pad = [Float](repeating: x[0], count: taps), tail = [Float](repeating: x[n - 1], count: taps)
+            let z = pad + x + tail
+            z.withUnsafeBufferPointer { z in
+                sincTable.withUnsafeBufferPointer { h in
+                    for i in 0..<count {
+                        let pos = min(max(start + Double(i) * step, 0), Double(n - 1))
+                        let k = Int(pos), f = (pos - Double(k)) * phases
+                        let p = Int(f), u = Float(f - Double(p))
+                        let s = z.baseAddress! + taps + k - (taps / 2 - 1), h0 = h.baseAddress! + p * taps
+                        var a: Float = 0, c: Float = 0
+                        vDSP_dotpr(s, 1, h0, 1, &a, vDSP_Length(taps))
+                        vDSP_dotpr(s, 1, h0 + (p < sincPhases ? taps : 0), 1, &c, vDSP_Length(taps))
+                        y[i] = a + (c - a) * u
+                    }
+                }
+            }
         }
-        for i in 0..<count {
-            let pos = start + Double(i) * step
-            out.left[i] = hermite(b.left, pos)
-            out.right[i] = hermite(b.right, pos)
-        }
+        run(b.left, &out.left)
+        run(b.right, &out.right)
         return out
     }
 

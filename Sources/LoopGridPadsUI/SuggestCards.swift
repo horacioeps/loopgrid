@@ -41,6 +41,7 @@ public struct SuggestCards: View {
                 }
                 .buttonStyle(.plain)
                 .overlay(alignment: .topTrailing) { badge?(index).padding(5) }
+                .lgHelp("Una idea para seguir. Clic: hacerla.")
             }
             Button { send(RemoteSuggestions.more) } label: {
                 VStack(spacing: 4) {
@@ -54,7 +55,7 @@ public struct SuggestCards: View {
             }
             .buttonStyle(.plain)
             .overlay(alignment: .topTrailing) { badge?(-1).padding(5) }
-            .help("Otros caminos")
+            .lgHelp("Busca otras ideas.")
         }
         .foregroundColor(PadsColor.text)
         .fixedSize(horizontal: false, vertical: horizontal)

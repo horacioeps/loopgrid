@@ -71,41 +71,56 @@ struct ContentView: View {
                 }
                 // Ventana estrecha: tres filas, sin que nada se monte encima de nada.
                 VStack(alignment: .leading, spacing: lgs(8)) {
-                    HStack(alignment: .top, spacing: 14) { SessionMenu(model: model); PageSwitch(model: model); Spacer(minLength: 0) }
-                    HStack(alignment: .top, spacing: 14) { SliceArmBar(model: model); Spacer(minLength: 0); topRight }
+                    HStack(alignment: .top, spacing: 14) { SessionMenu(model: model).lgManual("sesiones"); PageSwitch(model: model).lgManual("paginas"); Spacer(minLength: 0) }
+                    HStack(alignment: .top, spacing: 14) { SliceArmBar(model: model).lgManual("trocear"); Spacer(minLength: 0); topRight }
                     TopBar(session: session, live: session.live, audioError: model.audioError)
                 }
+            }
+            // Qué canción se maneja: en CLIPS, debajo del mezclador; en las demás páginas, aquí arriba.
+            if model.page != .clips, !model.page.isInfo {
+                DeckBar(model: model, pair: model.deckPair, link: false).lgManual("platos")
             }
             if model.page == .news {
                 NewsPage(news: model.news, version: MacAboutView.version + (AppInfo.built.map { " · compilada el \($0)" } ?? ""))
                     .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+                    .lgManual("novedades")
+            } else if model.page == .wiring {
+                WiringPage(wiring: model.wiring).lgManual("conexiones")
+                    .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+            } else if model.page == .manual {
+                ManualPage(model: model, ui: model.manual).lgManual("ayuda")
+                    .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
             } else if model.page == .scratch {
-                ScratchPage(model: model)
+                ScratchPage(model: model).id(model.deckIdentity)
+                    .lgHelpArea("SCRATCH: un clip que ya suena, movido como un disco. Arriba eliges la pista; en la onda grande, arrastras.")
+                    .lgManual("scratch")
             } else if model.page == .scapes {
-                ScapesPage(model: model, session: session, scapes: session.scapes)
-                SuggestStrip(suggest: session.suggest, session: session)
+                let s = model.visibleSession
+                ScapesPage(model: model, session: s, scapes: s.scapes).lgManual("paisajes")
+                SuggestStrip(suggest: s.suggest, session: s).lgManual("y-ahora")
             } else if model.page == .pads {
                 // Mismo hueco que la parrilla y el mezclador: la ventana no salta al cambiar.
-                DrumsPage(player: model.player, drums: RemoteAdapter.drums(session), tonic: session.key.tonic,
-                          minor: session.key.mode == .minor, live: model.padsLive, metrics: .mac)
-                    .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+                MacPadsPage(model: model, session: model.visibleSession).id(model.deckIdentity).lgManual("pads")
             } else {
                 // DOS PLATOS: la parrilla y el mezclador son los del plato a la vista (A o B).
                 let grid = model.visibleSession
-                if model.deck == 0, !model.selection.isEmpty || model.selection.active || keys.panel == .select {
-                    SelectionBar(model: model, session: session)
+                if !model.selection.isEmpty || model.selection.active || keys.panel == .select {
+                    SelectionBar(model: model, session: grid).lgManual("selec")
                 }
                 AutoBar(auto: grid.auto, live: grid.live)
+                    .contentShape(Rectangle())
+                    .lgHelpArea("La fila de AUTO: LoopGrid toca solo la canción y tú lo guías con estos botones.")
+                    .lgManual("auto")
                 SongBar(model: model, session: grid)
                 HStack(alignment: .top, spacing: gap) {
                     ForEach(0..<SessionController.tracks, id: \.self) { t in
-                        TrackColumn(model: model, session: grid, track: t, selectedScene: model.deck == 0 ? model.selection.scenes[t] : nil)
+                        TrackColumn(model: model, session: grid, track: t, selectedScene: model.selection.scenes[t]).lgManual("clips")
                     }
-                    SceneColumn(session: grid)
+                    SceneColumn(session: grid).lgManual("escenas")
                 }
                 .overlay {
-                    // Plato B a la vista: un marco, para no confundirlo con el A.
-                    if model.deck == 1 {
+                    // Otro plato a la vista: un marco, para no confundirlo con el A.
+                    if model.deck > 0 {
                         RoundedRectangle(cornerRadius: 4).stroke(Palette.queued, lineWidth: 2).padding(-4).allowsHitTesting(false)
                     }
                 }
@@ -118,9 +133,9 @@ struct ContentView: View {
                             .padding(.bottom, 8).allowsHitTesting(false)
                     }
                 }
-                MixerRow(session: grid, live: grid.live)
-                DeckBar(model: model, pair: model.deckPair)
-                SuggestStrip(suggest: session.suggest, session: session)
+                MixerRow(session: grid, live: grid.live).lgManual("mezclador")
+                DeckBar(model: model, pair: model.deckPair).lgManual("platos")
+                SuggestStrip(suggest: grid.suggest, session: grid).lgManual("y-ahora")
             }
         }
         .padding(12)
@@ -128,24 +143,42 @@ struct ContentView: View {
         .overlay(alignment: .bottom) { VoiceStrip(voice: model.voice) }
         // Efectos, tono, cuantizar y sesión salen encima, con sus teclas (ver `PanelLayer`).
         .overlayPreferenceValue(LGAnchorKey.self) { anchors in PanelLayer(model: model, anchors: anchors) }
+        // Lo que no tenga su apartado lleva al principio.
+        .lgManual("ventana")
         .navigationTitle(model.title)
         .foregroundColor(Palette.text)
         .font(.lg(size: 11))
     }
 
     @ViewBuilder private var topLeft: some View {
-        SessionMenu(model: model)
-        PageSwitch(model: model)
-        SliceArmBar(model: model) // ARMAR un clip y TROCEAR (⌘T): sus trozos a los pads
+        SessionMenu(model: model).lgManual("sesiones")
+        PageSwitch(model: model).lgManual("paginas")
+        SliceArmBar(model: model).lgManual("trocear") // ARMAR un clip y TROCEAR (⌘T): sus trozos a los pads
     }
 
     @ViewBuilder private var topRight: some View {
-        SuggestToggle()
-        VoiceButton(voice: model.voice)
-        ShareButton(model: model)
-        TextSizeControl()
-        KeyHintsToggle()
-        MacAboutButton()
+        SuggestToggle().lgManual("y-ahora")
+        VoiceButton(voice: model.voice).lgManual("voz")
+        ShareButton(model: model).lgManual("compartir")
+        TabletButton(tablet: model.tablet).lgManual("tableta")
+        TextSizeControl().lgManual("ajustes")
+        KeyHintsToggle().lgManual("teclado")
+        HelpToggle().lgManual("ayuda")
+        SettingsButton(model: model).lgManual("ajustes")
+        MacAboutButton().lgManual("novedades")
+    }
+}
+
+/// PADS del plato elegido: mira esa sesión (sus pads, su patrón, su tono).
+struct MacPadsPage: View {
+    let model: AppModel
+    @ObservedObject var session: SessionController
+
+    var body: some View {
+        DrumsPage(player: model.player, drums: RemoteAdapter.drums(session), tonic: session.key.tonic,
+                  minor: session.key.mode == .minor, live: model.padsLive, metrics: .mac)
+            .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+            .lgHelpArea("PADS: a la izquierda, 16 pads para tocar la batería; a la derecha, los controles y el patrón que grabas.")
     }
 }
 
@@ -158,7 +191,7 @@ struct TextSizeControl: View {
             Button { scale.change(by: -1) } label: { Text("A−").font(.lg(size: 10, weight: .bold)) }
                 .buttonStyle(BarButtonStyle())
                 .disabled(scale.user <= LGTextScale.range.lowerBound)
-                .help("Letra más pequeña (⌘−)")
+                .lgHelp("Letra más pequeña (⌘−)")
                 .keyHintBelow(.textSmaller)
             Text(scale.percentText)
                 .font(.lg(size: 10).monospacedDigit())
@@ -166,11 +199,11 @@ struct TextSizeControl: View {
                 .fixedSize()
                 .barRow()
                 .onTapGesture(count: 2) { scale.set(1) }
-                .help("Tamaño de la letra (doble clic o ⌘0: 100 %)")
+                .lgHelp("Tamaño de la letra (doble clic o ⌘0: 100 %)")
             Button { scale.change(by: 1) } label: { Text("A+").font(.lg(size: 13, weight: .bold)) }
                 .buttonStyle(BarButtonStyle())
                 .disabled(scale.user >= LGTextScale.range.upperBound)
-                .help("Letra más grande (⌘+)")
+                .lgHelp("Letra más grande (⌘+)")
                 .keyHintBelow(.textBigger)
         }
     }
@@ -183,6 +216,8 @@ struct SegmentedLG<T: Hashable>: View {
     let items: [(String, T)]
     @Binding var selection: T
     var size: CGFloat = 12
+    /// Qué es cada opción (globo de ayuda).
+    var help: (T) -> String = { _ in "" }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -199,6 +234,7 @@ struct SegmentedLG<T: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .lgHelp(help(tag))
             }
         }
         .padding(2)
@@ -206,7 +242,7 @@ struct SegmentedLG<T: Hashable>: View {
     }
 }
 
-/// CLIPS (parrilla y mezclador), PADS (finger drumming), SCRATCH y PAISAJES. ⌘1 a ⌘5.
+/// CLIPS (parrilla y mezclador), PADS (finger drumming), SCRATCH, PAISAJES, NOVEDADES, CONEXIONES y MANUAL. ⌘1 a ⌘7.
 struct PageSwitch: View {
     @ObservedObject var model: AppModel
 
@@ -216,15 +252,16 @@ struct PageSwitch: View {
     }
 
     private var picker: some View {
-        SegmentedLG(items: [("CLIPS", .clips), ("PADS", .pads), ("SCRATCH", .scratch), ("PAISAJES", .scapes), ("NOVEDADES", .news)],
-                    selection: $model.page)
-        .help("CLIPS: la parrilla. PADS: tocar batería con los dedos, el ratón o el teclado (Z X C V / A S D F / Q W E R / 1 2 3 4). SCRATCH: arrastrar un clip como un disco (o clic derecho en una casilla → Scratch). PAISAJES: lo que ha sonado, para volver a lanzarlo, y la nota de cada transición. NOVEDADES: lo que trae cada versión, para ir tachando lo probado")
+        SegmentedLG(items: [("CLIPS", .clips), ("PADS", .pads), ("SCRATCH", .scratch), ("PAISAJES", .scapes), ("NOVEDADES", .news), ("CONEXIONES", .wiring), ("MANUAL", .manual)],
+                    selection: Binding(get: { model.page }, set: { $0 == .manual ? model.openManual() : (model.page = $0) }), help: ControlHelp.page)
         .background {
             Button("") { model.page = .clips }.keyboardShortcut("1").hidden()
             Button("") { model.page = .pads }.keyboardShortcut("2").hidden()
             Button("") { model.page = .scratch }.keyboardShortcut("3").hidden()
             Button("") { model.page = .scapes }.keyboardShortcut("4").hidden()
             Button("") { model.page = .news }.keyboardShortcut("5").hidden()
+            Button("") { model.page = .wiring }.keyboardShortcut("6").hidden()
+            Button("") { model.openManual() }.keyboardShortcut("7").hidden()
         }
     }
 }
@@ -243,7 +280,7 @@ struct SessionMenu: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Sesión: nueva, abrir, guardar y las guardadas en ~/Music/LoopGrid/Sesiones (también ⌘N, ⌘O, ⌘S)")
+        .lgHelp("Sesión: nueva, abrir, guardar y las guardadas en ~/Music/LoopGrid/Sesiones (también ⌘N, ⌘O, ⌘S)")
         .onAppear { model.refreshSessions() }
         .panelAnchor(.session)
         .barItem { MenuKeyHint(text: "⌘S") }
@@ -262,17 +299,19 @@ struct TopBar: View {
             HStack(alignment: .top, spacing: 4) {
                 Button { session.play() } label: { Image(systemName: "play.fill").font(.lg(size: 13)) }
                     .buttonStyle(BarButtonStyle())
-                    .help("Arrancar el transporte (⏎)")
+                    .lgHelp("Play: pone en marcha el compás. Lo que lances empieza a sonar (⏎)")
                     .keyHintBelow(.play)
-                Button { session.stopAll() } label: { Image(systemName: "stop.fill").font(.lg(size: 13)) }
+                Button { AppModel.shared?.deckPair.stopBoth() ?? session.stopAll() } label: { Image(systemName: "stop.fill").font(.lg(size: 13)) }
                     .buttonStyle(BarButtonStyle())
-                    .help("Parar todo (espacio)")
+                    .lgHelp("Para todas las pistas y el compás (espacio)")
                     .keyboardShortcut(.space, modifiers: [])
                     .keyHintBelow(.stopAll)
             }
+            .lgManual("lanzar")
 
             HStack(alignment: .top, spacing: 4) {
                 Text("BPM").foregroundColor(Palette.secondary).fixedSize().barRow()
+                    .lgHelp("BPM: pulsaciones por minuto, lo rápido que va la música. Vale para las dos canciones.")
                 TextField("", text: $bpmText)
                     .textFieldStyle(.plain)
                     .font(.lg(size: 12, weight: .medium).monospacedDigit())
@@ -282,14 +321,15 @@ struct TopBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .focused($bpmFocused)
                     .onSubmit { commitBpm() }
+                    .lgHelp("Tempo de la sesión, en pulsaciones por minuto. Escribe un número y ⏎: todos los clips se ajustan.")
                 HStack(alignment: .top, spacing: 2) {
                     Button { session.setBpm(session.bpm.rounded(.up) - 1) } label: { Text("−").font(.lg(size: 13, weight: .semibold)) }
                         .buttonStyle(BarButtonStyle())
-                        .help("BPM − 1 (tecla −)")
+                        .lgHelp("Más lento: baja el tempo 1 BPM (tecla −)")
                         .keyHintBelow(.bpm(-1))
                     Button { session.setBpm(session.bpm.rounded(.down) + 1) } label: { Text("+").font(.lg(size: 13, weight: .semibold)) }
                         .buttonStyle(BarButtonStyle())
-                        .help("BPM + 1 (tecla +)")
+                        .lgHelp("Más rápido: sube el tempo 1 BPM (tecla +)")
                         .keyHintBelow(.bpm(1))
                 }
             }
@@ -299,22 +339,30 @@ struct TopBar: View {
                 DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
             }
             .onChange(of: session.bpm) { _, v in bpmText = format(v) }
+            .lgManual("tempo")
 
             HStack(alignment: .top, spacing: 4) {
                 Text("Tono").foregroundColor(Palette.secondary).fixedSize().barRow()
+                    .lgHelp("Tono: la nota en la que está la canción A. El de la B se elige en la barra de platos.")
                 PanelButton(panel: .tonic, title: NoteName.pitchClass(session.key.tonic) + (session.scale == .natural ? "" : " · \(session.scale.title)"), weight: .semibold)
+                    .lgHelp("Tono de la sesión: los clips se transponen para sonar en él. Clic: elegir la nota y la escala.")
                     .keyHintsBelow([.tonic(-1), .tonic(1)])
                 SegmentedLG(items: [("mayor", Mode.major), ("menor", Mode.minor)],
                             selection: Binding(get: { session.key.mode },
-                                               set: { session.setKey(MusicalKey(tonic: session.key.tonic, mode: $0)) }))
+                                               set: { session.setKey(MusicalKey(tonic: session.key.tonic, mode: $0)) }),
+                            help: { $0 == .major ? "Tono mayor: suele sonar más alegre." : "Tono menor: suele sonar más oscuro o triste." })
                     .keyHintBelow(.mode)
             }
+            .lgManual("tono")
 
             HStack(alignment: .top, spacing: 4) {
                 Text("Cuantizar").foregroundColor(Palette.secondary).fixedSize().barRow()
+                    .lgHelp("Cuantizar: lo que lanzas espera a este momento del compás para entrar a tiempo.")
                 PanelButton(panel: .quantum, title: Self.quantumTitle(session.quantum))
+                    .lgHelp("Cuantizar: a qué momento del compás espera lo que lanzas para entrar a tiempo.")
                     .keyHintBelow(.quantum)
             }
+            .lgManual("cuantizar")
 
             Spacer()
 
@@ -322,6 +370,7 @@ struct TopBar: View {
                 Text("sin audio: \(audioError)").foregroundColor(Palette.failed).barRow()
             }
             PositionLabel(live: live, playing: session.transportPlaying).barRow()
+                .lgHelp("Por dónde va la música: compás, tiempo y semicorchea.")
             LoadLabel(live: live).barRow()
         }
         .buttonStyle(.borderless)
@@ -372,7 +421,7 @@ struct LoadLabel: View {
             .font(.lg(size: 10).monospacedDigit())
             .foregroundColor(live.loadPct > 70 ? Palette.failed : Palette.secondary)
             .frame(width: lgs(58), alignment: .trailing)
-            .help("Carga del hilo de audio en el peor bloque de los últimos 2 s")
+            .lgHelp("Cuánto le cuesta al Mac el sonido. Si pasa del 70 % sale en rojo y puede haber cortes.")
     }
 }
 
@@ -402,17 +451,19 @@ struct TrackColumn: View {
                 .frame(minWidth: cellWidth, idealWidth: cellWidth, maxWidth: .infinity, minHeight: lgs(18), maxHeight: lgs(18))
                 .background(Palette.panel)
                 .onTapGesture(count: 2) { editingName = true }
+                .lgHelp("Nombre de la pista. Debajo, sus clips" + (session.autoSort ? ", de menos a más intensidad: arriba lo suave, abajo lo fuerte." : ".") + " Doble clic: cambiar el nombre. Clic derecho: ordenar la columna.")
+                .lgManual("orden")
                 .contextMenu {
                     Button("Renombrar…") { editingName = true }
-                    Button("Ordenar por densidad (menos notas arriba)") { session.sortByDensity(tracks: [track]) }
+                    Button("Ordenar de suave (arriba) a intenso (abajo)") { session.sortByDensity(tracks: [track]) }
                 }
                 .popover(isPresented: renamingBinding) {
                     RenameField(name: session.mix[track].name) { session.renameTrack(track, $0); renamingBinding.wrappedValue = false }
                 }
-            SequenceStrip(session: session, track: track)
+            SequenceStrip(session: session, track: track).lgManual("secuencias")
             ForEach(0..<SessionController.scenes, id: \.self) { s in
                 let id = SlotID(track: track, scene: s)
-                SlotCell(model: CellModel(session: session, id: id), id: id, app: model, selected: selectedScene == s,
+                SlotCell(model: CellModel(session: session, id: id, title: model.deckTitle(model.deck) ?? ""), id: id, app: model, selected: selectedScene == s,
                          scale: LGTextScale.shared.factor, deck: model.deck)
                     .equatable()
             }
@@ -433,7 +484,8 @@ struct CellModel: Equatable {
     var status: SlotStatus
     var name: String
     var detail: String
-    var tooltip: String
+    /// El análisis del clip: va en pequeño debajo de la ayuda.
+    var tooltip: String?
     var playing: Bool
     var queued: Bool
     var kindOverride: SampleKind?
@@ -445,14 +497,20 @@ struct CellModel: Equatable {
     var inPads = false
     /// Casi igual a otro clip de antes en la columna (≈).
     var nearDuplicate: NearDuplicates.Mark?
+    /// Real o imitado: cuál suena y cuántas versiones hay.
+    var variant: (index: Int, label: String)? { variantIndex.map { ($0, variantLabels[$0]) } }
+    var variantIndex: Int?
+    var variantLabels: [String] = []
 
-    init(session: SessionController, id: SlotID) {
+    init(session: SessionController, id: SlotID, title: String = "") {
         let info = session.slot(id)
         nearDuplicate = info.status == .ready ? session.dupes.mark(id) : nil
         armed = session.drums.armed == id
         inPads = session.drums.sliceSource == id
         status = info.status
-        name = SlotInfo.displayName(info.name)
+        variantIndex = info.variantIndex
+        variantLabels = info.variants.count > 1 ? info.variants.map(\.label) : []
+        name = SlotInfo.shortName(info.name, title: title)
         kindOverride = info.kindOverride
         autoPitch = info.autoPitch
         hasFile = info.path != nil
@@ -461,22 +519,32 @@ struct CellModel: Equatable {
         queued = session.queuedSlot[id.track] == id.scene
         detail = info.detail
         if info.degree != 0 { detail = "\(info.degree > 0 ? "+" : "−")\(abs(info.degree))º · " + detail }
-        if info.status == .ready, let p = info.path, let part = SongStructure.section(path: p) { detail += " · " + part }
-        tooltip = info.path ?? "Casilla vacía: clic o arrastra un sample"
+        if info.status == .ready, let p = info.homePath, let part = SongStructure.section(path: p) { detail += " · " + part }
+        tooltip = nil
         if let plan = info.plan, let a = info.analysis {
-            tooltip = """
-            \(info.path ?? "")
-            \(plan.kind == .loop ? "Loop" : "One-shot") (\(a.kindReason))
-            Tempo: \(a.tempo.map { String(format: "%.2f BPM, %@, %d tiempos", $0.bpm, $0.method, $0.beats ?? 0) } ?? "—")
-            Tonalidad: \(a.key.map { "\($0.key.short) (\($0.confidence), tonal \(Int(($0.tonalness * 100).rounded()))%)" } ?? "—")
-            Nota: \(a.pitch.map { "\($0.note) \($0.cents)c (confianza \(String(format: "%.2f", $0.confidence)))" } ?? "—")
-            Ajuste: \(plan.pitchReason)
-            Velocidad ×\(String(format: "%.3f", plan.rate))
-            Densidad: \(a.onsetsPerBeat.map { String(format: "%.2f ataques por tiempo", $0) } ?? "—")
-            """
+            // Breve: lo demás está en «Copiar análisis (JSON)» y en «Mostrar en el Finder».
+            let kind = [plan.kind == .loop ? "Loop" : "One-shot",
+                        a.tempo.map { String(format: "%.1f BPM", $0.bpm).replacingOccurrences(of: ".", with: ",") + ($0.beats.map { ", \($0) tiempos" } ?? "") },
+                        a.key.map { "tono \($0.key.short)" } ?? a.pitch.map { "nota \($0.note)" }]
+            let density = a.notesPerBeat.map { "\n" + String(format: "Intensidad: nivel %.1f LUFS y %.1f notas por tiempo", a.loudness ?? -99, $0).replacingOccurrences(of: ".", with: ",") } ?? ""
+            let real = info.variantIndex.map { ($0 == 0 ? "\nReal o clon: suena el real; clones, " + info.variants.dropFirst().map { "«\(VariantMark.title($0.label))»" }.joined(separator: ", ") : "\nReal o clon: suena «\(VariantMark.title(info.variants[$0].label))»; el real es «\(SlotInfo.shortName((info.variants[0].path as NSString).lastPathComponent, title: title))»") } ?? "\nReal o clon: el sonido real; este clip no tiene clones"
+            tooltip = kind.compactMap { $0 }.joined(separator: " · ") + "\nAjuste: \(plan.pitchReason)" + density + real
             if info.provisional {
-                tooltip += "\nSuena el original con varispeed (sin transponer) hasta que acabe de estirarse."
+                tooltip? += "\nAún se está preparando: suena el original, a tempo pero sin cambiar de tono."
             }
+        }
+    }
+}
+
+extension CellModel {
+    /// Qué es la casilla y qué hace el clic.
+    var helpText: String {
+        switch status {
+        case .empty: return "Casilla vacía. Clic: elegir un audio. También puedes arrastrar uno desde el Finder."
+        case .loading: return "«\(name)» se está cargando."
+        case .failed: return "No se ha podido cargar «\(name)». Clic: elegir otro audio."
+        case .ready:
+            return "«\(name)»" + (playing ? ", sonando." : ".") + " Clic: lanzarlo a compás; sustituye al que suene en su columna. Clic derecho: más opciones."
         }
     }
 }
@@ -539,14 +607,30 @@ struct SlotCell: View, Equatable {
             if let m = model.nearDuplicate {
                 Text("≈").font(.lg(size: 10, weight: .bold)).foregroundColor(.black)
                     .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 2).fill(Palette.queued)).padding(2)
-                    .help("Casi igual a la escena \(m.of + 1) (\(m.pct) %): clic derecho → Cambiar por uno distinto")
+                    .lgHelp("Casi igual a la escena \(m.of + 1) (\(m.pct) %): clic derecho → Cambiar por uno distinto")
+                    .lgManual("parecidos")
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Real ↔ imitado: su propio clic, que no lanza el clip.
+            if let v = model.variant {
+                Button { app.visibleSession.cycleVariant(id) } label: {
+                    Text(VariantMark.short(v.label)).font(.lg(size: 8, weight: .heavy)).foregroundColor(.black)
+                        .padding(.horizontal, 4).frame(height: lgs(14))
+                        .background(RoundedRectangle(cornerRadius: 3).fill(VariantMark.color(v.index)))
+                        .padding(EdgeInsets(top: 2, leading: 8, bottom: 6, trailing: model.nearDuplicate == nil ? 2 : 18))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .lgHelp("Suena: " + VariantMark.help(v.label) + " Clic: pasar al siguiente, sin perder el compás. Clic derecho en el clip: elegir cuál.")
+                .lgManual("clones")
             }
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture {
             // ⌘-clic o ⇧-clic: marcar para SELEC.
-            if app.deck == 0, !NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty, model.status == .ready {
+            if !NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty, model.status == .ready {
                 app.toggleSelect(id)
                 return
             }
@@ -562,7 +646,8 @@ struct SlotCell: View, Equatable {
             case .loading: break
             }
         }
-        .help(model.tooltip)
+        .lgHelp(model.helpText, more: model.tooltip)
+        .lgManual(model.status == .empty ? "cargar" : "clips")
         .onDrop(of: [UTType.fileURL], isTargeted: $dropTarget) { providers in
             loadDropped(providers)
             return true
@@ -574,6 +659,11 @@ struct SlotCell: View, Equatable {
                 Button("Fundir lo que suena con este") { session.clipMorph.morph(to: id) }
                 Button("Subir un grado en la escala") { session.setDegree(session.slot(id).degree + 1, for: id) }
                 Button("Bajar un grado en la escala") { session.setDegree(session.slot(id).degree - 1, for: id) }
+            }
+            if model.variantLabels.count > 1 {
+                Picker("Real o clon: \(VariantMark.title(model.variantLabels[model.variantIndex ?? 0]))", selection: Binding(get: { model.variantIndex ?? 0 }, set: { session.setVariant($0, for: id) })) {
+                    ForEach(Array(model.variantLabels.enumerated()), id: \.offset) { Text(VariantMark.title($1)).tag($0) }
+                }
             }
             if let m = model.nearDuplicate {
                 Divider()
@@ -653,10 +743,12 @@ struct SceneColumn: View {
     var body: some View {
         VStack(spacing: gap) {
             Text("Escenas")
+                .lgHelp("Una escena es una fila: lanza a la vez un clip de cada pista.")
                 .font(.lg(size: 11, weight: .semibold))
                 .foregroundColor(Palette.secondary)
                 .frame(width: lgs(70), height: lgs(18))
             Text("Secuencias").font(.lg(size: 9)).foregroundColor(Palette.secondary).frame(width: lgs(70), height: lgs(18))
+                .lgHelp("Fila de secuencias: varios clips de una columna que se lanzan solos, uno detrás de otro.").lgManual("secuencias")
             ForEach(0..<SessionController.scenes, id: \.self) { s in
                 Button { session.launchScene(s) } label: {
                     HStack(spacing: 6) {
@@ -672,7 +764,7 @@ struct SceneColumn: View {
                 }
                 .buttonStyle(.plain)
                 .keyHint(.scene(s), .trailing)
-                .help("Lanzar la escena \(s + 1) (las casillas vacías paran su pista)")
+                .lgHelp("Lanza la escena \(s + 1): toda esta fila a la vez. Las casillas vacías paran su pista.")
             }
         }
     }
@@ -697,16 +789,19 @@ struct MixerRow: View {
                     .buttonStyle(.plain)
                     .foregroundColor(session.queuedSlot[t] == -1 ? Palette.queued : Palette.secondary)
                     .keyHint(.stopTrack(t), .trailing)
-                    .help("Parar la pista al final del compás")
+                    .lgHelp("Para esta pista al acabar el compás.")
 
                     Meter(level: live.meters[t])
                         .padding(.horizontal, 4)
+                        .padding(.vertical, 4).contentShape(Rectangle()) // la barra es muy fina: más sitio para el ratón
+                        .lgHelp("Lo fuerte que suena esta pista ahora mismo.")
+                        .padding(.vertical, -4)
 
                     Slider(value: Binding(get: { session.mix[t].volumeDb }, set: { session.setVolume(t, db: $0) }),
                            in: -60...6)
                         .controlSize(.mini)
                         .padding(.horizontal, 4)
-                        .help("Volumen: \(String(format: "%.1f", session.mix[t].volumeDb)) dB (doble clic: 0 dB)")
+                        .lgHelp("Volumen de la pista: \(String(format: "%.1f", session.mix[t].volumeDb)) dB (doble clic: 0 dB)")
                         .onTapGesture(count: 2) { session.setVolume(t, db: 0) }
                     HStack(spacing: 4) {
                         KeyHint(.volume(track: t, up: false), suffix: "−")
@@ -717,10 +812,13 @@ struct MixerRow: View {
                             .minimumScaleFactor(0.6)
                         KeyHint(.volume(track: t, up: true), suffix: "+")
                     }
+                    .lgHelp("Volumen de la pista en decibelios: 0 es el normal; en negativo, más bajo.")
 
                     HStack(spacing: 4) {
                         Toggle2(label: "M", on: session.mix[t].mute, color: Palette.mute) { session.setMute(t, !session.mix[t].mute) }
+                            .lgHelp("M (mute): calla esta pista. Sigue corriendo por debajo y vuelve a tiempo.")
                         Toggle2(label: "S", on: session.mix[t].solo, color: Palette.solo) { session.setSolo(t, !session.mix[t].solo) }
+                            .lgHelp("S (solo): se oye solo esta pista, o las que tengan el solo puesto.")
                         FXButton(session: session, track: t)
                     }
                     HStack(spacing: 4) {
@@ -730,9 +828,11 @@ struct MixerRow: View {
                     }
                 }
                 .frame(minWidth: cellWidth, idealWidth: cellWidth, maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .lgHelpArea("El mezclador de «\(session.mix[t].name)»: parar, volumen, silencio (M), solo (S) y efectos (FX).")
             }
             VStack(spacing: 5) {
-                Button { session.stopAll() } label: {
+                Button { AppModel.shared?.deckPair.stopBoth() ?? session.stopAll() } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "stop.fill").font(.lg(size: 8))
                         KeyHint(.stopAll)
@@ -743,15 +843,20 @@ struct MixerRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(Palette.secondary)
-                .help("Parar todo (espacio)")
+                .lgHelp("Para todas las pistas y el compás (espacio)")
                 Meter(level: live.master)
                     .frame(width: lgs(62))
+                    .padding(.vertical, 4).contentShape(Rectangle())
+                    .lgHelp("Lo fuerte que suena todo junto. En ámbar, demasiado: baja el Master.")
+                    .padding(.vertical, -4)
                 Slider(value: Binding(get: { session.masterDb }, set: { session.setMaster(db: $0) }), in: -60...6)
                     .controlSize(.mini)
                     .frame(width: lgs(62))
+                    .lgHelp("Master: el volumen de todo junto.")
                 Text(String(format: "Master %.1f", session.masterDb))
                     .font(.lg(size: 9).monospacedDigit())
                     .foregroundColor(Palette.secondary)
+                    .lgHelp("Volumen general en decibelios: 0 es el normal.")
                 HStack(spacing: 4) {
                     KeyHint(.volume(track: 8, up: false), suffix: "−")
                     KeyHint(.volume(track: 8, up: true), suffix: "+")
@@ -843,7 +948,8 @@ struct FXButton: View {
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white, lineWidth: open ? 1.5 : 0))
         }
         .buttonStyle(.plain)
-        .help("Efectos de la pista")
+        .lgHelp("Efectos de esta pista: tres a la vez, con un mando cada uno. En color, alguno está sonando.")
+        .lgManual("efectos")
         .panelAnchor(.fx(track))
     }
 }
@@ -870,7 +976,7 @@ struct FXPanel: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help(fx.on ? "Apagar este efecto (se guarda el mando)" : "Encender este efecto")
+                    .lgHelp(fx.on ? "Apagar este efecto (se guarda el mando)" : "Encender este efecto")
                     .overlay(alignment: .bottom) { KeyHint(.fxPower(slot)).offset(y: lgs(14)) }
                     VStack(spacing: 2) {
                         Knob(value: fx.amount, hue: fx.kind.hue, enabled: fx.kind != .none && fx.on) {
@@ -899,12 +1005,14 @@ struct FXPanel: View {
                                             session.setEffect(track, slot: slot, kind: kind)
                                         }
                                         .frame(width: lgs(84))
+                                        .lgHelp(ControlHelp.effect(kind))
                                     }
                                 }
                             }
                         }
                         Chip(title: "—", selected: fx.kind == .none, hue: nil) { session.setEffect(track, slot: slot, kind: .none) }
                             .frame(width: lgs(36))
+                            .lgHelp(ControlHelp.effect(.none))
                             .overlay(alignment: .bottom) { KeyHint(.fxNone(slot)).offset(y: lgs(14)) }
                     }
                 }
@@ -972,6 +1080,6 @@ struct Knob: View {
             .onEnded { _ in start = nil })
         .onTapGesture(count: 2) { change(0) }
         .opacity(enabled ? 1 : 0.5)
-        .help(enabled ? "Arrastra arriba o abajo; doble clic: a cero" : "Elige un efecto a la derecha")
+        .lgHelp(enabled ? "Cuánto efecto. Arrastra arriba o abajo; doble clic: a cero." : "Elige un efecto a la derecha")
     }
 }

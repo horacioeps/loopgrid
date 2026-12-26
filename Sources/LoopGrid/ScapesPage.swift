@@ -14,8 +14,10 @@ struct ScapesPage: View {
         VStack(alignment: .leading, spacing: 8) {
             ScapesSwitch(ui: model.generateUI)
             ScapesContent(model: model, session: session, scapes: scapes, ui: model.generateUI)
+                .id(model.deckIdentity)
         }
         .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+        .lgHelpArea("PAISAJES: las combinaciones de clips que ya han sonado en esta canción. Clic en una y vuelve a sonar.")
     }
 }
 
@@ -26,7 +28,7 @@ private struct ScapesContent: View {
     @ObservedObject var ui: GenerateUI
 
     var body: some View {
-        if ui.on { GeneratePage(model: model, session: session, gen: session.generator, ui: ui) } else { played }
+        if ui.on { GeneratePage(model: model, session: session, gen: session.generator, ui: ui).lgManual("generar") } else { played }
     }
 
     private var played: some View {

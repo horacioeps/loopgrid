@@ -190,6 +190,8 @@ public struct ScratchSurface: View {
                 let wave = info.waveBytes
                 Overview(pad: pad, wave: wave, info: info, spanFrac: spanFrac(info))
                     .frame(height: compact ? 26 : 40)
+                    .contentShape(Rectangle())
+                    .lgHelp("El clip entero en pequeño. El recuadro ámbar es el trozo que ves abajo; la raya, por dónde va.")
                 HStack(spacing: compact ? 6 : 12) {
                     surface(info, wave: wave)
                     cutButton
@@ -216,9 +218,11 @@ public struct ScratchSurface: View {
             }
             .buttonStyle(.plain)
             .lgKey("scratch.back")
+            .lgHelp("Vuelve a la parrilla de clips.")
             Text(info.map { "\(trackNames.indices.contains($0.track) ? trackNames[$0.track] : "") · \($0.name)" } ?? "SCRATCH")
                 .font(.lg(size: font + 1, weight: .semibold)).lgFit()
                 .frame(maxWidth: compact ? 150 : 260, alignment: .leading)
+                .lgHelp("La pista y el clip que tienes en el disco.")
             // El clip que suena en cada pista.
             HStack(spacing: 3) {
                 ForEach(0..<min(8, trackNames.count), id: \.self) { t in
@@ -235,6 +239,7 @@ public struct ScratchSurface: View {
                     .buttonStyle(.plain)
                     .disabled(!on)
                     .lgKey("scratch.track.\(t)")
+                    .lgHelp("Coge el clip que suena en la pista \(t + 1), si hay alguno.")
                 }
             }
             Spacer(minLength: 0)
@@ -249,6 +254,7 @@ public struct ScratchSurface: View {
                     }
                     .buttonStyle(.plain)
                     .lgKey("scratch.zoom.\(i)")
+                    .lgHelp("Cuánto clip se ve: \(z.0 == 1 ? "1 tiempo" : z.0 == 2 ? "2 tiempos" : z.0 == 4 ? "1 compás" : "2 compases"). Con menos, el movimiento es más fino.")
                 }
             }
             .padding(2).background(PadsColor.panel).clipShape(RoundedRectangle(cornerRadius: 7))
@@ -309,6 +315,11 @@ public struct ScratchSurface: View {
                     pad.lift(time: g.time.timeIntervalSince1970)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .lgHelpAt { p in
+                p.y > size.height * 0.78
+                    ? LGHelpText("Zona de corte: si arrastras por aquí abajo, el volumen baja hasta callarse, como con el fader de un DJ.")
+                    : LGHelpText("El disco: la forma del sonido, con la raya fija en lo que suena. Arrastra a la izquierda para ir adelante y a la derecha para ir atrás.")
+            }
         }
     }
 
@@ -384,6 +395,7 @@ public struct ScratchSurface: View {
                 .onChanged { _ in pad.setCut(true) }
                 .onEnded { _ in pad.setCut(false) })
             .lgKey("scratch.cut", .bottom)
+            .lgHelp("CORTE: mientras lo mantienes pulsado, el clip se calla.")
     }
 }
 

@@ -243,11 +243,15 @@ enum ClaudeServer {
             let l = RemoteLink.connect(to: .hostPort(host: "127.0.0.1", port: p))
             l.onState = { [weak self] s in
                 switch s {
+                case .ready: self?.link?.send(.hello(RemoteHello(role: "claude", name: "Claude", app: "LoopGrid mcp \(AppInfo.version)")))
                 case .failed, .cancelled, .waiting: self?.down = true
                 default: break
                 }
             }
-            l.onMessage = { [weak self] m in if case .state(let s) = m { self?.state = s } }
+            l.onMessage = { [weak self] m in
+                if case .state(let s) = m { self?.state = s }
+                if case .ping(let t) = m { self?.link?.send(.pong(t)) }
+            }
             link = l
             down = false
             l.start()

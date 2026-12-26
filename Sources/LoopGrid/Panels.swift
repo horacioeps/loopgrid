@@ -39,10 +39,31 @@ struct PanelLayer: View {
                         .contentShape(Rectangle())
                         .onTapGesture { keys.panel = nil }
                     PanelPlacement(anchor: anchors[p.anchorID].map { proxy[$0] }, above: p.above) {
-                        content(p).panelChrome()
+                        content(p).panelChrome().lgManual(Self.manual(p))
                     }
                 }
             }
+        }
+    }
+
+    /// El apartado del manual de cada panel.
+    private static func manual(_ p: KeyboardMap.Panel) -> String {
+        switch p {
+        case .fx: return "efectos"
+        case .tonic: return "tono"
+        case .quantum: return "cuantizar"
+        case .session: return "sesiones"
+        case .select: return "selec"
+        case .clipPick, .slot: return "menu-clip"
+        case .list(.kit): return "pads"
+        case .list(.lesson): return "lecciones"
+        case .list(.travelFrom), .list(.travelTo): return "travesia"
+        case .list(.decks): return "platos"
+        case .link: return "mac-ipad"
+        case .sequence: return "secuencias"
+        case .share: return "compartir"
+        case .tablet: return "tableta"
+        case .settings: return "ajustes"
         }
     }
 
@@ -58,6 +79,8 @@ struct PanelLayer: View {
         case .link: LinkPanel(model: model, hub: model.controller, mirror: model.mirror)
         case .sequence(let t): SequencePanel(model: model, session: model.visibleSession, track: t)
         case .share: SharePanel(model: model, share: model.share)
+        case .tablet: TabletPanel(model: model, tablet: model.tablet)
+        case .settings: SettingsPanel(model: model, session: model.visibleSession)
         case .select: EmptyView()
         }
     }
@@ -101,7 +124,7 @@ struct PanelHeader: View {
                 Image(systemName: "xmark").font(.lg(size: 10, weight: .bold)).foregroundColor(Palette.secondary)
             }
             .buttonStyle(.plain)
-            .help("Cerrar (esc)")
+            .lgHelp("Cerrar (esc)")
         }
     }
 }
@@ -145,6 +168,7 @@ struct TonicPanel: View {
                             KeyboardMap.shared.panel = nil
                         }
                         .frame(width: lgs(44))
+                        .lgHelp("Pone la sesión en \(NoteName.pitchClass(pc)): los clips se transponen a ese tono.")
                         KeyHint(.pickTonic(pc))
                     }
                 }
@@ -154,6 +178,7 @@ struct TonicPanel: View {
                 ForEach(Array(ScaleKind.allCases.enumerated()), id: \.offset) { i, k in
                     HStack(spacing: 4) {
                         Chip(title: k.title, selected: session.scale == k, hue: nil) { model.eachDeck { $0.setScale(k) } }
+                            .lgHelp("Escala \(k.title.lowercased()): las notas por las que se mueve un clip al subirlo o bajarlo por grados.")
                         KeyHint(.ui("scale.\(i)")).frame(width: lgs(18))
                     }
                 }
@@ -181,6 +206,7 @@ struct QuantumPanel: View {
                             KeyboardMap.shared.panel = nil
                         }
                         .frame(width: lgs(90))
+                        .lgHelp(ControlHelp.quantum(q))
                         KeyHint(.pickQuantum(i))
                     }
                 }
@@ -206,9 +232,8 @@ struct SessionPanel: View {
                 row(.sessionOpen, "Abrir…")
                 row(.sessionSave, "Guardar")
                 row(.sessionSaveAs, "Guardar como…")
-                row(.sessionSort, "Ordenar todas las columnas por densidad")
-                row(.sessionAutoSort, "Ordenar siempre por densidad", check: session.autoSort)
-                    .help("En cada columna: arriba los loops con menos notas, abajo los más densos; las vacías al final")
+                row(.sessionSort, "Ordenar todas las columnas: de suave a intenso")
+                row(.sessionAutoSort, "Mantenerlas siempre ordenadas", check: session.autoSort)
                 row(.sessionFolder, "Mostrar carpeta de sesiones")
                 row(.ui("export.sounding"), "Exportar a Ableton solo lo que suena…", disabled: model.exporting)
                 row(.sessionExport, model.exporting ? "Exportando…" : "Exportar a Ableton Live…", disabled: model.exporting)
@@ -245,6 +270,7 @@ struct SessionPanel: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .lgHelp("Abre esta sesión guardada. Si hay cambios sin guardar, pregunta antes.")
                             .id(i)
                         }
                     }
@@ -277,6 +303,7 @@ struct SessionPanel: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
+        .lgHelp(ControlHelp.session(action))
     }
 }
 
@@ -321,6 +348,8 @@ struct SlotPanel: View {
                 row("slot.morphBars", "Compases del fundido: \(session.clipMorph.bars)")
                 row("slot.seq", "Secuencias de la columna…")
                 Divider().padding(.vertical, 3)
+                ClonesView(session: session, id: id)
+                Divider().padding(.vertical, 3)
                 HStack(spacing: 6) {
                     degree("slot.degree-", "−", file)
                     degree("slot.degree+", "+", file)
@@ -340,7 +369,7 @@ struct SlotPanel: View {
                 row("slot.clear", "Vaciar casilla", enabled: info.status != .empty)
                 Divider().padding(.vertical, 3)
                 row("slot.rename", "Renombrar la pista…")
-                row("slot.sort", "Ordenar la columna por densidad (menos notas arriba)")
+                row("slot.sort", "Ordenar la columna: de suave (arriba) a intenso (abajo)")
             }
         }
         .padding(14)
@@ -364,6 +393,7 @@ struct SlotPanel: View {
             HStack(spacing: 3) { Text(title); KeyHint(.ui(key)) }.barChip()
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.45)
+        .lgHelp(ControlHelp.text(key))
     }
 
     private func kindTitle(_ k: SampleKind?) -> String {
@@ -389,6 +419,7 @@ struct SlotPanel: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
+        .lgHelp(ControlHelp.text(key))
     }
 }
 
@@ -403,8 +434,8 @@ struct ListPanel: View {
     init(model: AppModel, kind: KeyboardMap.Panel.ListKind) {
         self.model = model
         self.kind = kind
-        drums = model.session.drums
-        scapes = model.session.scapes
+        drums = model.visibleSession.drums
+        scapes = model.visibleSession.scapes
     }
 
     private var title: String {
@@ -413,7 +444,7 @@ struct ListPanel: View {
         case .lesson: return "Aprender: lecciones"
         case .travelFrom: return "TRAVESÍA desde"
         case .travelTo: return "TRAVESÍA hasta"
-        case .decks: return "DOS PLATOS"
+        case .decks: return "Cargar en el plato \(DeckPair.letters[model.loadTarget])"
         }
     }
 

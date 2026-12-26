@@ -15,10 +15,10 @@ struct SequenceStrip: View {
                     if !editing { session.clipMorph.release() }
                 }
                 .controlSize(.mini)
-                .help("Fundido de la escena \(m.path[0] + 1) a la \(m.target + 1)\(m.bridge.map { ", pasando por la \($0 + 1)" } ?? ""). Muévelo a mano; al soltarlo sigue solo")
+                .lgHelp("Fundido de la escena \(m.path[0] + 1) a la \(m.target + 1)\(m.bridge.map { ", pasando por la \($0 + 1)" } ?? ""). Muévelo a mano; al soltarlo sigue solo")
                 Text("\(m.target + 1)").font(.lg(size: 9).monospacedDigit())
                 Button { session.clipMorph.cancel() } label: { Image(systemName: "xmark").font(.lg(size: 8, weight: .bold)) }
-                    .buttonStyle(.plain).foregroundColor(Palette.secondary).help("Dejar el fundido")
+                    .buttonStyle(.plain).foregroundColor(Palette.secondary).lgHelp("Cancela el fundido.")
             } else {
                 let seq = session.sequences, mine = seq.favorites[track], run = seq.running[track]
                 let extra = seq.suggestions(track).filter { !mine.contains($0) }
@@ -39,7 +39,7 @@ struct SequenceStrip: View {
                     .frame(minWidth: lgs(16), minHeight: lgs(16)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundColor(Palette.secondary)
-                .help("Secuencias de esta columna: hacer una, guardarla o tocarla")
+                .lgHelp("Secuencias de esta columna: hacer una, guardarla o tocarla")
             }
         }
         .padding(.horizontal, 2)
@@ -58,7 +58,7 @@ struct SequenceStrip: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help((saved ? "Favorita" : "Sugerida") + ": escenas \(s.label), \(SequencePanel.barsTitle(s.bars)). Clic: tocarla o quitarla")
+        .lgHelp((saved ? "Favorita" : "Sugerida") + ": escenas \(s.label), \(SequencePanel.barsTitle(s.bars)). Clic: tocarla o quitarla")
         .contextMenu {
             Button(saved ? "Quitar de favoritas" : "Guardar en favoritas") {
                 saved ? session.sequences.remove(s, track: track) : session.sequences.add(s, track: track)
@@ -109,7 +109,7 @@ struct SequencePanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.35)
-                    .help(ready ? SlotInfo.displayName(session.slot(SlotID(track: track, scene: s)).name) : "Casilla vacía")
+                    .lgHelp(ready ? "Añade a la secuencia «\(SlotInfo.displayName(session.slot(SlotID(track: track, scene: s)).name))», el clip de la escena \(s + 1)." : "La escena \(s + 1) está vacía en esta columna.")
                 }
             }
             HStack(spacing: 8) {
@@ -158,6 +158,7 @@ struct SequencePanel: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).fixedSize()
+                        .lgHelp(ControlHelp.text(prefix))
                     }
                 }
             }
@@ -176,6 +177,7 @@ struct SequencePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.45).fixedSize()
+        .lgHelp(ControlHelp.text(id))
     }
 }
 

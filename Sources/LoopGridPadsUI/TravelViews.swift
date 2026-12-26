@@ -22,20 +22,25 @@ struct TravelPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Text("TRAVESÍA").font(.lg(size: font + 1, weight: .bold))
+                    .lgHelp("Travesía: ir de un paisaje a otro poco a poco, pasando por otros intermedios que encajan.")
                 picker(title: "Desde", id: travel?.from) { send(RemoteTravel.from($0)) }
                     .lgKey("travel.from", .bottomTrailing, below: true)
                     .lgAnchor("travel.from")
+                    .lgHelp("El paisaje del que sale la travesía.")
                 Image(systemName: "arrow.right").font(.lgIcon(size: font, weight: .semibold)).foregroundColor(PadsColor.secondary)
                 picker(title: "Hasta", id: travel?.to) { send(RemoteTravel.to($0)) }
                     .lgKey("travel.to", .bottomTrailing, below: true)
                     .lgAnchor("travel.to")
+                    .lgHelp("El paisaje al que llega la travesía.")
                 summary
                 Spacer(minLength: 0)
                 playButton
                     .lgKey("travel.play", .bottomTrailing, below: true)
+                    .lgHelp("Toca la travesía: va del primer paisaje al último pasando por los intermedios.")
                 Button(action: close) { Image(systemName: "xmark.circle.fill").font(.lgIcon(size: font + 4)) }
                     .buttonStyle(.plain).foregroundColor(PadsColor.secondary)
                     .lgKey("travel.panel", .bottom, below: true)
+                    .lgHelp("Cierra el panel de la travesía.")
             }
             settings
             path
@@ -45,6 +50,7 @@ struct TravelPanel: View {
                     Text("paso \(t.step + 1) de \(t.steps.count)").font(.lg(size: font - 1).monospacedDigit())
                         .foregroundColor(PadsColor.secondary)
                 }
+                .lgHelp("Por dónde va la travesía.")
             }
         }
         .padding(10)
@@ -79,9 +85,11 @@ struct TravelPanel: View {
             Text("\(t.steps.count - 1) paso\(t.steps.count == 2 ? "" : "s") · barrera ‡ \(b)")
                 .font(.lg(size: font, weight: .semibold).monospacedDigit())
                 .foregroundColor(TravelPanel.barrier)
+                .lgHelp("Cuántos cambios hay hasta llegar, y la nota del más difícil (‡), de 0 a 100.")
             if let d = t.direct {
                 Text(b > d ? "(directo: \(d))" : "(el directo ya es el mejor)").font(.lg(size: font - 1).monospacedDigit())
                     .foregroundColor(PadsColor.secondary)
+                    .lgHelp("La nota si saltaras de golpe del primero al último.")
             }
         } else if travel?.from == nil || travel?.to == nil {
             Text("Elige origen y destino (o mantén pulsado un paisaje: «Ir hasta aquí»).").font(.lg(size: font - 1)).foregroundColor(PadsColor.secondary)
@@ -113,6 +121,7 @@ struct TravelPanel: View {
                 }
                 segmented(RemoteTravel.barChoices.map { ("\($0)", $0) }, value: travel?.bars ?? 2) { send(RemoteTravel.bars($0)) }
             }
+            .lgHelp("Cuántos compases suena cada paso de la travesía.")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text("Intensidad: \(intensityText)").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
@@ -127,6 +136,7 @@ struct TravelPanel: View {
                 }
                 .frame(minWidth: 140, maxWidth: 220)
             }
+            .lgHelp("Cuánto rodeo da el camino: a la izquierda va directo; a la derecha sube de energía antes de llegar.")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text("Interpolación").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
@@ -136,6 +146,7 @@ struct TravelPanel: View {
                     send(RemoteTravel.interp(RemoteTravel.Interp(rawValue: $0) ?? .fade))
                 }
             }
+            .lgHelp("Cómo se pasa de un paisaje al siguiente: de golpe, con volumen, con filtro, pista a pista o mezclando los dos.")
         }
         .disabled(travel?.playing == true)
     }
@@ -177,6 +188,7 @@ struct TravelPanel: View {
                                 .background(hard ? TravelPanel.barrier : ScoreColor.color(s.score))
                                 .foregroundColor(hard ? .white : .black)
                                 .clipShape(Capsule())
+                                .lgHelp(hard ? "El paso más difícil del camino, y su nota de 0 a 100." : "Nota de este paso, de 0 a 100.")
                         }
                         chip(i, s, previous: i > 0 ? t.steps[i - 1] : nil, current: t.playing && t.step == i)
                     }
@@ -199,7 +211,7 @@ struct TravelPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? PadsColor.green : (s.scape == nil ? PadsColor.secondary.opacity(0.6) : Color.clear),
                                                           style: StrokeStyle(lineWidth: current ? 2.5 : 1, dash: s.scape == nil && !current ? [3, 2] : [])))
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .help(clips(s))
+        .lgHelp("Un paso de la travesía. Con borde a rayas, es una combinación nueva.", more: clips(s))
     }
 
     /// «+Bajo, −Pad, Teclas ↻»: lo que cambia respecto al paso anterior.

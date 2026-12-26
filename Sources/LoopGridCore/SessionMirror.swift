@@ -61,7 +61,11 @@ public final class SessionMirror: ObservableObject {
 
     /// Juntos con el tema de aquí (y sonando aquí, como hasta ahora).
     public func startWithMine() {
-        guard phase == .off, let s = session(), let data = try? JSONEncoder().encode(s.snapshot()) else {
+        // Ya va ordenada: el otro la abre tal cual. Si la ordenase él, con otra versión de LoopGrid (y otra medida
+        // de la intensidad) las filas dejarían de ser las mismas.
+        var file = session()?.snapshot()
+        file?.autoSort = nil
+        guard phase == .off, let file, let data = try? JSONEncoder().encode(file) else {
             message = "Abre un tema primero"
             return
         }
@@ -236,7 +240,7 @@ public final class SessionMirror: ObservableObject {
         var f: [String: Double] = [
             "bpm": s.bpm, "key": Double(s.key.tonic) + (s.key.mode == .minor ? 100 : 0), "quantum": s.quantum,
             "master": s.masterDb, "run": s.transportPlaying ? 1 : 0, "div": s.stutterDivision,
-            "perform": Double(s.performMode.rawValue), "autosort": s.autoSort ? 1 : 0,
+            "perform": Double(s.performMode.rawValue),
         ]
         for t in 0..<SessionController.tracks {
             f["vol/\(t)"] = s.mix[t].volumeDb
@@ -268,7 +272,6 @@ public final class SessionMirror: ObservableObject {
             case "master": if s.masterDb != v { s.setMaster(db: v) }
             case "div": s.setStutterDivision(v)
             case "perform": if let m = PerformMode(rawValue: Int(v)) { s.setPerformMode(m) }
-            case "autosort": s.setAutoSort(v > 0.5)
             case "vol": if s.mix[t].volumeDb != v { s.setVolume(t, db: v) }
             case "mute": if s.mix[t].mute != (v > 0.5) { s.setMute(t, v > 0.5) }
             case "solo": if s.mix[t].solo != (v > 0.5) { s.setSolo(t, v > 0.5) }
@@ -330,8 +333,7 @@ public final class SessionMirror: ObservableObject {
         for t in 0..<SessionController.tracks where now[t] != layout[t] {
             let before = layout[t]
             if now[t].compactMap({ $0 }).sorted() == before.compactMap({ $0 }).sorted() {
-                // Con «ordenar siempre», el otro ordena solo.
-                if !s.autoSort { send(.sort(track: t)) }
+                send(.sort(track: t))
                 continue
             }
             for sc in 0..<SessionController.scenes where now[t][sc] != before[sc] {

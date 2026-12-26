@@ -14,8 +14,23 @@ public enum SlotStatus: String, Codable, Sendable {
     case empty, loading, ready, failed
 }
 
+/// Otra versión del mismo loop para la misma casilla: el real y sus imitaciones (`Variants.swift`).
+public struct ClipVariant: Codable, Equatable, Sendable {
+    public var label: String
+    public var path: String
+    /// Intensidad del loop real: con ella se ordena la columna, suene la versión que suene.
+    public var intensity: Double?
+    public init(label: String, path: String, intensity: Double? = nil) {
+        self.label = label
+        self.path = path
+        self.intensity = intensity
+    }
+}
+
 public struct SlotInfo: Codable, Sendable {
     public var path: String?
+    /// Versiones de este loop (la primera, el real); vacío si no hay más que la que suena.
+    public var variants: [ClipVariant] = []
     public var name = ""
     public var status = SlotStatus.empty
     public var error: String?
@@ -199,7 +214,10 @@ public final class SessionController: ObservableObject {
 
     // MARK: - Carga y warp
 
-    public func load(_ url: URL, into id: SlotID, kindOverride: SampleKind? = nil, autoPitch: Bool = true, degree: Int = 0) {
+    /// `variants`: el real y sus imitaciones, si `url` es uno de ellos. `keeping`: la casilla sigue como
+    /// está (sonando, si suena) hasta que el nuevo esté listo, y entonces se funde en el mismo punto.
+    public func load(_ url: URL, into id: SlotID, kindOverride: SampleKind? = nil, autoPitch: Bool = true, degree: Int = 0,
+                     variants: [ClipVariant] = [], keeping: Bool = false) {
         var info = SlotInfo()
         info.path = url.path
         // «x.wav.flac» (copia FLAC del hub en el iPad) se llama «x», como el original.
@@ -209,6 +227,14 @@ public final class SessionController: ObservableObject {
         info.kindOverride = kindOverride
         info.autoPitch = autoPitch
         info.degree = degree
+        info.variants = variants
+        if keeping {
+            let old = slots[id.track][id.scene]
+            (info.status, info.analysis, info.plan, info.wave) = (old.status, old.analysis, old.plan, old.wave)
+            // El original de antes ya no vale: un cambio de tempo a mitad no puede volver a estirarlo.
+            sources[id] = nil
+            sourceFrames[id] = nil
+        }
         info.generation = slots[id.track][id.scene].generation + 1
         slots[id.track][id.scene] = info
         let generation = info.generation
@@ -331,6 +357,7 @@ public final class SessionController: ObservableObject {
             slots[id.track][id.scene].status = .ready
             slots[id.track][id.scene].provisional = provisional
             slots[id.track][id.scene].wave = wave
+            if let i = slots[id.track][id.scene].variantIndex, i == 0 { slots[id.track][id.scene].variants[0].intensity = analysis.intensity }
             mixer.send(.replaceClip(track: id.track, slot: id.scene, clip: clip))
             // Si el tempo o la tonalidad cambiaron mientras se cargaba, se rehace.
             if !provisional, plan.targetBpm != self.bpm || plan.targetKey != self.key || (plan.shift ?? 0) != degreeShift(id) { scheduleRewarp() }
@@ -386,7 +413,7 @@ public final class SessionController: ObservableObject {
     public func setKindOverride(_ kind: SampleKind?, for id: SlotID) {
         guard let path = slots[id.track][id.scene].path else { return }
         load(URL(fileURLWithPath: path), into: id, kindOverride: kind, autoPitch: slots[id.track][id.scene].autoPitch,
-             degree: slots[id.track][id.scene].degree)
+             degree: slots[id.track][id.scene].degree, variants: slots[id.track][id.scene].variants)
     }
 
     public func setAutoPitch(_ on: Bool, for id: SlotID) {
@@ -766,7 +793,7 @@ public final class SessionController: ObservableObject {
 
     // MARK: - Ordenar
 
-    /// Ordena cada columna por densidad de ataques (`onsetsPerBeat`): arriba la menos densa,
+    /// Ordena cada columna por intensidad (`SampleAnalysis.intensity`): arriba el clip más suave,
     /// luego lo que no tiene medida (golpes sueltos, fallos) y al final las casillas vacías.
     /// Lo que suena sigue sonando en su sitio nuevo. Devuelve cuántas casillas se movieron,
     /// o nil si hay cargas o re-warps a medias (llevan apuntada la casilla de destino).
@@ -775,7 +802,7 @@ public final class SessionController: ObservableObject {
         guard !isBusy else {
             // Se ordena en cuanto acaben las cargas.
             sortWhenIdle = true
-            trace("ui", "ordenar por densidad: al terminar de cargar")
+            trace("ui", "ordenar por intensidad: al terminar de cargar")
             return nil
         }
         var moved = 0
@@ -783,7 +810,7 @@ public final class SessionController: ObservableObject {
             let column = slots[t]
             func rank(_ s: Int) -> (Int, Double, Int) {
                 if column[s].status == .empty { return (2, 0, s) }
-                if let d = column[s].analysis?.onsetsPerBeat { return (0, d, s) }
+                if let d = column[s].variants.first?.intensity ?? column[s].analysis?.intensity { return (0, d, s) }
                 return (1, 0, s)
             }
             let order = (0..<Self.scenes).sorted { rank($0) < rank($1) } // order[nueva] = vieja
@@ -811,9 +838,9 @@ public final class SessionController: ObservableObject {
 
             let n = order.enumerated().filter { $0.offset != $0.element && column[$0.element].status != .empty }.count
             moved += n
-            trace("ui", "columna ordenada por densidad", [
+            trace("ui", "columna ordenada por intensidad", [
                 "track": t, "moved": n,
-                "order": slots[t].map { $0.status == .empty ? "-" : "\($0.name) \(String(format: "%.2f", $0.analysis?.onsetsPerBeat ?? -1))" },
+                "order": slots[t].map { $0.status == .empty ? "-" : "\($0.name) \(String(format: "%.2f", $0.analysis?.intensity ?? 0))" },
             ])
         }
         if moved > 0 { dupes.refresh(); onChange?() }
@@ -831,7 +858,7 @@ public final class SessionController: ObservableObject {
         public var slots: [SlotEntry]
         /// Efectos por pista; las sesiones de antes no los traen (se abren con los de serie).
         public var effects: [[EffectSetting]]? = nil
-        /// Columnas siempre ordenadas por densidad (las sesiones sacadas de canciones).
+        /// Columnas siempre ordenadas por intensidad (las sesiones sacadas de canciones).
         public var autoSort: Bool? = nil
         /// Página PADS: banco y patrón grabado. Sin patrón no se guarda.
         public var drums: DrumFile? = nil
@@ -843,13 +870,28 @@ public final class SessionController: ObservableObject {
         /// Mismo contenido, mismo orden: las casillas por pista y escena, y el tipo de ajuste explícito.
         public func normalized() -> File {
             var f = self
-            f.slots = slots.map { var e = $0; e.autoPitch = e.autoPitch ?? true; return e }
+            f.slots = slots.map { var e = $0; e.autoPitch = e.autoPitch ?? true
+                // La intensidad se mide al cargar: no es un cambio de quien toca.
+                e.variants = e.variants.map { $0.map { ClipVariant(label: $0.label, path: $0.path) } }
+                return e }
                 .sorted { ($0.track, $0.scene) < ($1.track, $1.scene) }
             if let k = MusicalKey.parse(key) { f.key = k.short }
             if f.effects == nil { f.effects = Array(repeating: EffectSetting.defaults, count: SessionController.tracks) }
             if f.drums?.isEmpty == true { f.drums = nil }
             if f.scale == .natural { f.scale = nil }
             if f.sequences?.allSatisfy(\.isEmpty) == true { f.sequences = nil }
+            return f
+        }
+
+        /// Para saber si hay cambios sin guardar (no para guardar).
+        public func comparable() -> File {
+            var f = normalized()
+            // Con las columnas ordenadas solas, en qué fila cae cada clip no es un cambio: si no, abrir la sesión ya la «edita».
+            if autoSort == true {
+                var row: [Int: Int] = [:]
+                f.slots.sort { ($0.track, $0.path, $0.scene) < ($1.track, $1.path, $1.scene) }
+                for i in f.slots.indices { f.slots[i].scene = row[f.slots[i].track, default: 0]; row[f.slots[i].track, default: 0] += 1 }
+            }
             return f
         }
 
@@ -861,6 +903,8 @@ public final class SessionController: ObservableObject {
             public var autoPitch: Bool?
             /// Grados de escala (nil: 0).
             public var degree: Int? = nil
+            /// El loop real y sus imitaciones; `path` es la que suena (nil: solo hay una).
+            public var variants: [ClipVariant]? = nil
         }
     }
 
@@ -877,7 +921,8 @@ public final class SessionController: ObservableObject {
             for s in 0..<Self.scenes {
                 if let p = slots[t][s].path {
                     entries.append(.init(track: t, scene: s, path: p, kind: slots[t][s].kindOverride,
-                                         autoPitch: slots[t][s].autoPitch, degree: slots[t][s].degree == 0 ? nil : slots[t][s].degree))
+                                         autoPitch: slots[t][s].autoPitch, degree: slots[t][s].degree == 0 ? nil : slots[t][s].degree,
+                                         variants: slots[t][s].variants.isEmpty ? nil : slots[t][s].variants))
                 }
             }
         }
@@ -918,7 +963,7 @@ public final class SessionController: ObservableObject {
                 continue
             }
             load(url, into: SlotID(track: e.track, scene: e.scene), kindOverride: e.kind, autoPitch: e.autoPitch ?? true,
-                 degree: e.degree ?? 0)
+                 degree: e.degree ?? 0, variants: e.variants ?? [])
         }
         drums.restore(file.drums)
     }

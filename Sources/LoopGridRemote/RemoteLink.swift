@@ -20,6 +20,16 @@ public final class RemoteLink: @unchecked Sendable {
     public var peerDescription: String
     /// Un iPad en Autónomo: no quiere el estado ni los medidores del Mac (suena él).
     public var standalone = false
+    /// Cómo se presentó, y las últimas idas y vueltas en ms (CONEXIONES).
+    public internal(set) var hello: RemoteHello?
+    public private(set) var rtts: [Double] = []
+    public func measured(_ ms: Double) { rtts = rtts.suffix(29) + [ms] }
+    /// Desde este mismo aparato (Claude, las pruebas).
+    public var isLocal: Bool {
+        guard case .hostPort(let h, _)? = connection?.currentPath?.remoteEndpoint ?? connection?.endpoint else { return false }
+        let s = "\(h)"
+        return s.hasPrefix("127.") || s.hasPrefix("::1") || s.hasPrefix("::ffff:127.")
+    }
     private var buffer = Data()
     private var fd: Int32 = -1
     private var readSource: DispatchSourceRead?
@@ -216,10 +226,14 @@ public final class RemoteServer: @unchecked Sendable {
             case .ping(let t): link.send(.pong(t))
             case .hello(let h):
                 link.standalone = h.mode == "standalone"
+                link.hello = h
                 onLog?("hola", ["name": h.name, "mode": h.mode, "version": h.version, "transport": link.transport])
                 onHello?(h, link)
             case .launchControl, .mirror: onPeerMessage?(msg, link)
-            case .pong(let t): onLatency?(link, (Date().timeIntervalSince1970 - t) * 1000)
+            case .pong(let t):
+                let ms = (Date().timeIntervalSince1970 - t) * 1000
+                link.measured(ms)
+                onLatency?(link, ms)
             default: break
             }
         }

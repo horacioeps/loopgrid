@@ -17,7 +17,8 @@ struct ScapesSwitch: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            SegmentedLG(items: [("Tocados", false), ("Generar", true)], selection: $ui.on)
+            SegmentedLG(items: [("Tocados", false), ("Generar", true)], selection: $ui.on,
+                        help: { $0 ? "Combinaciones nuevas hechas con los clips de tu sesión, con nota." : "Las combinaciones que ya han sonado." })
             KeyHint(.ui(ui.on ? "gen.close" : "gen.open"))
         }
     }
@@ -38,11 +39,12 @@ struct GeneratePage: View {
         VStack(alignment: .leading, spacing: lgs(10)) {
             HStack(spacing: 6) {
                 ForEach(Array(LandscapeGenerator.Kind.allCases.enumerated()), id: \.offset) { i, k in
-                    chip("gen.kind.\(i)", k.title, on: gen.kind == k && !gen.items.isEmpty).help(k.help)
+                    chip("gen.kind.\(i)", k.title, on: gen.kind == k && !gen.items.isEmpty).lgHelp("Genera combinaciones de este tipo. " + k.help + ".")
                 }
                 Spacer(minLength: 8)
                 chip("gen.min-", "−")
                 Text("Nota mínima \(gen.minScore)").font(.lg(size: 11).monospacedDigit())
+                    .lgHelp("Solo salen las combinaciones con esta nota o más, de 0 a 100.")
                 chip("gen.min+", "+")
             }
             if gen.items.isEmpty {
@@ -54,6 +56,7 @@ struct GeneratePage: View {
                     Text("marcar"); KeyHint(.ui("gen.launch")); Text("lanzar"); KeyHint(.ui("gen.save")); Text("guardar en PAISAJES")
                     Spacer(minLength: 0)
                     Text("\(list.count) de \(gen.items.count)").monospacedDigit()
+                        .lgHelp("Cuántas combinaciones llegan a la nota mínima, de todas las generadas.")
                 }
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary)
             }
@@ -80,6 +83,7 @@ struct GeneratePage: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text("Mejores caminos").font(.lg(size: 13, weight: .semibold))
+                    .lgHelp("Recorridos de varios paisajes seguidos, elegidos para que cada paso suene bien.")
                 chip("gen.routes", gen.routes.isEmpty ? "Buscar" : "Buscar otra vez")
                 chip("gen.bars", "\(gen.routeBars) compases por paso")
                 if travel.playing { chip("gen.stop", "Parar", on: true) }
@@ -91,8 +95,8 @@ struct GeneratePage: View {
                     chip("gen.route.\(i)", "Tocar").frame(width: lgs(76), alignment: .leading)
                     Text(r.title).font(.lg(size: 12, weight: .semibold)).frame(width: lgs(56), alignment: .leading)
                     ForEach(Array(r.path.enumerated()), id: \.offset) { j, s in
-                        if j > 0 { Text("→ \(r.scores[j - 1])").font(.lg(size: 11).monospacedDigit()).foregroundColor(Palette.secondary).help("Nota de la transición") }
-                        Dots(scape: s).help(names(s))
+                        if j > 0 { Text("→ \(r.scores[j - 1])").font(.lg(size: 11).monospacedDigit()).foregroundColor(Palette.secondary).lgHelp("Nota de este paso, de 0 a 100: lo bien que se pasa de un paisaje al otro.") }
+                        Dots(scape: s).lgHelp(names(s))
                     }
                     Spacer(minLength: 0)
                 }
@@ -110,20 +114,21 @@ struct GeneratePage: View {
     private func item(_ i: LandscapeGenerator.Item) -> some View {
         HStack(spacing: 10) {
             Text("\(i.score)").font(.lg(size: 14, weight: .semibold).monospacedDigit()).frame(width: lgs(30), alignment: .trailing)
-            Dots(scape: i.scape)
+                .lgHelp("Nota de 0 a 100: lo bien que casan estos clips entre sí.")
+            Dots(scape: i.scape).lgHelp("Qué pistas suenan: cada cuadrito es una pista; en gris, callada.")
             VStack(alignment: .leading, spacing: 1) {
                 Text(i.scape.parts.compactMap { $0?.name }.joined(separator: " · ")).font(.lg(size: 12)).lineLimit(1)
                 Text("\(i.kind.title) · \(i.why)").font(.lg(size: 10)).foregroundColor(Palette.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button { gen.launch(i) } label: { Text("Lanzar").barChip() }.buttonStyle(.plain)
-            Button { gen.save(i) } label: { Text("Guardar").barChip() }.buttonStyle(.plain)
+            Button { gen.launch(i) } label: { Text("Lanzar").barChip() }.buttonStyle(.plain).lgHelp("Lanza a la vez los clips de esta combinación.")
+            Button { gen.save(i) } label: { Text("Guardar").barChip() }.buttonStyle(.plain).lgHelp("Guarda esta combinación en PAISAJES, para volver a ella.")
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 4).fill(ui.marked == i.id ? Palette.clip : Palette.panel))
         .contentShape(Rectangle())
         .onTapGesture { ui.marked = i.id }
-        .help(names(i.scape))
+        .lgHelp(names(i.scape))
         .id(i.id)
     }
 
@@ -136,6 +141,7 @@ struct GeneratePage: View {
             .barChip(on: on)
         }
         .buttonStyle(.plain)
+        .lgHelp(ControlHelp.text(id))
     }
 
     /// Qué pistas suenan, con su color de siempre.
@@ -157,7 +163,7 @@ struct GeneratePage: View {
 
 extension AppModel {
     func performGenerate(_ id: String) {
-        let gen = session.generator, ui = generateUI, list = gen.visible
+        let session = visibleSession, gen = session.generator, ui = generateUI, list = gen.visible
         let marked = list.first { $0.id == ui.marked }
         if let i = KeyboardMap.index(id, "gen.kind."), LandscapeGenerator.Kind.allCases.indices.contains(i) {
             gen.generate(LandscapeGenerator.Kind.allCases[i])

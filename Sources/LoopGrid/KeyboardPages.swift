@@ -63,7 +63,8 @@ extension KeyboardMap {
         }
         scapes.append((.none, 0, "gen.open"))
         let news: [UIKey] = [(.none, 126, "news.up"), (.none, 125, "news.down"), (.none, 7, "news.tick"), (.none, 3, "news.filter")] // X F
-        return [.pads: pads, .scratch: scratch, .scapes: scapes, .news: news]
+        let manual: [UIKey] = [(.none, 126, "manual.up"), (.none, 125, "manual.down"), (.none, 3, "manual.find"), (.none, 5, "manual.file"), (.none, escape, "manual.back")] // F G esc
+        return [.pads: pads, .scratch: scratch, .scapes: scapes, .news: news, .manual: manual]
     }()
 
     /// PAISAJES › Generar: A volver · 1-6 tipo · J K nota mínima · ↑ ↓ marcar · L lanzar · S guardar ·
@@ -95,7 +96,7 @@ extension KeyboardMap {
             (.none, 0, "slot.autoPitch"), (.none, 3, "slot.finder"), (.none, 38, "slot.copy"), (.none, 15, "slot.arm"),
             (.none, 46, "slot.mark"), (.none, 51, "slot.clear"), (.none, 45, "slot.rename"), (.none, 31, "slot.sort"),
             (.none, 44, "slot.degree-"), (.none, 30, "slot.degree+"), (.none, 29, "slot.degree0"), (.none, 14, "slot.scale"),  // − + 0 E
-            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"),                                  // V B Q
+            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"), (.none, 34, "slot.variant"),                                  // V B Q
         ]
         var seq: [UIKey] = [(.none, 51, "seq.back"), (.none, 36, "seq.play"), (.none, 76, "seq.play"), (.none, 5, "seq.save"), (.none, 8, "seq.bars")] // ⌫ ⏎ G C
         for s in 0..<8 { seq.append((.none, block[0][s], "seq.step.\(s)")) }
@@ -115,7 +116,10 @@ extension KeyboardMap {
             (.none, 0, "link.theirs"), (.none, 1, "link.mine"),                                  // A S
             (.none, 6, "link.soundPad"), (.none, 7, "link.soundMac"), (.none, 51, "link.stop"),  // Z X ⌫
         ]
-        return [.select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share]
+        return [.select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share,
+                .tablet: [(.none, 18, "tablet.on"), (.none, 8, "tablet.copy"), (.none, 45, "tablet.code")],   // 1 C N
+                .settings: [(.none, 0, "set.help"), (.none, 44, "set.delay-"), (.none, 30, "set.delay+"),            // A − +
+                            (.none, 18, "set.text-"), (.none, 19, "set.text+"), (.none, 17, "set.hints"), (.none, 31, "set.sort")]]   // 1 2 T O
     }()
 
     /// Se mantienen: hacen algo al pulsar y otra cosa al soltar.
@@ -126,27 +130,34 @@ extension KeyboardMap {
         "pads.stepLeft", "pads.stepRight", "pads.stepUp", "pads.stepDown",
         "scapes.mark-", "scapes.mark+", "travel.intensity-", "travel.intensity+", "morph.left", "morph.right",
         "list.up", "list.down", "sel.amount0-", "sel.amount0+", "sel.amount1-", "sel.amount1+", "xf.left", "xf.right",
-        "gen.mark-", "gen.mark+", "news.up", "news.down",
+        "gen.mark-", "gen.mark+", "news.up", "news.down", "manual.up", "manual.down",
     ]
 
     // MARK: - Qué se ve
 
     func uiOnScreen(_ id: String, model: AppModel) -> Bool {
         if id == "link" { return model.page == .clips }
-        let session = model.session
-        if id == "select" { return model.page == .clips && model.deck == 0 }
+        if id.hasPrefix("xfa.") { return !model.page.isInfo && model.canMix }
+        if id == "var.all" { return model.page == .clips && !model.visibleSession.variantLabels.isEmpty }
+        if id.hasPrefix("net.") { return !model.page.isInfo && model.deckPair.extra(id.hasSuffix(".d") ? 3 : 2) != nil }
+        let session = model.visibleSession
+        if id == "select" { return model.page == .clips }
         if id == "clipMenu" { return model.page == .clips }
         if id == "export.sounding" || id.hasPrefix("seq.open.") { return model.page == .clips }
         if id.hasPrefix("auto.") { return model.page == .clips && model.visibleSession.auto.on }
         if let i = Self.index(id, "song.") { return model.page == .clips && i < model.visibleSession.songSections.count }
         if id.hasPrefix("news.") { return model.page == .news }
+        if id.hasPrefix("manual.") { return model.page == .manual }
         if id.hasPrefix("gen.") {
             guard model.page == .scapes else { return false }
             return id == "gen.open" ? !model.generateUI.on : id == "gen.stop" ? model.generateUI.on && session.scapes.travel.playing : model.generateUI.on
         }
         if id.hasPrefix("deck.") || id.hasPrefix("xf.") {
-            guard model.page == .clips else { return false }
-            return id == "deck.a" || id == "deck.b" || id == "deck.menu" || model.hasB
+            // La barra de platos está en todas las páginas de la canción (en PADS, ⌥ y las flechas son del patrón).
+            guard !model.page.isInfo else { return false }
+            if model.page == .pads, id.hasPrefix("xf.") { return false }
+            return id == "deck.a" || id == "deck.b" || id == "deck.menu" || id == "deck.c"
+                || (id == "deck.d" ? model.deckPair.extras.contains { $0 != nil } : id == "deck.key" ? model.hasB : model.canMix)
         }
         if id.hasPrefix("pads.") {
             guard model.page == .pads else { return false }
@@ -217,6 +228,28 @@ extension KeyboardMap {
         if id == "select" { toggle(.select, model: model); return }
         if id == "clipMenu" { toggle(.clipPick, model: model); return }
         if id == "link" { toggle(.link, model: model); return }
+        if id.hasPrefix("xfa.") {
+            let auto = model.deckPair.auto
+            switch id {
+            case "xfa.mode": if let m = Self.cycle(AutoFader.Mode.allCases, current: { $0 == auto.mode }) { auto.setMode(m) }
+            case "xfa.bars": if let b = Self.cycle(AutoFader.barChoices, current: { $0 == auto.bars }) { auto.setBars(b) }
+            default: auto.setOn(!auto.on)
+            }
+            return
+        }
+        if id == "var.all" { model.visibleSession.cycleVariants(); return }
+        if id.hasPrefix("tablet.") { model.performTablet(id); return }
+        if id == "tablet" { toggle(.tablet, model: model); return }
+        if id == "settings" { toggle(.settings, model: model); return }
+        if id.hasPrefix("set.") { model.performSetting(id); return }
+        if id.hasPrefix("manual.") { model.performManual(id); return }
+        if id.hasPrefix("net.") {
+            let d = id.hasSuffix(".d") ? 3 : 2
+            guard let e = model.deckPair.extra(d) else { return }
+            if id.hasPrefix("net.role") { model.deckPair.setRole(d, e.role == .net ? .background : .net) } else { model.nextRhythm(d) }
+            return
+        }
+        if id == "help" { HoverHelp.shared.on.toggle(); return }
         if id == "voice" { model.voice.toggle(); return }
         if id == "share" { toggle(.share, model: model); return }
         if id == "export.sounding" { if !model.exporting { closeThen { model.exportToLive(onlySounding: true) } }; return }
@@ -279,7 +312,7 @@ extension KeyboardMap {
         switch id {
         case "scratch.cut": model.scratchPad.setCut(false)
         case "scratch.hold", "scratch.rev", "scratch.fwd": model.scratchPad.keyRelease()
-        case "morph.left", "morph.right": RemoteAdapter.apply(RemoteTravel.release, to: model.session)
+        case "morph.left", "morph.right": RemoteAdapter.apply(RemoteTravel.release, to: model.visibleSession)
         case "sel.vary": model.group(model.selection.hold(false))
         default: break
         }
@@ -296,7 +329,7 @@ extension KeyboardMap {
 
     private func performPads(_ id: String, model: AppModel) {
         let player = model.player
-        let drums = RemoteAdapter.drums(model.session)
+        let drums = RemoteAdapter.drums(model.visibleSession)
         switch id {
         case "pads.kit": toggle(.list(.kit), model: model)
         case "pads.mode": player.mode = player.mode == .kit ? .notes : .kit
@@ -361,10 +394,10 @@ extension KeyboardMap {
     // MARK: SCRATCH
 
     private func performScratch(_ id: String, model: AppModel) {
-        let scratch = model.session.scratch
+        let scratch = model.visibleSession.scratch
         let pad = model.scratchPad
         if let t = Self.index(id, "scratch.track.") {
-            if model.session.playingSlot[t] != nil { scratch.armPlaying(t) }
+            if model.visibleSession.playingSlot[t] != nil { scratch.armPlaying(t) }
             return
         }
         if let i = Self.index(id, "scratch.zoom.") {
@@ -384,7 +417,7 @@ extension KeyboardMap {
     // MARK: PAISAJES
 
     private func performScapes(_ id: String, model: AppModel) {
-        let session = model.session
+        let session = model.visibleSession
         let all = session.scapes.remote
         let ui = model.scapesUI
         let send: (RemoteCommand) -> Void = { RemoteAdapter.apply($0, to: session) }
@@ -473,7 +506,12 @@ extension KeyboardMap {
         switch id {
         case "deck.a": model.showDeck(0)
         case "deck.b": model.showDeck(1)
-        case "deck.menu": toggle(.list(.decks), model: model)
+        case "deck.c": model.showDeck(2)
+        case "deck.d": model.showDeck(3)
+        case "deck.menu": model.openDeckList(model.deck == 0 ? 1 : model.deck)
+        // En la red: por el camino hacia la canción siguiente o la anterior; ⌥↓, todas a la vez.
+        case "xf.left" where pair.netOn, "xf.right" where pair.netOn: pair.walkNet(id == "xf.right" ? 0.05 : -0.05)
+        case "xf.center" where pair.netOn: pair.centerNet()
         case "deck.key":
             if let c = Self.cycle(DeckPair.KeyChoice.allCases, current: { $0 == pair.keyChoice }) { pair.setKeyChoice(c) }
         case "xf.left", "xf.right":
@@ -490,7 +528,7 @@ extension KeyboardMap {
     // MARK: SELEC
 
     private func performSelect(_ id: String, model: AppModel) {
-        let session = model.session
+        let session = model.visibleSession
         if let c = Self.cell(id, "sel.") {
             if session.slot(c).status == .ready { model.toggleSelect(c) }
             return
@@ -573,6 +611,7 @@ extension KeyboardMap {
             panel = nil
         case "slot.morphBars":
             session.clipMorph.bars = Self.cycle(SlotPanel.morphBarChoices, current: { $0 == session.clipMorph.bars }) ?? 8
+        case "slot.variant": session.cycleVariant(c)
         case "slot.seq": openSequence(c.track, session: session)
         case "slot.rename":
             panel = nil
@@ -609,7 +648,7 @@ extension KeyboardMap {
 
     func listEntries(_ kind: Panel.ListKind, model: AppModel) -> [ListEntry] {
         let player = model.player
-        let session = model.session
+        let session = model.visibleSession
         switch kind {
         case .kit:
             let drums = RemoteAdapter.drums(session)
@@ -645,20 +684,21 @@ extension KeyboardMap {
             }
             return out
         case .decks:
-            var out = [ListEntry(title: "Cargar en el plato B (a la vez que el A, a su tempo)", header: true)]
+            let d = model.loadTarget, L = DeckPair.letters[d]
+            var out = [ListEntry(title: d == 1 ? "A la vez que el A, a su tempo" : "De fondo: su batería, por debajo de lo que suena", header: true)]
             out += model.savedSessions.filter { $0 != model.currentURL }.map { url in
-                ListEntry(title: url.deletingPathExtension().lastPathComponent, checked: url == model.deckBURL) { model.loadB(url) }
+                ListEntry(title: url.deletingPathExtension().lastPathComponent, checked: url == model.deckURL(d)) { model.loadDeck(d, url) }
             }
-            out.append(ListEntry(title: "Mashups de dos platos (Música › LoopGrid › Mashups)", header: true))
+            out.append(ListEntry(title: "Mashups (Música › LoopGrid › Mashups)", header: true))
             if model.hasB, model.currentURL != nil, model.deckBURL != nil {
                 out.append(ListEntry(title: "Guardar este: \(model.deckATitle) + \(model.deckBTitle ?? "")") { model.saveMashup() })
             }
             out += model.savedMashups.map { url in
                 ListEntry(title: url.deletingPathExtension().lastPathComponent) { model.openMashup(url) }
             }
-            if model.hasB {
-                out.append(ListEntry(title: "Plato B", header: true))
-                out.append(ListEntry(title: "Quitar el tema del plato B") { model.removeB() })
+            if model.deckPair.session(d) != nil {
+                out.append(ListEntry(title: "Plato \(L)", header: true))
+                out.append(ListEntry(title: "Quitar el tema del plato \(L)") { model.removeDeck(d) })
             }
             return out
         case .travelFrom, .travelTo:

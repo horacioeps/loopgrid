@@ -11,7 +11,7 @@ struct SliceArmBar: View {
 
     init(model: AppModel) {
         self.model = model
-        session = model.session
+        session = model.visibleSession
     }
 
     var body: some View {

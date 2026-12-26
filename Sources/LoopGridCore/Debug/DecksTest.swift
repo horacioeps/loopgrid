@@ -237,6 +237,8 @@ public enum DecksTest {
                                   "A \(rig.a.key.short), B \(b.key.short)"))
         rig.pair.setKeyChoice(.a)
 
+        checks += autoFader(rig)
+
         // 7. Parar el A para también el B (transporte compartido).
         rig.a.stopAll()
         rig.render(seconds: 0.3)
@@ -278,7 +280,84 @@ public enum DecksTest {
         checks.append(CheckResult("platos: el mashup (kind platos) va y vuelve igual", pass: back == m && PlatosMashup.isPlatos(data)
                                   && !PlatosMashup.isPlatos(Data(#"{"kind":"columnas"}"#.utf8)), "\(data.count) bytes"))
 
+        checks += NetTest.run(dir: dir, urlA: urlA, urlB: urlB)
         try? FileManager.default.removeItem(at: dir)
+        return checks
+    }
+
+    /// El crossfader solo: cada manera, con el motor en marcha y un azar fijo; y los cortes, medidos en el audio.
+    static func autoFader(_ rig: Rig) -> [CheckResult] {
+        var checks: [CheckResult] = []
+        let auto = rig.pair.auto
+        auto.remember = false
+        let old = (auto.mode, auto.bars, rig.pair.curve)
+        var seed: UInt64 = 7
+        auto.random = { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 33) / Double(1 << 31) }
+        let bar = 4 * 60 / rig.a.bpm
+        /// `n` compases, con el crossfader cada 1/10 de tiempo: (tiempo, valor).
+        func watch(_ n: Double) -> [(beat: Double, x: Double)] {
+            var out: [(beat: Double, x: Double)] = []
+            for _ in 0..<Int(n * 40) { rig.render(seconds: bar / 40); out.append((rig.a.live.beat, rig.pair.crossfader)) }
+            return out
+        }
+        func start(_ m: AutoFader.Mode, bars: Int, from x: Double) {
+            auto.setOn(false)
+            rig.pair.setCrossfader(x)
+            auto.setMode(m)
+            auto.setBars(bars)
+            auto.setOn(true)
+        }
+        start(.wave, bars: 2, from: 0)
+        let wave = watch(7)
+        let jump = zip(wave, wave.dropFirst()).map { abs($1.x - $0.x) }.max() ?? 1
+        checks.append(CheckResult("crossfader solo: el vaivén va de A a B y vuelve sin saltos", pass: wave.contains { $0.x > 0.99 } && wave.drop { $0.x < 0.99 }.contains { $0.x < 0.01 } && jump < 0.06,
+                                  value: jump, limit: "< 0,06", "mayor paso entre dos lecturas"))
+        start(.turns, bars: 2, from: 0)
+        let turns = watch(8)
+        let ends = Double(turns.filter { $0.x < 0.001 || $0.x > 0.999 }.count) / Double(turns.count)
+        let crossing = turns.filter { $0.x > 0.01 && $0.x < 0.99 }.map { $0.beat.truncatingRemainder(dividingBy: 8) }
+        checks.append(CheckResult("crossfader solo: por turnos, cruza solo en el último compás del grupo", pass: ends > 0.45 && !crossing.isEmpty && crossing.allSatisfy { $0 > 3.9 || $0 < 0.1 },
+                                  "entero a un lado el \(Int(ends * 100)) % del rato"))
+        start(.random, bars: 1, from: 0.5)
+        let rnd = watch(12)
+        checks.append(CheckResult("crossfader solo: al azar, pasa por sitios distintos y no se sale", pass: Set(rnd.map { Int($0.x * 8) }).count >= 4 && rnd.allSatisfy { (0...1).contains($0.x) }, "\(Set(rnd.map { Int($0.x * 8) }).count) zonas de 9"))
+
+        // A mano manda hasta el siguiente grupo.
+        while rig.a.live.beat.truncatingRemainder(dividingBy: 16) > 1 { rig.render(seconds: 0.1) }
+        start(.wave, bars: 4, from: 0)
+        _ = watch(1.5)
+        rig.pair.setCrossfader(0.3)
+        let hand = watch(0.5)
+        checks.append(CheckResult("crossfader solo: si se mueve a mano, se queda ahí", pass: hand.allSatisfy { $0.x == 0.3 }, "medio compás en 0,3"))
+
+        start(.cuts, bars: 4, from: 0)
+        _ = watch(1.2)
+        let seen = watch(2)
+        let xs = Set(seen.map(\.x))
+        checks.append(CheckResult("crossfader solo: los cortes van de A a B enteros", pass: xs == [0, 1], "valores \(xs.sorted())"))
+        auto.setOn(false)
+
+        // El corte exacto, apuntado por el propio bus en el hilo de audio.
+        let at = (rig.a.live.beat / 4).rounded(.up) * 4 + 4
+        rig.pair.setCrossfader(0)
+        rig.render(seconds: 0.2)
+        rig.pair.cue(1, at: at)
+        while rig.a.live.beat < at + 0.5 { rig.render(seconds: 0.05) }
+        let g = rig.bus.lastCue
+        checks.append(CheckResult("crossfader solo: el corte cae en la muestra de su tiempo", pass: abs(g.error) <= 1, value: g.error, limit: "≤ 1 muestra", "tiempo \(fmt(g.beat))"))
+
+        typealias S = AutoFader.Side
+        let full = S(tracks: 4, bass: true, drums: true, energy: 8), light = S(tracks: 2, bass: false, drums: false, energy: 3)
+        let beats = S(tracks: 2, bass: false, drums: true, energy: 5)
+        func d(_ a: S, _ b: S, _ x: Double, key: Bool = true) -> Double { AutoFader.decide(a: a, b: b, at: x, side: 0, sameKey: key).to }
+        let rules = [d(full, S(), 0.5) == 0, d(S(), full, 0) == 1, d(full, full, 0) == 1, d(full, full, 1) == 0, d(light, beats, 0) == 0.5,
+                     d(light, beats, 0, key: false) == 1, d(light, beats, 0.5) == 1]
+        checks.append(CheckResult("crossfader solo: «Que escuche» turna los graves, junta lo que se completa y no deja un silencio", pass: rules.allSatisfy { $0 }, "\(rules)"))
+
+        auto.setMode(old.0)
+        auto.setBars(old.1)
+        rig.pair.setCurve(old.2)
+        rig.pair.setCrossfader(0.5)
         return checks
     }
 

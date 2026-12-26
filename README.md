@@ -21,6 +21,8 @@
 - **Voice commands,** recognized on the device: “más rápido”, “quita la voz”, “pon el bajo 3”.
 - **Share the last seconds** as a square or vertical video, as audio, or as a link on your own server, without having pressed record.
 - **Export to Ableton Live** as a Live Set with the original samples and warp markers: everything, or only what is playing.
+- **Sorted by intensity.** Each column goes from the softest clip at the top to the loudest and busiest at the bottom.
+- **Help everywhere.** Rest the pointer on any control, label or meter and a bubble explains it, with a link to its section of the [built-in manual](manual/MANUAL.md) (in Spanish).
 - **Works with Claude Code:** `LoopGrid mcp` is an MCP server, so Claude can read the session and play it.
 
 ![Generated landscapes, each with its score, and the best routes between them](docs/landscapes.png)

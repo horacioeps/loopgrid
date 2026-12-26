@@ -38,8 +38,10 @@ struct MorphFader: View {
                 HStack(spacing: 10) {
                     Label("MORPHING", systemImage: "slider.horizontal.below.rectangle")
                         .font(.system(size: font, weight: .bold))
+                        .lgHelp("Morphing: lo que suena se va convirtiendo en el paisaje que has elegido.")
                     Text(status(pos)).font(.system(size: font - 1).monospacedDigit()).foregroundColor(PadsColor.secondary)
                         .lineLimit(1)
+                        .lgHelp("Por qué paso va, y si se mueve solo o lo llevas tú.")
                     Spacer(minLength: 0)
                     barsPicker
                     Button { send(RemoteTravel.stop) } label: {
@@ -49,14 +51,17 @@ struct MorphFader: View {
                     }
                     .buttonStyle(.plain)
                     .lgKey("morph.stop", .bottom, below: true)
-                    .help("Se queda lo que más suena ahora")
+                    .lgHelp("Se queda lo que más suena ahora")
                 }
                 HStack(spacing: 10) {
                     end("A", name(steps.first), on: pos < 0.5)
                         .lgKey("morph.left", .bottom, suffix: "◀", below: true)
+                        .lgHelp("A: el paisaje del que sales.")
                     track(pos)
+                        .lgHelp("Arrastra para mezclar a mano: a la izquierda suena A; a la derecha, B. Al soltar sigue solo hasta B. Los puntos son los pasos.")
                     end("B", name(steps.last), on: pos >= 0.5)
                         .lgKey("morph.right", .bottom, suffix: "▶", below: true)
+                        .lgHelp("B: el paisaje al que vas.")
                 }
             }
         }
@@ -173,6 +178,6 @@ struct MorphFader: View {
         .background(Color.lgShade(0.2))
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .lgKey("morph.bars", .bottom, below: true)
-        .help("Compases por paso del próximo morphing")
+        .lgHelp("Compases por paso del próximo morphing")
     }
 }

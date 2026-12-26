@@ -88,7 +88,7 @@ extension PadModel {
             guard let self, let link, macLink === link else { return }
             switch st {
             case .ready:
-                link.send(.hello(RemoteHello(role: "pad", name: UIDevice.current.name, mode: "standalone")))
+                link.send(.hello(Device.hello(mode: "standalone")))
                 controller.peerUp(id, transport: { [weak link] in usb ? "usb" : link?.transport ?? "wifi" }, send: { [weak link] in link?.send($0) })
                 if usb { usbAvailable = true }
                 trace("remote", "enlace con el Mac en Autónomo", ["name": name, "transport": usb ? "usb" : link.transport])

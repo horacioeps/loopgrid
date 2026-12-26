@@ -69,11 +69,16 @@ struct LoopGridApp: App {
             // Tamaño de la letra de toda la ventana (también A− / A+ arriba a la derecha).
             CommandGroup(after: .toolbar) {
                 Button("Mostrar u ocultar los atajos de teclado (º)") { KeyboardMap.shared.showHints.toggle() }
+                Button("Encender o apagar los globos de ayuda (⇧º)") { HoverHelp.shared.on.toggle() }
                 Button("Letra más grande") { LGTextScale.shared.change(by: 1) }.keyboardShortcut("+")
                 Button("Letra más pequeña") { LGTextScale.shared.change(by: -1) }.keyboardShortcut("-")
                 Button("Letra a tamaño normal") { LGTextScale.shared.set(1) }.keyboardShortcut("0")
             }
-            CommandGroup(after: .help) {
+            CommandGroup(replacing: .appSettings) {
+                Button("Ajustes…") { KeyboardMap.shared.toggle(.settings, model: model) }.keyboardShortcut(",")
+            }
+            CommandGroup(replacing: .help) {
+                Button("Manual de LoopGrid (⌘7)") { model.openManual() }
                 Button("Abrir carpeta de trazas") { NSWorkspace.shared.open(Trace.defaultDirectory) }
             }
         }

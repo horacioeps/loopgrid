@@ -38,7 +38,7 @@ public struct SliceArmControls: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("ARMAR: el siguiente clip que toques queda armado (no se lanza). TROCEAR lleva sus trozos a los pads")
+            .lgHelp("ARMAR: el siguiente clip que toques queda armado (no se lanza). TROCEAR lleva sus trozos a los pads")
             if let name = slices?.armedName {
                 Button {
                     player.activateArmed()
@@ -57,7 +57,7 @@ public struct SliceArmControls: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Trocea «\(name)» por sus ataques en los pads y abre PADS (⌘T en el Mac)")
+                .lgHelp("Trocea «\(name)» por sus ataques en los pads y abre PADS (⌘T en el Mac)")
             }
         }
         .fixedSize()

@@ -90,7 +90,7 @@ public final class LandscapeGenerator: ObservableObject {
         return (0..<SessionController.tracks).map { t in
             (0..<SessionController.scenes).compactMap { s in
                 let id = SlotID(track: t, scene: s), info = session.slot(id)
-                guard info.status == .ready, info.plan?.kind == .loop, let p = info.path else { return nil }
+                guard info.status == .ready, info.plan?.kind == .loop, let p = info.homePath else { return nil }
                 let path = p.precomposedStringWithCanonicalMapping
                 let f = session.suggest.features(path)
                 let d = info.analysis?.onsetsPerBeat ?? f?.density ?? 1

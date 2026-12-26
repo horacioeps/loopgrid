@@ -45,7 +45,7 @@ public final class Suggester: ObservableObject {
     /// Índice de parecidos. Sin él solo se sugiere con lo que ya hay en la sesión.
     public var library: SampleLibrary? {
         didSet {
-            library?.onChange = { [weak self] in self?.schedule() }
+            if library !== oldValue { library?.observe { [weak self] in self?.schedule() } }
             schedule()
         }
     }
@@ -225,7 +225,7 @@ public final class Suggester: ObservableObject {
         for t in 0..<SessionController.tracks {
             for s in 0..<SessionController.scenes {
                 let info = session.slot(SlotID(track: t, scene: s))
-                guard info.status == .ready, let p = info.path, features(p) == nil else { continue }
+                guard info.status == .ready, let p = info.homePath, features(p) == nil else { continue }
                 let src = SampleSource(path: p, track: session.mix[t].name)
                 guard !measuring.contains(src.path) else { continue }
                 measuring.insert(src.path)
@@ -370,9 +370,9 @@ public final class Suggester: ObservableObject {
             var empty: [Int] = []
             for s in 0..<SessionController.scenes {
                 let info = session.slot(SlotID(track: t, scene: s))
-                if let p = info.path { inSession.insert(p.precomposedStringWithCanonicalMapping) }
+                for p in [info.path, info.homePath] { if let p { inSession.insert(p.precomposedStringWithCanonicalMapping) } }
                 if info.status == .empty { empty.append(s) }
-                guard info.status == .ready, let p = info.path else { continue }
+                guard info.status == .ready, let p = info.homePath else { continue }
                 let f = features(p)
                 col.append(Clip(scene: s, name: SlotInfo.displayName(info.name), path: p,
                                 density: f?.density ?? info.analysis?.onsetsPerBeat, features: f))

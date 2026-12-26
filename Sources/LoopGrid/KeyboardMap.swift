@@ -87,11 +87,15 @@ final class KeyboardMap: ObservableObject {
         case list(ListKind)
         /// Secuencias de una columna, y compartir un trozo.
         case sequence(Int), share
+        /// La tableta (iPad viejo, móvil…) como mando, por el navegador.
+        case tablet
+        /// Ajustes: la ayuda, la letra, las teclas pintadas y el orden.
+        case settings
         /// «Mac + iPad»: a quién maneja el Launch Control, y JUNTOS.
         case link
 
         enum ListKind: Hashable { case kit, lesson, travelFrom, travelTo, decks }
-        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share }
+        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share, tablet, settings }
         var kind: Kind {
             switch self {
             case .fx: return .fx
@@ -105,6 +109,8 @@ final class KeyboardMap: ObservableObject {
             case .link: return .link
             case .sequence: return .sequence
             case .share: return .share
+            case .tablet: return .tablet
+            case .settings: return .settings
             }
         }
 
@@ -125,6 +131,8 @@ final class KeyboardMap: ObservableObject {
             case .link: return "link"
             case .sequence(let t): return "seq.\(t)"
             case .share: return "share"
+            case .tablet: return "tablet"
+            case .settings: return "settings"
             }
         }
 
@@ -202,6 +210,7 @@ final class KeyboardMap: ObservableObject {
         for i in 0..<3 { put(.option, ninth[i], .card(i)) }
         put(.option, ninth[3], .moreCards)
         put(.shift, 41, .ui("link"))        // ⇧Ñ: Mac + iPad
+        put(.shift, 10, .ui("help"))        // ⇧º: globos de ayuda
         put(.shift, 35, .ui("voice"))       // ⇧P: órdenes por voz
         put(.option, 35, .ui("share"))      // ⌥P: compartir lo que acaba de sonar
         put(.option, 36, .ui("export.sounding")) // ⌥⏎: a Ableton, solo lo que suena
@@ -212,8 +221,20 @@ final class KeyboardMap: ObservableObject {
         for (i, key) in ([29, 27, 24, 33, 30, 41] as [UInt16]).enumerated() { put(.option, key, .ui("song.\(i)")) }
         put(.shift, 123, .ui("deck.a"))
         put(.shift, 124, .ui("deck.b"))
+        put(.shift, 27, .ui("deck.c"))      // ⇧' ⇧¡ platos C y D; ⌥ç ⌥´ de fondo o en la red; ⇧ç ⇧´ otro ritmo
+        put(.shift, 24, .ui("deck.d"))
+        put(.option, 42, .ui("net.role.c"))
+        put(.option, 39, .ui("net.role.d"))
+        put(.shift, 42, .ui("net.rhythm.c"))
+        put(.shift, 39, .ui("net.rhythm.d"))
+        put(.shift, 29, .ui("var.all"))     // ⇧0: real o imitado, toda la canción
+        put(.shift, 50, .ui("tablet"))      // ⇧<: la tableta como mando
+        put(.option, 50, .ui("settings"))   // ⌥<: ajustes (también ⌘,)
         put(.shift, 125, .ui("deck.menu"))
         put(.shift, 126, .ui("deck.key"))
+        put(.shift, 36, .ui("xfa.on"))      // ⇧⏎ crossfader solo; ⇧− la manera; ⇧+ los compases
+        put(.shift, 44, .ui("xfa.mode"))
+        put(.shift, 30, .ui("xfa.bars"))
         put(.option, 123, .ui("xf.left"))
         put(.option, 124, .ui("xf.right"))
         put(.option, 125, .ui("xf.center"))
@@ -493,16 +514,16 @@ final class KeyboardMap: ObservableObject {
 
     /// Solo hace algo lo que se ve: la parrilla, el mezclador y AUTO están en CLIPS; la barra de arriba, siempre.
     func isOnScreen(_ action: Action, model: AppModel) -> Bool {
-        let session = model.session
+        let grid = model.visibleSession
         switch action {
         case .clip, .scene, .stopTrack, .mute, .solo, .fx, .volume, .auto:
             return model.page == .clips
         case .autoNudge, .autoHold, .autoChange, .autoDrop, .autoBreak, .autoStar:
             return model.page == .clips && model.visibleSession.auto.on
         case .slice:
-            return session.drums.remoteSlices?.armedName != nil
+            return grid.drums.remoteSlices?.armedName != nil
         case .card(let i):
-            return Self.suggestOpen && (model.page == .clips || model.page == .scapes) && i < session.suggest.remote.cards.count
+            return Self.suggestOpen && (model.page == .clips || model.page == .scapes) && i < grid.suggest.remote.cards.count
         case .moreCards:
             return Self.suggestOpen && (model.page == .clips || model.page == .scapes)
         case .ui(let id):
@@ -530,7 +551,7 @@ final class KeyboardMap: ObservableObject {
     static let effectCycle: [EffectKind] = [.none] + EffectKind.selectable
 
     static let quanta: [Double] = [0, 1, 2, 4, 8]
-    static let pages: [AppModel.Page] = [.clips, .pads, .scratch, .scapes, .news]
+    static let pages: [AppModel.Page] = [.clips, .pads, .scratch, .scapes, .news, .wiring, .manual]
 
     func perform(_ action: Action, model: AppModel) {
         let session = model.session
@@ -580,7 +601,7 @@ final class KeyboardMap: ObservableObject {
         case .autoStar(let d): grid.auto.rate(max(1, min(5, grid.auto.stars + d)))
         case .suggest: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "suggestPanel"), forKey: "suggestPanel")
         case .arm: model.player.armMode.toggle()
-        case .slice: if session.drums.sliceArmed() { model.page = .pads }
+        case .slice: if grid.drums.sliceArmed() { model.page = .pads }
         case .about:
             panel = nil
             aboutOpen.toggle()
@@ -589,9 +610,9 @@ final class KeyboardMap: ObservableObject {
         case .textBigger: LGTextScale.shared.change(by: 1)
         case .textReset: LGTextScale.shared.set(1)
         case .card(let i):
-            let cards = session.suggest.remote.cards
-            if cards.indices.contains(i) { RemoteAdapter.apply(RemoteSuggestions.apply(cards[i].id), to: session) }
-        case .moreCards: RemoteAdapter.apply(RemoteSuggestions.more, to: session)
+            let cards = grid.suggest.remote.cards
+            if cards.indices.contains(i) { RemoteAdapter.apply(RemoteSuggestions.apply(cards[i].id), to: grid) }
+        case .moreCards: RemoteAdapter.apply(RemoteSuggestions.more, to: grid)
         case .fxPower(let s):
             guard let t = fxTrack else { return }
             grid.setEffectOn(t, slot: s, on: !grid.effects[t][s].on)
@@ -753,6 +774,24 @@ struct KeyHintsToggle: View {
         }
         .buttonStyle(BarButtonStyle(on: map.showHints))
         .barRow()
-        .help(map.showHints ? "Ocultar los atajos de teclado de toda la ventana (º)" : "Mostrar los atajos de teclado de toda la ventana (º)")
+        .lgHelp(map.showHints ? "Ocultar los atajos de teclado de toda la ventana (º)" : "Mostrar los atajos de teclado de toda la ventana (º)")
+    }
+}
+
+/// «Ayuda»: enciende o apaga los globos que salen al dejar el ratón quieto (también con ⇧º).
+struct HelpToggle: View {
+    @ObservedObject private var help = HoverHelp.shared
+
+    var body: some View {
+        Button { help.on.toggle() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: help.on ? "questionmark.circle.fill" : "questionmark.circle").font(.lg(size: 11))
+                Text(help.on ? "Ayuda: sí" : "Ayuda: no").font(.lg(size: 11, weight: .semibold))
+                KeyHint(.ui("help"))
+            }
+        }
+        .buttonStyle(BarButtonStyle(on: help.on))
+        .barRow()
+        .lgHelp("Ayuda encendida: deja el ratón \(Int(help.delay)) segundos quieto encima de lo que sea y sale un globo como este. Clic: apagarla. Los segundos se cambian en Ajustes (⌥<).")
     }
 }

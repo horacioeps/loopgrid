@@ -103,7 +103,7 @@ public final class ColumnSequencer: ObservableObject {
         var missing = false
         let clips = (0..<SessionController.scenes).compactMap { s -> (Int, SampleFeatures)? in
             let info = session.slot(SlotID(track: t, scene: s))
-            guard info.status == .ready, let p = info.path else { return nil }
+            guard info.status == .ready, let p = info.homePath else { return nil }
             guard let f = session.suggest.features(p) else { missing = true; return nil }
             return (s, f)
         }

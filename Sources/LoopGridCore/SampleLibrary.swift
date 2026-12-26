@@ -14,7 +14,9 @@ public final class SampleLibrary {
     public private(set) var status = "sin índice"
     public private(set) var updating = false
     /// Se llama en el hilo principal cuando cambia el índice.
-    public var onChange: (() -> Void)?
+    /// Avisos de que el índice ha cambiado: uno por sesión (con DOS PLATOS, la comparten el A y el B).
+    private var observers: [() -> Void] = []
+    public func observe(_ f: @escaping () -> Void) { observers.append(f) }
 
     public init(indexURL: URL = SampleIndex.defaultURL, sessionDirs: [URL], folders: [URL]) {
         self.indexURL = indexURL
@@ -53,7 +55,7 @@ public final class SampleLibrary {
         byPath = Dictionary(entries.enumerated().map { ($1.path, $0) }, uniquingKeysWith: { a, _ in a })
         for p in byPath.keys { extra[p] = nil }
         status = "\(entries.count) samples"
-        onChange?()
+        observers.forEach { $0() }
     }
 
     /// Lee el índice guardado y lo pone al día en segundo plano.

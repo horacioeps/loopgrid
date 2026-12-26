@@ -158,7 +158,7 @@ struct LinkButton: View {
         .buttonStyle(.plain)
         .fixedSize()
         .panelAnchor(.link)
-        .help("A quién maneja el Launch Control (este Mac o el iPad) y tocar el mismo tema en los dos")
+        .lgHelp("Elige si el Launch Control maneja este Mac o el iPad, y pon los dos a tocar el mismo tema.")
     }
 
     private var title: String {
@@ -248,5 +248,6 @@ struct LinkPanel: View {
         .fixedSize()
         .disabled(!can)
         .opacity(can ? 1 : 0.45)
+        .lgHelp(ControlHelp.text(id))
     }
 }

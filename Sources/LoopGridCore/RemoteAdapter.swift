@@ -9,6 +9,18 @@ extension SlotInfo {
         return s.trimmingCharacters(in: .whitespaces).isEmpty ? raw : s.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Sin el nombre de la canción delante, que en la casilla solo quita sitio. `title`: la sesión («night-drive (v3)»).
+    public static func shortName(_ raw: String, title: String) -> String {
+        let n = displayName(raw).precomposedStringWithCanonicalMapping, song = title.components(separatedBy: " (v")[0].precomposedStringWithCanonicalMapping
+        guard song.count > 1, n.count > song.count + 1, n.hasPrefix(song + " ") else { return n }
+        // El tono y los compases ya salen debajo.
+        let s = n.dropFirst(song.count + 1).replacingOccurrences(of: #"( [A-G][#b]?m?)? \d+c$"#, with: "", options: .regularExpression)
+        // «Instrumental 4 (al revés)» → «Al revés · 4»: el instrumento está en la cabecera de la columna.
+        guard let r = s.range(of: #" \d+ \([^)]+\)$"#, options: .regularExpression) else { return s }
+        let p = s[r].dropFirst().dropLast().components(separatedBy: " (")
+        return p[1].prefix(1).uppercased() + p[1].dropFirst() + " · " + p[0]
+    }
+
     /// Segunda línea de la casilla: tempo original, tonalidad, transposición y compases.
     public var detail: String {
         switch status {
@@ -73,7 +85,7 @@ public enum RemoteAdapter {
                 var slot = RemoteState.Slot(name: info.status == .empty ? "" : SlotInfo.displayName(info.name), detail: info.detail,
                                             status: info.status.rawValue, wave: info.wave.map { Data($0).base64EncodedString() })
                 if info.degree != 0 { slot.degree = info.degree }
-                if info.status == .ready { slot.part = info.path.flatMap { SongStructure.section(path: $0) } }
+                if info.status == .ready { slot.part = info.homePath.flatMap { SongStructure.section(path: $0) } }
                 if info.status == .ready, let m = session.dupes.mark(id) {
                     slot.nearDuplicateOf = m.of
                     slot.nearDuplicatePct = m.pct

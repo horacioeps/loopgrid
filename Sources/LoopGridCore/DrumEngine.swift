@@ -17,7 +17,7 @@ final class DrumEngine {
 
     struct Voice {
         var active = false
-        /// 0 = banco actual, 1 = el anterior (apagándose).
+        /// 0 = banco actual, 1 = el anterior (apagándose), 2 = los sonidos del teclado (`Tones`).
         var kit = 0
         var pad = 0
         /// Fotogramas de espera antes de empezar (golpes del patrón dentro del bloque).
@@ -39,7 +39,7 @@ final class DrumEngine {
 
     private unowned let mixer: Mixer
     private let sampleRate: Double
-    private var kits: [DrumKitBuffer?] = [nil, nil]
+    private var kits: [DrumKitBuffer?] = [nil, nil, nil]
     private var voices = [Voice](repeating: Voice(), count: DrumEngine.voiceCount)
     private var pattern: DrumPatternBuffer?
     private var held = [Held](repeating: Held(), count: DrumCatalog.padCount)
@@ -92,10 +92,18 @@ final class DrumEngine {
             for i in voices.indices where voices[i].active && voices[i].kit == 1 { voices[i].active = false }
             mixer.retire(old)
         }
-        for i in voices.indices where voices[i].active { voices[i].kit = 1 }
+        for i in voices.indices where voices[i].active && voices[i].kit == 0 { voices[i].kit = 1 }
         kits[1] = kits[0]
         kits[0] = kit
     }
+
+    /// Los sonidos del teclado: se ponen una vez.
+    func setTones(_ k: DrumKitBuffer) {
+        guard kits[2] == nil else { mixer.retire(k); return }
+        kits[2] = k
+    }
+
+    func tone(_ index: Int, velocity: Float, semis: Int) { trigger(pad: index, vel: velocity, semis: semis, delay: 0, bank: 2) }
 
     func setPattern(_ p: DrumPatternBuffer?) {
         if let old = pattern { mixer.retire(old) }
@@ -229,13 +237,13 @@ final class DrumEngine {
 
     /// Empieza una voz dentro de `delay` fotogramas. Corta (choke) las de su grupo y, si el
     /// pad ya tiene muchas voces, la más vieja de ese pad.
-    private func trigger(pad: Int, vel: Float, semis: Int, delay: Int) {
-        guard let kit = kits[0], kit.pads.indices.contains(pad), kit.pads[pad] != nil else { return }
+    private func trigger(pad: Int, vel: Float, semis: Int, delay: Int, bank: Int = 0) {
+        guard let kit = kits[bank], kit.pads.indices.contains(pad), kit.pads[pad] != nil else { return }
         counter += 1
         let group = kit.chokes[pad]
         var samePad = 0
         var oldestSame = -1
-        for i in voices.indices where voices[i].active && voices[i].kit == 0 {
+        for i in voices.indices where voices[i].active && voices[i].kit == bank {
             if group != 0, kit.chokes[voices[i].pad] == group {
                 voices[i].releaseAt = min(voices[i].releaseAt, delay)
             } else if voices[i].pad == pad {
@@ -253,7 +261,7 @@ final class DrumEngine {
         let st = semis + kit.semis[pad]
         // Curva de velocidad suave: a 0.5, unos -9 dB.
         let v = max(0, min(1, vel))
-        voices[slot] = Voice(active: true, kit: 0, pad: pad, delay: delay, pos: 0,
+        voices[slot] = Voice(active: true, kit: bank, pad: pad, delay: delay, pos: 0,
                              step: st == 0 ? 1 : pow(2, Double(st) / 12), gain: v * v * kit.gains[pad] * 0.9 + 0.1 * v,
                              releaseAt: Int.max, env: 1, age: counter)
     }

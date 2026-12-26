@@ -59,7 +59,7 @@ final class RemoteEngine: PadEngine {
             case .ready:
                 onTransport?(link.transport)
                 onStatus?(.connected(name))
-                link.send(.hello(RemoteHello(role: "pad", name: UIDevice.current.name)))
+                link.send(.hello(Device.hello()))
                 onReady?(link)
             case .failed(let e): onStatus?(.failed("\(e)"))
             case .waiting(let e): onStatus?(.connecting("\(name) — \(e.localizedDescription)"))

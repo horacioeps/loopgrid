@@ -125,18 +125,38 @@ public enum SelfTest {
                                        : "distinto: \(back) frente a \(file)"))
         }
 
-        // Ordenar por densidad: acordes (un ataque por compás) arriba, batería abajo, vacías al final.
+        // Ordenar por intensidad: los acordes, con un ataque por compás y más flojos, arriba; la batería abajo; las vacías al final.
         do {
             let dir = outDir.appendingPathComponent("densidad")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let drums = dir.appendingPathComponent("drums.wav"), chords = dir.appendingPathComponent("chords.wav")
             try AudioIO.writeWAV(Synth.drums(bpm: 100, bars: 2, sampleRate: sr), to: drums)
-            try AudioIO.writeWAV(Synth.chords(key: MusicalKey.parse("G")!, bpm: 100, bars: 2, sampleRate: sr), to: chords)
+            var soft = Synth.chords(key: MusicalKey.parse("G")!, bpm: 100, bars: 2, sampleRate: sr)
+            soft.left = soft.left.map { $0 * 0.25 }
+            soft.right = soft.right.map { $0 * 0.25 }
+            try AudioIO.writeWAV(soft, to: chords)
+            // BS.1770: un seno de 997 Hz a 0 dBFS por un canal da −3,01 LUFS.
+            var tone = StereoBuffer(frames: Int(4 * sr), sampleRate: sr)
+            for i in 0..<tone.frames { tone.left[i] = Float(sin(2 * .pi * 997 * Double(i) / sr)) }
+            let lufs = Loudness.lufs(tone) ?? 0
+            out.append(CheckResult("nivel en LUFS: seno de 997 Hz", pass: abs(lufs + 3.01) < 0.05, value: lufs, limit: "−3,01 ± 0,05", "BS.1770"))
+            // Golpes contados: uno, dos y cuatro por tiempo, flojos detrás de uno muy fuerte.
+            var seen: [Int] = []
+            for per in [1, 2, 4] {
+                var x = [Float](repeating: 0, count: Int(4 * sr / 2))
+                var rng = SystemRandomNumberGenerator()
+                for i in 0..<(4 * per) {
+                    let at = Int(Double(i) * sr / 2 / Double(per)), g: Float = i == 0 ? 0.8 : 0.08
+                    for k in 0..<min(4000, x.count - at) { x[at + k] += g * Float.random(in: -1...1, using: &rng) * Float(exp(-Double(k) / 800)) }
+                }
+                seen.append(Loudness.notes(x, sampleRate: sr))
+            }
+            out.append(CheckResult("golpes por tiempo: 1, 2 y 4", pass: seen == [4, 8, 16], "\(seen) en 4 tiempos"))
             let s = SessionController(mixer: Mixer(sampleRate: sr), synchronous: true)
             s.load(drums, into: SlotID(track: 2, scene: 0))
             s.load(chords, into: SlotID(track: 2, scene: 3))
-            let dDrums = s.slot(SlotID(track: 2, scene: 0)).analysis?.onsetsPerBeat ?? -1
-            let dChords = s.slot(SlotID(track: 2, scene: 3)).analysis?.onsetsPerBeat ?? -1
+            let dDrums = s.slot(SlotID(track: 2, scene: 0)).analysis?.intensity ?? 0
+            let dChords = s.slot(SlotID(track: 2, scene: 3)).analysis?.intensity ?? 0
             // Con la batería sonando: tiene que seguir sonando, ya en su casilla nueva.
             func play(_ seconds: Double) {
                 var l = [Float](repeating: 0, count: 512), r = l
@@ -158,9 +178,9 @@ public enum SelfTest {
             let names = (0..<3).map { s.slot(SlotID(track: 2, scene: $0)).name }
             let clipsFollow = s.clipBuffer(SlotID(track: 2, scene: 0)) != nil && s.clipBuffer(SlotID(track: 2, scene: 1)) != nil
                 && s.clipBuffer(SlotID(track: 2, scene: 3)) == nil
-            out.append(CheckResult("ordenar por densidad", pass: names == ["chords", "drums", ""] && moved == 2 && clipsFollow,
-                                   "densidad acordes \(String(format: "%.2f", dChords)), batería \(String(format: "%.2f", dDrums)) "
-                                       + "ataques/tiempo; orden \(names), movidas \(moved ?? -1)"))
+            out.append(CheckResult("ordenar por intensidad", pass: names == ["chords", "drums", ""] && moved == 2 && clipsFollow,
+                                   "intensidad acordes \(String(format: "%.2f", dChords)), batería \(String(format: "%.2f", dDrums)) "
+                                       + "; orden \(names), movidas \(moved ?? -1)"))
             let again = s.sortByDensity()
             out.append(CheckResult("ordenar dos veces no mueve nada", pass: again == 0, "movidas \(again ?? -1)"))
         }

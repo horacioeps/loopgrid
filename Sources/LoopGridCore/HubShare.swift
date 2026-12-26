@@ -23,7 +23,7 @@ public enum HubShare {
         /// (el mismo que usan los scripts de `hub/`). nil si no hay token.
         public static func load() -> Config? {
             var found = ProcessInfo.processInfo.environment
-            let home = FileManager.default.homeDirectoryForCurrentUser
+            let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             for file in [".config/loopgrid/hub.env", "~/.config/loopgrid/hub.env"] {
                 guard let text = try? String(contentsOf: home.appendingPathComponent(file), encoding: .utf8) else { continue }
                 for (k, v) in parse(text) where found[k, default: ""].isEmpty { found[k] = v }

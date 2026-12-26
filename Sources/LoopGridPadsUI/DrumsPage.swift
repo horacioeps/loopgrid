@@ -92,12 +92,13 @@ public struct DrumsPage: View {
                     }
                     if player.rain, let lesson = drums.currentLesson {
                         LessonRain(drums: drums, lesson: lesson, live: live, m: m)
+                            .lgHelp("Lluvia: cada nota cae hacia la raya; tócala cuando llegue. Verde, a tiempo; ámbar, pronto o tarde; rojo, fallada.")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         StepGrid(player: player, drums: drums, live: live, m: m)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    LessonBar(player: player, drums: drums, m: m)
+                    LessonBar(player: player, drums: drums, m: m).lgManual("lecciones")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -153,13 +154,13 @@ public struct DrumsPage: View {
             .fixedSize()
             .lgAnchor("pads.kit")
             .lgKeyBeside("pads.kit")
-            .help("Banco de sonidos: bancos sacados de los Drum Racks de Ableton, o los trozos de un clip de la parrilla")
+            .lgHelp("Banco de sonidos: bancos sacados de los Drum Racks de Ableton, o los trozos de un clip de la parrilla")
 
             Seg(options: [m.compact ? "BAT" : "BATERÍA", "NOTAS"], selected: player.mode == .kit ? 0 : 1, m: m) {
                 player.mode = $0 == 0 ? .kit : .notes
             }
             .lgKeyBeside("pads.mode")
-            .help("BATERÍA: un sonido por pad. NOTAS: el sonido de un pad en la escala de la sesión")
+            .lgHelp("BATERÍA: un sonido por pad. NOTAS: el sonido de un pad en la escala de la sesión")
 
             if player.mode == .notes {
                 Menu {
@@ -174,11 +175,15 @@ public struct DrumsPage: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
                 .lgKeysBeside([("pads.sound-", "◀"), ("pads.sound+", "▶")])
+                .lgHelp("Con qué sonido del banco tocas las notas.")
                 Chip(title: "−", m: m) { player.octave = max(-3, player.octave - 1) }
                     .lgKeyBeside("pads.octave-")
+                    .lgHelp("Baja los pads una octava: más grave.")
                 Text("oct \(player.octave >= 0 ? "+" : "")\(player.octave)").foregroundColor(PadsColor.secondary).fixedSize()
+                    .lgHelp("La octava de los pads: 0 es la normal; más, agudo; menos, grave.")
                 Chip(title: "+", m: m) { player.octave = min(3, player.octave + 1) }
                     .lgKeyBeside("pads.octave+")
+                    .lgHelp("Sube los pads una octava: más agudo.")
             }
             if !m.compact {
                 HStack(spacing: 4) {
@@ -188,7 +193,7 @@ public struct DrumsPage: View {
                 }
                 .frame(height: m.control)
                 .lgKeysBeside([("pads.volume-", "−"), ("pads.volume+", "+")])
-                .help("Volumen de los pads: \(Int(drums.volumeDb.rounded())) dB")
+                .lgHelp("Volumen de los pads: \(Int(drums.volumeDb.rounded())) dB")
             }
         }
     }
@@ -199,14 +204,14 @@ public struct DrumsPage: View {
                 player.param("record", drums.recording ? 0 : 1)
             }
             .lgKeyBeside("pads.rec")
-            .help("Grabar en bucle encima de lo que hay (cada vuelta se puede deshacer)")
+            .lgHelp("Grabar en bucle encima de lo que hay (cada vuelta se puede deshacer)")
             Chip(systemImage: "metronome", on: drums.metronome, m: m) { player.param("metronome", drums.metronome ? 0 : 1) }
                 .lgKeyBeside("pads.metronome")
-                .help("Metrónomo")
+                .lgHelp("Metrónomo: un clic que marca los tiempos.")
             Picker2(title: m.compact ? "Q" : "Cuantizar", value: DrumCatalog.quantizeTitle(drums.quantize), m: m,
                     options: DrumCatalog.quantizeOptions.map { o in (o.title, { player.param("quantize", o.value) }) })
                 .lgKeyBeside("pads.quantize")
-                .help("A qué rejilla se lleva lo que se graba (Libre: tal cual)")
+                .lgHelp("Coloca a tiempo lo que grabas, en la rejilla elegida. Libre: se queda tal cual.")
             HStack(spacing: 4) {
                 Text("Swing").foregroundColor(PadsColor.secondary)
                 Slider(value: Binding(get: { drums.swing }, set: { player.param("swing", ($0 * 20).rounded() / 20) }), in: 0...1)
@@ -215,10 +220,11 @@ public struct DrumsPage: View {
             }
             .frame(height: m.control)
             .lgKeysBeside([("pads.swing-", "−"), ("pads.swing+", "+")])
-            .help("Retrasa las semicorcheas pares (al 100 %, tresillo)")
+            .lgHelp("Swing: retrasa una de cada dos semicorcheas para que el ritmo se balancee.")
             Picker2(title: m.compact ? "" : "Largo", value: DrumCatalog.lengthOptions.first { $0.value == drums.length }?.title ?? "",
                     m: m, options: DrumCatalog.lengthOptions.map { o in (o.title, { player.param("length", o.value) }) })
                 .lgKeyBeside("pads.length")
+                .lgHelp("Cuántos compases dura el patrón antes de repetirse.")
         }
     }
 
@@ -226,27 +232,31 @@ public struct DrumsPage: View {
         Group {
             Chip(title: "REPEAT", on: player.repeatOn, onColor: PadsColor.amber, m: m) { player.repeatOn.toggle() }
                 .lgKeyBeside("pads.repeat")
-                .help("Con el pad mantenido, repite a la división elegida")
+                .lgHelp("REPEAT: con un pad mantenido, el golpe se repite solo al ritmo elegido al lado.")
             Picker2(title: "", value: DrumCatalog.repeatTitle(drums.repeatDivision), m: m,
                     options: DrumCatalog.repeatOptions.map { o in (o.title, { player.param("repeat", o.value) }) })
                 .lgKeyBeside("pads.repeatDiv")
+                .lgHelp("A qué velocidad repite REPEAT.")
             Chip(systemImage: "arrow.uturn.backward", m: m, enabled: drums.canUndo) { player.param("undo") }
                 .lgKeyBeside("pads.undo")
-                .help("Deshacer (cada vuelta grabada es un paso)")
+                .lgHelp("Deshacer (cada vuelta grabada es un paso)")
             Chip(title: m.compact ? "Borrar" : "Borrar todo", m: m, enabled: drums.noteCount > 0) { player.param("clear") }
                 .lgKeyBeside("pads.clear")
+                .lgHelp("Borra todo el patrón grabado.")
             Chip(title: m.compact ? "Borrar pad" : "Borrar pad…", on: player.eraseOn, onColor: PadsColor.rec, m: m) { player.eraseOn.toggle() }
                 .lgKeyBeside("pads.erasePad")
-                .help("Encendido: tocar un pad borra todas sus notas")
+                .lgHelp("Encendido: tocar un pad borra todas sus notas")
             if !m.compact {
                 Chip(title: "Cuantizar todo", m: m, enabled: drums.noteCount > 0 && drums.quantize > 0) { player.param("requantize") }
                     .lgKeyBeside("pads.requantize")
+                    .lgHelp("Lleva a la rejilla todas las notas ya grabadas.")
                 Chip(title: "×2", m: m, enabled: drums.length < 16) { player.param("duplicate") }
                     .lgKeyBeside("pads.double")
-                    .help("Duplicar: el patrón pasa a durar el doble con lo grabado copiado")
+                    .lgHelp("Duplicar: el patrón pasa a durar el doble con lo grabado copiado")
             }
             Text("\(drums.noteCount) notas").foregroundColor(PadsColor.secondary).monospacedDigit().fixedSize()
                 .frame(height: m.control)
+                .lgHelp("Cuántos golpes hay grabados en el patrón.")
         }
     }
 }
@@ -291,6 +301,7 @@ struct PadGrid: View {
             DrumPadView(title: DrumCatalog.noteName(midi), subtitle: root ? "tónica" : nil, key: m.showKeys ? DrumCatalog.keyLabels[i] : nil,
                         hue: root ? 0.58 : nil, empty: false, guide: 0, erase: player.eraseOn, pressed: player.down.contains(i),
                         light: live.lights[player.notesPad], m: m) { player.press(i, isDown: $0, drums: drums, tonic: tonic, minor: minor) }
+                .lgHelp("Nota \(DrumCatalog.noteName(midi))\(root ? ", la tónica (la nota principal del tono)" : ""), con el sonido elegido. Clic o tecla \(DrumCatalog.keyLabels[i]): tocarla.")
         } else {
             DrumPadView(title: name.isEmpty ? "" : name, subtitle: nil, key: m.showKeys ? DrumCatalog.keyLabels[i] : nil,
                         hue: PadsColor.hue(name, index: i), empty: name.isEmpty, guide: guide, erase: player.eraseOn,
@@ -298,6 +309,8 @@ struct PadGrid: View {
                         wave: drums.slices?.waveBytes(i) ?? []) {
                 player.press(i, isDown: $0, drums: drums, tonic: tonic, minor: minor)
             }
+            .lgHelp(name.isEmpty ? "Pad vacío: este banco no tiene sonido aquí." : "Pad «\(name)». Clic o tecla \(DrumCatalog.keyLabels[i]): tocarlo. Con REC encendido, se graba."
+                    + (finger.map { " Lección: \($0.title)." } ?? ""))
         }
     }
 }
@@ -444,6 +457,18 @@ struct StepGrid: View {
                 guard s >= 0, s < steps, r >= 0, r < rows.count else { return }
                 player.param("step/\(s)/\(rows.reversed()[r])")
             })
+            .lgHelpAt { p in
+                let r = Int(p.y / rowH)
+                guard r >= 0, r < rows.count, p.y >= 0 else {
+                    return LGHelpText("El patrón: aquí sale lo que grabas, una fila por sonido. Se repite en bucle.")
+                }
+                let pad = rows.reversed()[r]
+                let name = drums.pads[pad].isEmpty ? "pad \(pad + 1)" : drums.pads[pad]
+                let s = Int(((p.x - labelW) / cellW).rounded(.down))
+                guard s >= 0, s < steps else { return LGHelpText("La fila de «\(name)»: cada casilla encendida es un golpe.") }
+                return LGHelpText("«\(name)», compás \(s / 16 + 1), tiempo \(s / 4 % 4 + 1), golpe \(s % 4 + 1) de 4. "
+                                  + (drums.steps[s] & (1 << pad) != 0 ? "Suena aquí. Clic: quitarlo." : "Vacío. Clic: que suene aquí."))
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(alignment: .topTrailing) {
@@ -493,25 +518,27 @@ struct LessonBar: View {
                 .menuStyle(.button).buttonStyle(.plain).fixedSize()
                 .lgAnchor("pads.lessons")
                 .lgKeyBeside("pads.lessons")
+                .lgHelp("Lecciones para aprender a tocar ritmos: los pads te guían y te ponen nota.")
                 if lesson != nil {
                     Chip(title: drums.lessonListen ? "Escuchando" : "Escuchar", on: drums.lessonListen, onColor: PadsColor.green, m: m) {
                         player.param("listen", drums.lessonListen ? 0 : 1)
                     }
                     .lgKeyBeside("pads.listen")
-                    .help("Suena la lección sola; al apagarlo, te toca (cuenta desde el compás siguiente)")
+                    .lgHelp("Suena la lección sola; al apagarlo, te toca (cuenta desde el compás siguiente)")
                     Chip(title: m.compact ? nil : "LLUVIA", systemImage: m.compact ? "cloud.rain" : nil, on: player.rain,
                          onColor: PadsColor.amber, m: m) { player.rain.toggle() }
                         .lgKeyBeside("pads.rain")
-                        .help("Lluvia: las notas caen hacia la raya en su sitio de la rejilla; verde justa, ámbar pronto o tarde, roja fallada")
+                        .lgHelp("Lluvia: las notas caen hacia la raya en su sitio de la rejilla; verde justa, ámbar pronto o tarde, roja fallada")
                     if let c = drums.coach { tempoMenu(c).lgKeysBeside([("pads.tempo", ""), ("pads.ramp", "")]) }
                     Chip(systemImage: "xmark", m: m) { player.param("lesson", 0) }
                         .lgKeyBeside("pads.lessonOff")
+                        .lgHelp("Deja la lección.")
                     Spacer(minLength: 0)
-                    if let s = drums.stats { statsView(s) }
+                    if let s = drums.stats { statsView(s).lgHelp("Cómo vas en la lección: la nota, los golpes a tiempo, los que faltan y los que sobran. La media dice si te adelantas (−) o te atrasas (+).") }
                 }
                 Chip(systemImage: "chart.bar.xaxis", on: player.showProgress, m: m) { player.showProgress.toggle() }
                     .lgKeyBeside("pads.progress")
-                    .help("Progreso por días: mejor nota y tempo alcanzado en cada lección")
+                    .lgHelp("Progreso por días: mejor nota y tempo alcanzado en cada lección")
                     .popover(isPresented: $player.showProgress) {
                         LessonProgressView(progress: drums.coach?.progress ?? [], current: drums.lesson, m: m)
                     }
@@ -519,6 +546,7 @@ struct LessonBar: View {
             if let lesson {
                 Text(lesson.tip).foregroundColor(PadsColor.secondary).lineLimit(m.compact ? 1 : 2)
                     .font(.lg(size: m.font - 1))
+                    .lgHelp("El consejo de esta lección.")
             }
         }
     }
@@ -560,7 +588,7 @@ struct LessonBar: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
         }
         .menuStyle(.button).buttonStyle(.plain).fixedSize()
-        .help("Tempo de la lección: empieza lento y sube 5 % cada vez que aciertas el 90 % (dos compases); si fallas mucho, baja")
+        .lgHelp("Tempo de la lección: empieza lento y sube 5 % cada vez que aciertas el 90 % (dos compases); si fallas mucho, baja")
     }
 
     @ViewBuilder private func statsView(_ s: RemoteDrums.LessonStats) -> some View {

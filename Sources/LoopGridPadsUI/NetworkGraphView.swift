@@ -87,6 +87,9 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
     let menu: (GraphNode) -> Menu
     /// Tocar un nodo: lo enfoca y, si hay, hace esto (en PAISAJES, lanzarlo).
     let onSelect: ((Int) -> Void)?
+    /// Lo que dice el globo de ayuda de un nodo y de una línea (Mac).
+    let nodeHelp: (GraphNode) -> LGHelpText?
+    let edgeHelp: (GraphEdge) -> LGHelpText?
 
     @Environment(\.colorScheme) private var scheme
     @State private var world: [Int: CGPoint] = [:]
@@ -100,7 +103,8 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
 
     public init(nodes: [GraphNode], edges: [GraphEdge], nodeSize: CGSize, orderCount: Int? = nil, font: CGFloat,
                 focus: Binding<Int?>, @ViewBuilder content: @escaping (GraphNode, GraphNodeLook) -> Content,
-                @ViewBuilder menu: @escaping (GraphNode) -> Menu, onSelect: ((Int) -> Void)? = nil) {
+                @ViewBuilder menu: @escaping (GraphNode) -> Menu, onSelect: ((Int) -> Void)? = nil,
+                nodeHelp: @escaping (GraphNode) -> LGHelpText? = { _ in nil }, edgeHelp: @escaping (GraphEdge) -> LGHelpText? = { _ in nil }) {
         self.nodes = nodes
         self.edges = edges
         self.nodeSize = nodeSize
@@ -110,6 +114,8 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         self.content = content
         self.menu = menu
         self.onSelect = onSelect
+        self.nodeHelp = nodeHelp
+        self.edgeHelp = edgeHelp
     }
 
     private var dark: Bool { scheme == .dark }
@@ -145,6 +151,9 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                 Canvas { ctx, size in drawEdges(&ctx, size: size) }
                     .contentShape(Rectangle())
                     .gesture(tapGestures)
+                    .lgHelpAt { p in
+                        edge(at: p).flatMap(edgeHelp) ?? LGHelpText("El mapa. Arrastra para moverte, pellizca con dos dedos para acercarte y haz doble clic en el fondo para verlo todo.")
+                    }
                 nodeLayer(size: geo.size)
                 if computing && world.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -329,6 +338,22 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         }
     }
 
+    /// La línea que pasa por ese punto (o la nota que lleva encima), si se ve.
+    private func edge(at p: CGPoint) -> GraphEdge? {
+        var best: (GraphEdge, CGFloat)?
+        for e in edges {
+            if let focus, e.a != focus, e.b != focus { continue }
+            guard let wa = world[e.a], let wb = world[e.b] else { continue }
+            let a = screen(wa), b = screen(wb)
+            let dx = b.x - a.x, dy = b.y - a.y, len2 = max(1, dx * dx + dy * dy)
+            let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+            var d = hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+            if hypot(p.x - (a.x + b.x) / 2, p.y - (a.y + b.y) / 2) < font { d = 0 }
+            if d <= 8, best.map({ d < $0.1 }) ?? true { best = (e, d) }
+        }
+        return best?.0
+    }
+
     // MARK: - Nodos
 
     @ViewBuilder private func nodeLayer(size: CGSize) -> some View {
@@ -345,6 +370,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                     let dimmed = near.map { !$0.contains(n.id) } ?? false
                     nodeView(n, GraphNodeLook(width: w, color: color(n.id, order)))
                         .opacity(dimmed ? 0.14 : 1)
+                        .lgHelp(nodeHelp(n)?.text ?? "", more: nodeHelp(n)?.more)
                         .onTapGesture {
                             if let onSelect {
                                 onSelect(n.id)
@@ -389,9 +415,16 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
     private var legend: some View {
         HStack(spacing: 6) {
             Text("1.º").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Azul: el primero que sonó.")
             LinearGradient(colors: (0..<7).map { GraphColors.order($0, of: 7, dark: dark) }, startPoint: .leading, endPoint: .trailing)
                 .frame(width: 80, height: 8).clipShape(Capsule())
-            Text("último · grosor = nota · llena = vivida").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("El color de cada marco dice cuándo salió: del azul, el primero, al rojo, el último.")
+            Text("último").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Rojo: el último que salió.")
+            Text("· grosor = nota").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Cuanto más gruesa es la línea, mejor suena el paso de un paisaje al otro.")
+            Text("· llena = vivida").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Línea llena: ya has pasado de uno a otro. Línea a rayas: aún no, pero encajarían.")
         }
         .foregroundColor(PadsColor.secondary)
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -407,13 +440,14 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .lgHelp(f < 1 ? "Aleja el mapa." : "Acerca el mapa.")
             }
             Button { if focus != nil { focus = nil } else { withAnimation(.easeOut(duration: 0.25)) { fit() } } } label: {
                 Image(systemName: "arrow.up.left.and.down.right.magnifyingglass").font(.lgIcon(size: font, weight: .semibold))
                     .frame(width: font * 2.4, height: font * 2.2).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Verlo todo (o doble toque en el fondo)")
+            .lgHelp("Verlo todo (o doble toque en el fondo)")
         }
         .foregroundColor(PadsColor.text)
         .padding(2)

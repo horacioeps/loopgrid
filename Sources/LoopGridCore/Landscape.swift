@@ -402,7 +402,7 @@ public final class LandscapeRecorder: ObservableObject {
     }
 
     private func signatureNow() -> [String?] {
-        (0..<SessionController.tracks).map { t in session.playingSlot[t].flatMap { session.slot(SlotID(track: t, scene: $0)).path } }
+        (0..<SessionController.tracks).map { t in session.playingSlot[t].flatMap { session.slot(SlotID(track: t, scene: $0)).homePath } }
     }
 
     private static func nfc(_ sig: [String?]) -> [String?] { sig.map { $0?.precomposedStringWithCanonicalMapping } }
@@ -498,8 +498,8 @@ public final class LandscapeRecorder: ObservableObject {
             guard let p = s.parts[t]?.path else { return -1 }
             let key = Self.sampleKey(p)
             let here = (0..<SessionController.scenes).filter { session.slot(SlotID(track: t, scene: $0)).status != .empty }
-            return here.first { session.slot(SlotID(track: t, scene: $0)).path?.precomposedStringWithCanonicalMapping == p }
-                ?? here.first { session.slot(SlotID(track: t, scene: $0)).path.map(Self.sampleKey) == key }
+            return here.first { session.slot(SlotID(track: t, scene: $0)).homePath?.precomposedStringWithCanonicalMapping == p }
+                ?? here.first { session.slot(SlotID(track: t, scene: $0)).homePath.map(Self.sampleKey) == key }
                 ?? -2
         }
     }
@@ -604,7 +604,7 @@ public final class LandscapeRecorder: ObservableObject {
         if sounding, !travel.playing, let c = current, let s = scapes.first(where: { $0.id == c }) { return s }
         var parts: [Landscape.Part?] = []
         for t in 0..<SessionController.tracks {
-            guard let scene = session.playingSlot[t], let p = session.slot(SlotID(track: t, scene: scene)).path else { parts.append(nil); continue }
+            guard let scene = session.playingSlot[t], let p = session.slot(SlotID(track: t, scene: scene)).homePath else { parts.append(nil); continue }
             let info = session.slot(SlotID(track: t, scene: scene))
             let path = p.precomposedStringWithCanonicalMapping
             parts.append(.init(path: path, name: SlotInfo.displayName(info.name),

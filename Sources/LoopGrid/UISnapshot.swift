@@ -181,8 +181,25 @@ enum UISnapshot {
             repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) } while (model.deckPair.b?.isBusy ?? false) && Date() < end
             if let x = CLI.option(rest, "--xf").flatMap(Double.init) { model.deckPair.setCrossfader(x) }
         }
+        // --deck-c S, --deck-d S (con «net:» delante, en la red) [--net x,y]: los platos C y D.
+        for (d, o) in [(2, "--deck-c"), (3, "--deck-d")] {
+            guard let v = CLI.option(rest, o) else { continue }
+            let net = v.hasPrefix("net:")
+            model.loadExtra(d, URL(fileURLWithPath: net ? String(v.dropFirst(4)) : v), role: net ? .net : .background)
+            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) } while (model.deckPair.extra(d)?.session.isBusy ?? false) && Date() < end
+        }
+        if let v = CLI.option(rest, "--net")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2 { model.deckPair.setNet(point: SIMD2(v[0], v[1])) }
         // --news: la página NOVEDADES. --generate: PAISAJES › Generar, con todo buscado. --play "1:1134 2:2": secuencia o clip por pista.
         if rest.contains("--news") { model.page = .news }
+        // --manual APARTADO: la página MANUAL por ahí.
+        if let m = CLI.option(rest, "--manual") { model.openManual(m) }
+        // --wiring: CONEXIONES con lo de este Mac; --wiring demo: con aparatos inventados.
+        if rest.contains("--wiring") {
+            model.page = .wiring
+            WiringModel.probe = true
+            if CLI.option(rest, "--wiring") == "demo" { model.wiring.demo() } else { model.wiring.appear() }
+            RunLoop.main.run(until: Date().addingTimeInterval(4))
+        }
         for p in (CLI.option(rest, "--play") ?? "").split(separator: " ") {
             let v = p.split(separator: ":").map(String.init)
             guard v.count == 2, let t = Int(v[0]), let e = Int(v[1]) else { continue }
@@ -211,6 +228,7 @@ enum UISnapshot {
         if let v = CLI.option(rest, "--panel") {
             switch v {
             case "tono": KeyboardMap.shared.toggle(.tonic)
+            case "ajustes": KeyboardMap.shared.toggle(.settings)
             case "cuantizar": KeyboardMap.shared.toggle(.quantum)
             case "sesion": KeyboardMap.shared.toggle(.session, model: model)
             case "selec": KeyboardMap.shared.toggle(.select)
@@ -220,6 +238,11 @@ enum UISnapshot {
             case "desde": KeyboardMap.shared.toggle(.list(.travelFrom), model: model)
             case "ipad": KeyboardMap.shared.toggle(.link)
             case "compartir": KeyboardMap.shared.toggle(.share, model: model)
+            case "tableta":
+                model.tablet.remember = false
+                model.tablet.setOn(true, port: 0)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                KeyboardMap.shared.toggle(.tablet)
             case "platos": KeyboardMap.shared.toggle(.list(.decks), model: model)
             default:
                 if v.hasPrefix("fx:"), let n = Int(v.dropFirst(3)) { KeyboardMap.shared.toggle(.fx(n - 1)) }

@@ -373,7 +373,7 @@ enum KeysTest {
         map.panel = .slot(slot); press(9)
         let fading = session.clipMorph.state
         check("menú del clip · V: funde el que suena con ese", fading?.track == 0 && fading?.target == 1, "\(String(describing: fading?.path))")
-        session.clipMorph.cancel(); pump(0.3)
+        session.clipMorph.cancel(); pump(1.5) // que haya sonado más de un segundo
         press(35, .option)
         let have = Double(model.share.taken?.frames ?? 0) / (model.share.taken?.sampleRate ?? 1)
         press(18); let sec = model.share.seconds; press(19); press(13); let vertical = model.share.shape == .vertical; press(12)
@@ -512,7 +512,64 @@ enum KeysTest {
                 check("PLATOS: con el B a la vista, la tecla del clip lanza el del B (no el del A)",
                       launchedB && session.queuedSlot[0] == qA && (session.playingSlot[0] == pA || session.playingSlot[0] == nil))
             }
+            // Todas las páginas, sobre el plato elegido.
+            b.scapes.replaceForTesting(scapes: [], moves: [])
+            for _ in 0..<20 { pump(0.05) }
+            b.scapes.captureNow()
+            let onlyB = b.scapes.scapes.count == 1
+            let countA = session.scapes.scapes.count
+            model.page = .scapes
+            press(125); let markB = model.scapesUI.marked; press(1)
+            check("PLATO B · PAISAJES: la estrella cae en el suyo y el A no cambia",
+                  onlyB && markB == b.scapes.scapes.first?.id && b.scapes.scapes.first?.favorite == true && session.scapes.scapes.count == countA)
+            press(123, .shift); let clean = model.scapesUI.marked == nil && model.deck == 0; press(124, .shift)
+            check("PLATO B · ⇧← ⇧→ también en PAISAJES, y lo marcado no pasa a la otra canción", clean && model.deck == 1)
+            press(0); press(18)
+            check("PLATO B · GENERAR combina los clips del B", !b.generator.items.isEmpty, "\(b.generator.items.count) en el B")
+            press(0)
+            check("PLATO B · ¿Y ahora? con la misma librería que el A", b.suggest.library === session.suggest.library)
+            model.page = .pads
+            for _ in 0..<60 where RemoteAdapter.drums(b).loading { pump(0.1) }
+            let metroA = session.drums.metronome, metroB = b.drums.metronome
+            press(16)
+            let pair0 = model.deckPair
+            check("PLATO B · PADS: el metrónomo que se enciende es el del B", b.drums.metronome != metroB && session.drums.metronome == metroA)
+            press(16)
+            let xfPads = pair0.crossfader
+            press(124, .option)
+            check("PLATO B · PADS: ⌥→ es del patrón, no del crossfader", pair0.crossfader == xfPads)
+            model.page = .scratch
+            if let t = (0..<8).first(where: { (b.playingSlot[$0] ?? -1) >= 0 }) {
+                press(KeyboardMap.block[0][t])
+                check("PLATO B · SCRATCH: coge el clip del B", b.scratch.armed?.track == t && session.scratch.armed == nil)
+                press(123, .shift)
+                check("PLATO B · al ir al A, el disco del B se suelta", b.scratch.armed == nil && model.deck == 0)
+                press(124, .shift)
+            }
+            model.page = .clips
+            press(48)
+            if let c = (0..<4).first(where: { b.slot(SlotID(track: 1, scene: $0)).status == .ready }) {
+                press(KeyboardMap.block[c][1])
+                check("PLATO B · SELEC marca clips del B", model.selection.scenes[1] == c)
+                model.selectDeck(0)
+                check("SELEC se vacía al cambiar de canción", model.selection.isEmpty)
+                model.selectDeck(1)
+            }
+            press(KeyboardMap.escape)
+            // El tempo, de los dos.
+            let bpm0 = session.bpm
+            b.setBpm(bpm0 + 3); pump(0.1)
+            check("PLATOS: cambiar el tempo desde el B lo cambia en los dos", abs(session.bpm - bpm0 - 3) < 0.01 && abs(b.bpm - session.bpm) < 0.01)
+            session.setBpm(bpm0); pump(0.1)
+
             let pair = model.deckPair
+            pair.auto.remember = false
+            let m0 = pair.auto.mode, bars0 = pair.auto.bars
+            press(36, .shift); let autoOn = pair.auto.on
+            press(44, .shift); press(30, .shift)
+            check("CROSSFADER SOLO · ⇧⏎ enciende, ⇧− cambia la manera y ⇧+ los compases", autoOn && pair.auto.mode != m0 && pair.auto.bars != bars0)
+            press(36, .shift)
+            pair.auto.setMode(m0); pair.auto.setBars(bars0)
             pair.setCrossfader(0.5)
             press(124, .option); let x1 = pair.crossfader; press(123, .option); press(123, .option, repeat: true); let x2 = pair.crossfader
             press(125, .option)
@@ -529,6 +586,22 @@ enum KeysTest {
             press(49)
             for _ in 0..<80 where b.playingSlot.contains(where: { $0 != nil && $0 != -1 }) { pump(0.05) }
             check("PLATOS · espacio para los dos", !b.playingSlot.contains { $0 != nil && $0 != -1 })
+            // C y D: de fondo o en la red.
+            press(27, .shift); let cPanel = map.panel, cTarget = model.loadTarget; press(KeyboardMap.escape)
+            check("PLATO C · ⇧' vacío: la lista, para cargarlo", cPanel == .list(.decks) && cTarget == 2 && map.panel == nil)
+            let seen = model.deck
+            check("PLATO C · cargado, entra de fondo y no cambia lo que se ve", model.loadExtra(2, urlB) && pair.extra(2)?.role == .background && model.deck == seen)
+            for _ in 0..<1200 where pair.extra(2)?.session.isBusy ?? false { pump(0.1) }
+            press(27, .shift); let onC = model.deck; press(123, .shift)
+            check("PLATO C · ⇧' lo elige y ⇧← vuelve al A", onC == 2 && model.deck == 0)
+            press(42, .shift)
+            pump(0.3)
+            check("PLATO C · ⇧Ç lanza un ritmo suyo", pair.extra(2)!.session.queuedSlot.contains { ($0 ?? -1) >= 0 } || pair.extra(2)!.session.playingSlot.contains { ($0 ?? -1) >= 0 },
+                  "\(urlB.lastPathComponent): \(pair.extra(2)!.session.mix.map(\.name)) \(model.deckMessage ?? "")")
+            press(42, .option); let netOn = pair.netOn
+            pair.setNet([1, 0, 0, 0]); press(124, .option); let step = pair.net
+            press(125, .option); let mid = pair.net
+            check("RED · ⌥Ç entra, ⌥→ avanza hacia la siguiente y ⌥↓ todas", netOn && abs(step[1] - 0.05) < 1e-9 && mid[0] == mid[2] && mid[1] > 0.3)
             pair.setCrossfader(0.3)
             if model.currentURL != nil, let saved = model.saveMashup() {
                 pair.setCrossfader(0.5)
@@ -536,9 +609,12 @@ enum KeysTest {
                 for _ in 0..<1200 where (model.deckPair.b?.isBusy ?? true) { pump(0.1) }
                 check("PLATOS: mashup guardado y vuelto a abrir (B y crossfader)",
                       model.deckBURL == urlB && abs(model.deckPair.crossfader - 0.3) < 1e-9, saved.lastPathComponent)
+                check("PLATOS: el mashup trae también el C, en la red", model.extraURLs[0] == urlB && pair.netOn && pair.net == mid, "\(pair.net)")
             } else {
                 check("PLATOS: mashup guardado", false, model.deckMessage ?? "sin sesión A guardada")
             }
+            press(42, .option); let bg = !pair.netOn; model.removeDeck(2)
+            check("PLATO C: vuelve al fondo y se quita", bg && pair.extra(2) == nil && model.extraURLs[0] == nil && model.hasB)
             model.removeB()
             check("PLATOS: quitar el B vuelve al A", !model.hasB && model.deck == 0)
         } else {
@@ -559,6 +635,30 @@ enum KeysTest {
         press(KeyboardMap.escape)
         check("MAC + IPAD · esc cierra", map.panel == nil)
 
+        press(50, .shift); let tabletPanel = map.panel; press(KeyboardMap.escape)
+        // Ajustes y manual.
+        do {
+            let help = HoverHelp.shared, d0 = help.delay, on0 = help.on, sort0 = model.visibleSession.autoSort
+            help.delay = 3
+            press(50, .option); let opened = map.panel == .settings
+            press(30); let d1 = help.delay; press(44); press(44); let d2 = help.delay
+            press(0); let on1 = help.on; press(0)
+            press(31); let sort1 = model.visibleSession.autoSort; press(31)
+            check("AJUSTES · ⌥<: + y − la espera de la ayuda, A la apaga, O el orden", opened && d1 == 4 && d2 == 2 && on1 != on0 && help.on == on0 && sort1 != sort0 && model.visibleSession.autoSort == sort0,
+                  "\(d1) \(d2)")
+            check("AJUSTES · todo con su tecla pintada", ["help", "delay-", "delay+", "text-", "text+", "hints", "sort"].allSatisfy { map.label(.ui("set." + $0)) != nil } && map.label(.ui("settings")) == "⌥<")
+            press(KeyboardMap.escape)
+            help.delay = d0
+            let page0 = model.page
+            model.page = .clips
+            model.openManual("tono"); let at0 = model.manual.at
+            press(125); let at1 = model.manual.at; press(126); let at2 = model.manual.at
+            press(KeyboardMap.escape)
+            check("MANUAL · se abre por su apartado, ↓ ↑ pasan de uno a otro y esc vuelve", at0 == "tono" && at1 == "cuantizar" && at2 == "tono" && model.page == .clips, "\(at0) \(at1) \(at2)")
+            model.page = page0
+        }
+        check("TABLETA · ⇧<: su panel", tabletPanel == .tablet && map.panel == nil && !model.tablet.on)
+
         // Letra: ⌘+ / ⌘− (menú Ver, y A+ / A− arriba).
         let t0 = LGTextScale.shared.user
         map.perform(.textBigger, model: model); let t1 = LGTextScale.shared.user
@@ -567,6 +667,9 @@ enum KeysTest {
         check("⌘+ / ⌘−: letra un 10 % más grande y vuelta", abs(t1 - min(2, t0 + 0.1)) < 0.001 && abs(t2 - t0) < 0.001,
               "\(t0) → \(t1) → \(t2)")
         check("A− / A+ con su tecla pintada", map.label(.textSmaller) == "⌘−" && map.label(.textBigger) == "⌘+")
+        let help0 = HoverHelp.shared.on
+        press(10, .shift); let help1 = HoverHelp.shared.on; press(10, .shift)
+        check("⇧º: apaga y enciende la ayuda", help1 != help0 && HoverHelp.shared.on == help0 && map.label(.ui("help")) == "⇧º")
         map.showHints = hintsBefore
         UserDefaults.standard.set(suggestBefore, forKey: "suggestPanel")
 

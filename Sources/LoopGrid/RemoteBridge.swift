@@ -35,6 +35,10 @@ final class RemoteBridge {
     /// Ida (media vuelta) de cada enlace, suavizada: los golpes de pad se graban adelantados eso.
     private var oneWayMs: [ObjectIdentifier: Double] = [:]
 
+    /// Todo lo conectado: los mandos y, aparte, los de paisajes (CONEXIONES).
+    var controls: [RemoteLink] { server.links }
+    var scapeControls: [RemoteLink] { scapes.server.links }
+
     /// `usb`: abrir canal por el cable a los iPads enchufados. Solo la app de verdad: una
     /// instancia de prueba le "robaría" el iPad a la sesión que está sonando.
     /// `scapePort`: puerto del mando de paisajes (0 cualquiera, nil sin él); se anuncia con
@@ -43,7 +47,8 @@ final class RemoteBridge {
          scapePort: UInt16? = nil, scapeName: String? = nil, controller: LaunchControlHub? = nil, mirror: ((MirrorMessage, RemoteLink) -> Void)? = nil) {
         self.host = host
         // El iPad en Autónomo: a quién maneja el Launch Control, y JUNTOS.
-        server.onHello = { [weak controller] _, link in
+        server.onHello = { [weak controller] h, link in
+            guard h.role != "claude" else { return }
             controller?.peerUp(ObjectIdentifier(link), transport: { [weak link] in link?.transport ?? "wifi" },
                                send: { [weak link] in link?.send($0) })
         }
@@ -106,7 +111,8 @@ final class RemoteBridge {
             }
         }
         pingTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.server.links.forEach { $0.send(.ping(Date().timeIntervalSince1970)) }
+            guard let self else { return }
+            (server.links + scapes.server.links).forEach { $0.send(.ping(Date().timeIntervalSince1970)) }
         }
         meterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.sendMeters() }
         RunLoop.main.add(meterTimer!, forMode: .common)

@@ -1,35 +1,52 @@
 import Combine
 import Foundation
 
-/// Dos platos por la misma salida: el mezclador A (el de siempre) y, si hay, el B.
+/// Varios platos por la misma salida: el mezclador A (el de siempre) y, si los hay, B, C y D.
 ///
-/// El B es un `Mixer` entero (8 pistas, efectos, PADS…) cuyo transporte es el del A: al empezar
-/// cada bloque copia su tiempo, su tempo y su rejilla (`Mixer.leader`). Los dos se calculan
-/// bloque a bloque en el mismo hilo de audio, primero el A, así que el B cae en la misma
-/// muestra que el A sin deriva. La suma, con el crossfader, sale por un único nodo
-/// (`AudioHost.source`): lo que se grabe de la salida lleva los dos platos.
+/// Cada uno de los otros es un `Mixer` entero (8 pistas, efectos, PADS…) cuyo transporte es el del A:
+/// al empezar cada bloque copia su tiempo, su tempo y su rejilla (`Mixer.leader`). Todos se calculan
+/// bloque a bloque en el mismo hilo de audio, primero el A, así que caen en la misma muestra que el A
+/// sin deriva. La suma, con la ganancia de cada plato, sale por un único nodo (`AudioHost.source`): lo
+/// que se grabe de la salida los lleva todos.
 ///
-/// Sin plato B, `render` es exactamente el del A (ni una muestra distinta).
+/// Sin más platos que el A, `render` es exactamente el del A (ni una muestra distinta).
 public final class DeckBus: @unchecked Sendable {
+    /// Platos que caben: A, B, C y D.
+    public static let decks = 4
+    /// Ganancia de cada plato: A, B, C, D.
+    public typealias Gains = SIMD4<Float>
     public let a: Mixer
 
     enum Command {
-        case attach(Mixer)
-        case detach
-        case gains(Float, Float)
+        case attach(Int, Mixer)
+        case detach(Int)
+        case gains(Gains)
+        /// Ganancias que entran justo en ese tiempo del compás (los cortes del crossfader solo).
+        case cue(Double, Gains)
+        case cancelCue
     }
 
     private let commands = SPSCRing<Command>(capacity: 256)
-    /// Platos B ya desconectados, para soltarlos en el hilo principal.
+    /// Platos ya desconectados, para soltarlos en el hilo principal.
     let retired = SPSCRing<AnyObject>(capacity: 64)
 
     // Hilo de audio.
-    private var b: Mixer?
-    private var detaching = false
-    private var targetA: Float = 1, targetB: Float = 0
-    private var gainA: Float = 1, gainB: Float = 0
+    private final class Lane {
+        var mixer: Mixer?
+        var detaching = false
+        var gain: Float = 0
+    }
+    private let lanes = (1..<DeckBus.decks).map { _ in Lane() }
+    private var target = Gains(1, 0, 0, 0)
+    /// Para las pruebas: el último corte y cuántas muestras se desvió.
+    private(set) var lastCue = (beat: 0.0, error: Double.infinity)
+    private var cue: (beat: Double, gains: Gains)?
+    private var gainA: Float = 1
     private let bl: UnsafeMutablePointer<Float>
     private let br: UnsafeMutablePointer<Float>
+    /// Lo más alto que llega un plato él solo en cada muestra.
+    private let pl: UnsafeMutablePointer<Float>
+    private let pr: UnsafeMutablePointer<Float>
     private let smoothing: Float
 
     public init(a: Mixer) {
@@ -38,6 +55,10 @@ public final class DeckBus: @unchecked Sendable {
         br = .allocate(capacity: a.maxBlock)
         bl.initialize(repeating: 0, count: a.maxBlock)
         br.initialize(repeating: 0, count: a.maxBlock)
+        pl = .allocate(capacity: a.maxBlock)
+        pr = .allocate(capacity: a.maxBlock)
+        pl.initialize(repeating: 0, count: a.maxBlock)
+        pr.initialize(repeating: 0, count: a.maxBlock)
         // 10 ms, como el volumen de las pistas: mover el crossfader no hace clics.
         smoothing = 1 - expf(Float(-1.0 / (0.01 * a.sampleRate)))
     }
@@ -45,21 +66,26 @@ public final class DeckBus: @unchecked Sendable {
     deinit {
         bl.deallocate()
         br.deallocate()
+        pl.deallocate()
+        pr.deallocate()
     }
 
     // MARK: Hilo principal
 
-    /// Conecta `b` como plato B: desde el siguiente bloque sigue el transporte del A.
-    public func attachB(_ b: Mixer) {
-        b.leader = a
-        push(.attach(b))
+    /// Conecta `m` como plato `deck` (1 = B, 2 = C, 3 = D): desde el siguiente bloque sigue el transporte del A.
+    func attach(_ m: Mixer, deck: Int) {
+        m.leader = a
+        push(.attach(deck, m))
     }
 
-    /// El B se funde a cero (10 ms) y se desconecta.
-    public func detachB() { push(.detach) }
+    /// Ese plato se funde a cero (10 ms) y se desconecta.
+    func detach(deck: Int) { push(.detach(deck)) }
 
-    /// Ganancia de cada plato (la da el crossfader, `DeckPair.gains`).
-    public func setGains(a ga: Float, b gb: Float) { push(.gains(ga, gb)) }
+    /// Ganancia de cada plato (la da `DeckPair.mix`).
+    func setGains(_ g: Gains) { push(.gains(g)) }
+
+    func cue(_ g: Gains, at beat: Double) { push(.cue(beat, g)) }
+    func cancelCue() { push(.cancelCue) }
 
     public func drainRetired() { while retired.pop() != nil {} }
 
@@ -72,64 +98,97 @@ public final class DeckBus: @unchecked Sendable {
     private func applyCommands() {
         while let c = commands.pop() {
             switch c {
-            case .attach(let m):
-                if let old = b { _ = retired.push(old) }
-                b = m
-                detaching = false
-                gainB = 0
-            case .detach:
-                detaching = b != nil
-            case .gains(let ga, let gb):
-                targetA = ga
-                targetB = gb
+            case .attach(let d, let m):
+                let lane = lanes[d - 1]
+                if let old = lane.mixer { _ = retired.push(old) }
+                lane.mixer = m
+                lane.detaching = false
+                lane.gain = 0
+            case .detach(let d):
+                lanes[d - 1].detaching = lanes[d - 1].mixer != nil
+            case .gains(let g): target = g
+            case .cue(let beat, let g): cue = (beat, g)
+            case .cancelCue: cue = nil
             }
         }
+    }
+
+    /// El tope de la suma. Cada plato ya sale limitado: uno solo pasa tal cual (sin redondear sus picos
+    /// dos veces) y entre varios se redondea lo que la suma añade.
+    @inline(__always) private static func limit(_ x: Float, alone: Float) -> Float {
+        let y = max(abs(Mixer.softClip(x)), min(abs(x), alone))
+        return x < 0 ? -y : y
     }
 
     /// `hostTime`: hora de la máquina (ticks) de la primera muestra; 0 = ahora.
     public func render(frames n: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>,
                        hostTime: UInt64 = 0) {
         applyCommands()
-        guard b != nil || gainA != 1 || targetA != 1 else {
+        guard lanes.contains(where: { $0.mixer != nil }) || gainA != 1 || target[0] != 1 else {
             a.render(frames: n, left: left, right: right, hostTime: hostTime)
             return
         }
         var done = 0
         while done < n {
-            // Bloques que el A calcula de una vez: el B copia el transporte de ese mismo bloque.
+            // Bloques que el A calcula de una vez: los demás copian el transporte de ese mismo bloque.
             let c = min(a.maxBlock, n - done)
             let h = hostTime == 0 ? 0 : hostTime + HostTime.ticks(Double(done) / a.sampleRate)
             let l = left + done, r = right + done
             a.render(frames: c, left: l, right: r, hostTime: h)
-            if let b {
-                b.render(frames: c, left: bl, right: br, hostTime: h)
-                // Lanzar en el B con todo parado arranca el A en el bloque siguiente; lo del B,
-                // en cola para el tiempo 0, entra en esa misma muestra.
-                if b.wantsStart {
-                    b.wantsStart = false
+            // Un corte pendiente que cae en este bloque, en su muestra.
+            let before = target
+            var cueAt = Int.max
+            if let q = cue, a.lastChunk.playing {
+                let off = (q.beat - a.lastChunk.beat) * 60 / a.lastChunk.bpm * a.sampleRate
+                if off < Double(c) {
+                    cueAt = max(0, Int(off.rounded()))
+                    lastCue = (q.beat, Double(cueAt) - off)
+                    target = q.gains
+                    cue = nil
+                }
+            }
+            let alone = !lanes.contains { $0.mixer != nil }
+            let ta0: Float = alone ? 1 : before[0], ta1: Float = alone ? 1 : target[0]
+            var ga = gainA
+            for i in 0..<c {
+                ga += ((i < cueAt ? ta0 : ta1) - ga) * smoothing
+                l[i] *= ga
+                r[i] *= ga
+                pl[i] = abs(l[i])
+                pr[i] = abs(r[i])
+            }
+            if abs(ga - ta1) < 1e-6 { ga = ta1 }
+            gainA = ga
+            for (k, lane) in lanes.enumerated() {
+                guard let m = lane.mixer else { continue }
+                m.render(frames: c, left: bl, right: br, hostTime: h)
+                // Lanzar en otro plato con todo parado arranca el A en el bloque siguiente; lo de ese
+                // plato, en cola para el tiempo 0, entra en esa misma muestra.
+                if m.wantsStart {
+                    m.wantsStart = false
                     a.startRequested = true
                 }
-            } else {
-                bl.update(repeating: 0, count: c)
-                br.update(repeating: 0, count: c)
+                let t0: Float = lane.detaching ? 0 : before[k + 1], t1: Float = lane.detaching ? 0 : target[k + 1]
+                var g = lane.gain
+                for i in 0..<c {
+                    g += ((i < cueAt ? t0 : t1) - g) * smoothing
+                    let x = bl[i] * g, y = br[i] * g
+                    l[i] += x
+                    r[i] += y
+                    pl[i] = max(pl[i], abs(x))
+                    pr[i] = max(pr[i], abs(y))
+                }
+                if abs(g - t1) < 1e-6 { g = t1 }
+                lane.gain = g
+                if lane.detaching, g == 0 {
+                    _ = retired.push(m)
+                    lane.mixer = nil
+                    lane.detaching = false
+                }
             }
-            let tb: Float = detaching ? 0 : targetB
-            let ta: Float = b == nil ? 1 : targetA
-            var ga = gainA, gb = gainB
             for i in 0..<c {
-                ga += (ta - ga) * smoothing
-                gb += (tb - gb) * smoothing
-                l[i] = Mixer.softClip(l[i] * ga + bl[i] * gb)
-                r[i] = Mixer.softClip(r[i] * ga + br[i] * gb)
-            }
-            if abs(ga - ta) < 1e-6 { ga = ta }
-            if abs(gb - tb) < 1e-6 { gb = tb }
-            gainA = ga
-            gainB = gb
-            if detaching, gb == 0, let old = b {
-                _ = retired.push(old)
-                b = nil
-                detaching = false
+                l[i] = Self.limit(l[i], alone: pl[i])
+                r[i] = Self.limit(r[i], alone: pr[i])
             }
             done += c
         }
@@ -168,19 +227,33 @@ public final class DeckPair: ObservableObject {
     /// La tonalidad de cada tema en su sesión: de ahí salen «tono de A / de B / intermedio».
     @Published public private(set) var homeKeyA: MusicalKey
     @Published public private(set) var homeKeyB: MusicalKey?
+    /// El crossfader que se mueve solo.
+    public private(set) lazy var auto = AutoFader(pair: self)
+    /// Platos C y D (`DeckNet.swift`): de fondo, o en la red con A y B.
+    @Published public internal(set) var extras: [Extra?] = [nil, nil]
+    /// Cuánto suena cada plato de la red (A, B, C, D; suman 1). Solo cuenta con algún extra en ella.
+    @Published public internal(set) var net: [Double] = [1, 0, 0, 0]
+    var extraSubscriptions: [Set<AnyCancellable>] = [[], []]
+    /// Tiempo del último paso de la entrada automática de los fondos.
+    var assistBeat: Double?
     private var subscriptions: Set<AnyCancellable> = []
     private var bSubscriptions: Set<AnyCancellable> = []
     /// Platos B desconectados que el audio aún no ha soltado.
-    private var leaving: [SessionController] = []
+    var leaving: [SessionController] = []
 
     public init(bus: DeckBus, a: SessionController) {
         self.bus = bus
         self.a = a
         homeKeyA = a.key
         // A manda: su tempo (también el de SEGUIR y el de un tema nuevo) pasa al B, que se re-warpea.
-        a.$bpm.dropFirst().sink { [weak self] v in self?.b?.setBpm(v) }.store(in: &subscriptions)
+        a.$bpm.dropFirst().sink { [weak self] v in
+            self?.b?.setBpm(v)
+            self?.extras.forEach { $0?.session.setBpm(v) }
+        }.store(in: &subscriptions)
         a.$key.dropFirst().sink { [weak self] k in
-            guard let self, keyChoice == .a else { return }
+            guard let self else { return }
+            followKey(k)
+            guard keyChoice == .a else { return }
             homeKeyA = k
             if let b, let hb = homeKeyB { b.setKey(keys(choice: .a, homeA: k, homeB: hb).b) }
         }.store(in: &subscriptions)
@@ -206,7 +279,7 @@ public final class DeckPair: ObservableObject {
     public func makeB(synchronous: Bool = false) -> SessionController {
         if let b { return b }
         let m = Mixer(sampleRate: a.mixer.sampleRate, bpm: a.bpm)
-        bus.attachB(m)
+        bus.attach(m, deck: 1)
         let s = SessionController(mixer: m, synchronous: synchronous)
         s.useCache = a.useCache
         s.setBpm(a.bpm)
@@ -216,7 +289,13 @@ public final class DeckPair: ObservableObject {
             homeKeyB = k
             a.setKey(keys(choice: .b, homeA: homeKeyA, homeB: k).a)
         }.store(in: &bSubscriptions)
-        applyGains()
+        // El tempo es de los dos: si se cambia desde el B (una lección de PADS, la voz), el A lo sigue.
+        // Un momento después, cuando el B ya tiene el suyo puesto.
+        s.$bpm.dropFirst().receive(on: DispatchQueue.main).sink { [weak self, weak s] _ in
+            guard let self, let s, b === s, abs(s.bpm - a.bpm) > 0.001 else { return }
+            a.setBpm(s.bpm)
+        }.store(in: &bSubscriptions)
+        membersChanged()
         trace("platos", "plato B creado", ["bpm": a.bpm])
         return s
     }
@@ -251,21 +330,38 @@ public final class DeckPair: ObservableObject {
     /// Quita el plato B (se funde en 10 ms).
     public func removeB() {
         guard let s = b else { return }
+        if !netOn { auto.setOn(false) }
         s.stopAll()
         s.auto.stop(reason: "plato B quitado")
-        bus.setGains(a: 1, b: 0)
-        bus.detachB()
+        bus.detach(deck: 1)
         leaving.append(s)
         bSubscriptions = []
         b = nil
         homeKeyB = nil
         if keyChoice != .a { a.setKey(homeKeyA) }
+        membersChanged()
         trace("platos", "plato B quitado")
     }
 
     // MARK: Mezcla
 
+    /// A mano (ratón, teclas, mando): manda sobre el que se mueve solo hasta su próximo cambio.
     public func setCrossfader(_ x: Double) {
+        auto.touched()
+        autoSet(x)
+    }
+
+    /// Un corte que entra en ese tiempo exacto (`AutoFader`).
+    func cue(_ x: Double, at beat: Double) {
+        guard b != nil else { return }
+        let g = Self.gains(x, curve: curve)
+        var all = mix
+        (all[0], all[1]) = (g.a, g.b)
+        bus.cue(all, at: beat)
+    }
+
+    /// El crossfader A ↔ B, sin que cuente como movido a mano.
+    func autoSet(_ x: Double) {
         let v = min(1, max(0, x))
         guard v != crossfader else { return }
         crossfader = v
@@ -278,11 +374,7 @@ public final class DeckPair: ObservableObject {
         applyGains()
     }
 
-    private func applyGains() {
-        guard b != nil else { return }
-        let g = Self.gains(crossfader, curve: curve)
-        bus.setGains(a: g.a, b: g.b)
-    }
+    func applyGains() { bus.setGains(mix) }
 
     // MARK: Tonalidad
 
@@ -329,16 +421,20 @@ public final class DeckPair: ObservableObject {
 
     // MARK: Transporte compartido
 
-    /// Parar en cualquiera de los dos para los dos.
+    /// Parar en cualquiera de los platos los para todos.
     public func stopBoth() {
         a.stopAll()
         b?.stopAll()
+        extras.forEach { $0?.session.stopAll() }
     }
 
     /// Eventos de los dos mezcladores (unas 30 veces por segundo, o tras cada bloque en pruebas).
     public func pump() {
         a.pump()
         b?.pump()
+        extras.forEach { $0?.session.pump() }
+        tickExtras(now: a.live.beat, playing: a.transportPlaying)
+        auto.tick(now: a.live.beat, playing: a.transportPlaying)
         for s in leaving { s.pump() }
         bus.drainRetired()
         if !leaving.isEmpty, !leaving.contains(where: { $0.isBusy }) {
@@ -400,6 +496,25 @@ public struct PlatosMashup: Codable, Equatable, Sendable {
     public var b: Deck
     public var created: String?
     public var device: String?
+    /// Platos C y D, si los había, y el punto de la red. El iPad, que aún no los tiene, abre A y B.
+    public var extras: [ExtraDeck]? = nil
+    public var net: [Double]? = nil
+
+    public struct ExtraDeck: Codable, Equatable, Sendable {
+        /// 2 = C, 3 = D.
+        public var index: Int
+        public var deck: Deck
+        public var role: DeckPair.Extra.Role
+        public var levelDb: Double
+        public var assist: Bool
+        public init(index: Int, deck: Deck, role: DeckPair.Extra.Role, levelDb: Double, assist: Bool) {
+            self.index = index
+            self.deck = deck
+            self.role = role
+            self.levelDb = levelDb
+            self.assist = assist
+        }
+    }
 
     public init(name: String, bpm: Double, keyChoice: DeckPair.KeyChoice, crossfader: Double, curve: DeckPair.Curve,
                 a: Deck, b: Deck, created: String? = nil, device: String? = nil) {

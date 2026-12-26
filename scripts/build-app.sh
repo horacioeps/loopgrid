@@ -26,6 +26,13 @@ else
 fi
 
 cd "$HERE"
+# La fecha y hora de la versión nueva en la lista de cambios: la primera entrada, si aún no está empaquetada.
+NOTES="$HERE/Sources/LoopGridRemote/ReleaseNotes.swift"
+TOP="$(sed -nE 's/^ *Entry\(id: "v([0-9]+)".*/\1/p' "$NOTES" | head -1)"
+NOW="$(date '+%d-%m-%Y %H:%M')"
+if [[ -n "$TOP" && ! -f "$OUT/LoopGrid_v$TOP.zip" ]]; then
+  sed -i '' -E "s/(Entry\(id: \"v$TOP\".* date: \")[^\"]*/\1$NOW/" "$NOTES"
+fi
 swift build -c release --scratch-path "$SCRATCH"
 BIN="$SCRATCH/release/LoopGrid"
 
@@ -39,7 +46,7 @@ grep -E "comprobaciones" "$SCRATCH/selftest.txt"
 
 mkdir -p "$OUT"
 # La versión cambia si cambia el binario o lo que viaja con él (icono, exportador a Live).
-HASH="$(cat "$BIN" "$HERE/Resources/AppIcon.icns" "$ALS/als.py" "$ALS/loopgrid_to_als.py" \
+HASH="$(cat "$BIN" "$HERE/Resources/AppIcon.icns" "$HERE/manual/MANUAL.md" "$ALS/als.py" "$ALS/loopgrid_to_als.py" \
         "$ALS/template/mashup-template.xml" | shasum -a 256 | cut -d' ' -f1)"
 LAST="$(ls "$OUT"/LoopGrid_v*.sha 2>/dev/null | sed -E 's/.*_v([0-9]+)\.sha/\1/' | sort -n | tail -1 || true)"
 if [[ -n "$LAST" && "$(cat "$OUT/LoopGrid_v$LAST.sha")" == "$HASH" ]]; then
@@ -49,8 +56,9 @@ else
   VERSION=$(( ${LAST:-0} + 1 ))
 fi
 
-# Cuándo se compiló (se ve en la app). Si se repite una versión ya empaquetada, la fecha de aquella.
-if [[ -f "$OUT/LoopGrid_v$VERSION.zip" ]]; then BUILT="$(date -r "$OUT/LoopGrid_v$VERSION.zip" '+%d-%m-%Y %H:%M')"; else BUILT="$(date '+%d-%m-%Y %H:%M')"; fi
+# Cuándo se compiló (se ve en la app): lo mismo que dice la lista de cambios de esa versión.
+BUILT="$(sed -nE "s/.*Entry\(id: \"v$VERSION\".* date: \"([^\"]*)\".*/\1/p" "$NOTES" | head -1)"
+[[ -n "$BUILT" ]] || BUILT="$NOW"
 
 APP="$STAGE/LoopGrid.app"
 rm -rf "$STAGE" && mkdir -p "$APP/Contents/MacOS"
@@ -78,6 +86,8 @@ PLIST
 # Icono (se genera con scripts/make-icon.swift; el .icns está versionado en Resources/).
 mkdir -p "$APP/Contents/Resources"
 cp "$HERE/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+# El libro de la página MANUAL.
+cp "$HERE/manual/MANUAL.md" "$APP/Contents/Resources/"
 
 # El exportador a Live (Python sin dependencias) viaja dentro de la app.
 cp -R "$ALS" "$APP/Contents/Resources/als"

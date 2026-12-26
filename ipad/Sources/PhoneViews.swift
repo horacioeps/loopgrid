@@ -147,8 +147,8 @@ struct PhoneTopBar: View {
                 Divider()
                 Button(model.mode == .standalone ? "Guardar en el \(Device.name)" : "Guardar en el Mac") { model.send(.saveSession) }
                 if model.mode == .standalone { HubMenuItems(); RecordMenuItems(withRecord: true) }
-                Button("Ordenar columnas por densidad") { model.send(.sortByDensity) }
-                Toggle("Ordenar siempre por densidad", isOn: Binding(
+                Button("Ordenar columnas por intensidad") { model.send(.sortByDensity) }
+                Toggle("Ordenar siempre por intensidad", isOn: Binding(
                     get: { state.autoSort ?? false },
                     set: { model.send(.param(target: "session/autosort", value: $0 ? 1 : 0)) }))
                 Button("Mac y Launch Control…", systemImage: "dial.medium") { model.showLink = true }

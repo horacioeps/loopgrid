@@ -32,6 +32,7 @@ public struct NewsPage: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .lgHelp("Esconde lo que ya has marcado como probado.")
             }
             HStack(spacing: s(5)) {
                 LGKeyHint("news.up")
@@ -67,6 +68,7 @@ public struct NewsPage: View {
             Text("\(done)/\(all.count)").font(.lg(size: 11).monospacedDigit()).foregroundColor(done == all.count ? PadsColor.green : .secondary)
             Button(done == all.count ? "Desmarcar todo" : "Marcar todo") { news.toggle(version: v) }
                 .buttonStyle(.plain).font(.lg(size: 11)).foregroundColor(.secondary)
+                .lgHelp("Marca o desmarca de una vez todo lo de esta versión.")
         }
         .padding(.top, s(10))
     }
@@ -80,7 +82,7 @@ public struct NewsPage: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(done ? "Probado" : "Sin probar")
-            .help(done ? "Probado: clic para quitar la marca" : "Marcar como probado")
+            .lgHelp(done ? "Probado: clic para quitar la marca" : "Marcar como probado")
             (i.title.map { Text($0).fontWeight(.semibold) + Text("  ") + Text(i.detail).foregroundColor(.secondary) } ?? Text(i.text))
                 .font(.lg(size: 12))
                 .strikethrough(done, color: .secondary)

@@ -11,12 +11,9 @@ extension AppModel {
         group(selection.toggle(track: id.track, scene: id.scene))
     }
 
-    /// Las órdenes de la selección van a la sesión del Mac, por el mismo camino que las del iPad.
+    /// Las órdenes de la selección van al plato elegido, por el mismo camino que las del iPad.
     func group(_ commands: [GroupCommand]) {
-        for c in commands {
-            RemoteAdapter.apply(.group(c), to: session)
-            mirror.forward(.group(c))
-        }
+        for c in commands { applyVisible(.group(c)) }
     }
 }
 
@@ -73,28 +70,28 @@ struct SelectionBar: View {
                 .fixedSize()
         }
         .buttonStyle(.plain)
-        .help(keyboard ? "Con el teclado: la tecla de un clip lo marca o lo quita (⇥ o esc para acabar)"
-                       : "Marcar clips con el teclado (⇥)")
+        .lgHelp(keyboard ? "Con el teclado: la tecla de un clip lo marca o lo quita (⇥ o esc para acabar)"
+                       : "Los clips marcados, para manejarlos juntos. Clic o ⇥: marcar más con el teclado.")
         KeyHint(.ui("select"))
         Button("Lanzar") { model.group(model.selection.launch()) }
             .fixedSize()
-            .help("Lanzar juntas, en el mismo compás")
+            .lgHelp("Lanzar juntas, en el mismo compás")
         KeyHint(.ui("sel.launch"))
         Button("Parar") { model.group(model.selection.stop()) }
             .fixedSize()
-            .help("Parar sus pistas en el mismo compás (y quitar la variación)")
+            .lgHelp("Parar sus pistas en el mismo compás (y quitar la variación)")
         KeyHint(.ui("sel.stop"))
     }
 
     @ViewBuilder private var variation: some View {
         MacHoldButton(title: "VARIAR", active: model.selection.held) { model.group(model.selection.hold($0)) }
             .fixedSize()
-            .help("Mantener pulsado: la variación en todas a la vez; al soltar vuelven a tempo")
+            .lgHelp("Mantén pulsado: los clips marcados hacen la variación elegida; al soltar vuelven a su sitio.")
         KeyHint(.ui("sel.vary"))
         Toggle("Fija", isOn: Binding(get: { model.selection.latched }, set: { model.group(model.selection.setLatched($0)) }))
             .toggleStyle(.button)
             .fixedSize()
-            .help("La variación sigue sin pulsar, hasta quitarla")
+            .lgHelp("La variación sigue sin pulsar, hasta quitarla")
         KeyHint(.ui("sel.latch"))
         Picker("", selection: Binding(get: { session.performMode.rawValue },
                                       set: { session.setPerformMode(PerformMode(rawValue: $0) ?? .stutter) })) {
@@ -102,7 +99,7 @@ struct SelectionBar: View {
         }
         .labelsHidden()
         .frame(width: lgs(180))
-        .help("Qué variación (la misma que STUTTER en el iPad)")
+        .lgHelp("Qué hace VARIAR con los clips (lo mismo que STUTTER en el iPad).")
         KeyHint(.ui("sel.mode-"))
         KeyHint(.ui("sel.mode+"))
         Picker("", selection: Binding(get: { session.stutterDivision }, set: { session.setStutterDivision($0) })) {
@@ -110,7 +107,7 @@ struct SelectionBar: View {
         }
         .labelsHidden()
         .frame(width: lgs(64))
-        .help("Tamaño del trozo")
+        .lgHelp("Tamaño del trozo que se repite: de medio compás a una fusa")
         KeyHint(.ui("sel.size"))
     }
 
@@ -122,11 +119,12 @@ struct SelectionBar: View {
             }
             .labelsHidden()
             .frame(width: lgs(96))
+            .lgHelp("Efecto que se pone a la vez en las pistas marcadas.")
             KeyHint(.ui("sel.fx\(i)"))
             Slider(value: Binding(get: { model.selection.fxAmounts[i] }, set: { model.group(model.selection.setAmount(i, $0)) }),
                    in: 0...1)
                 .frame(width: lgs(76))
-                .help("El mismo efecto, con el mismo mando, en las pistas marcadas")
+                .lgHelp("El mismo efecto, con el mismo mando, en las pistas marcadas")
             KeyHint(.ui("sel.amount\(i)-"))
             KeyHint(.ui("sel.amount\(i)+"))
         }
@@ -136,6 +134,7 @@ struct SelectionBar: View {
         Button("Limpiar") { model.group(model.selection.clear()) }
             .keyboardShortcut(.escape, modifiers: [])
             .fixedSize()
+            .lgHelp("Desmarca todos los clips.")
         if keys.panel == .select { KeyHint(.ui("sel.clear")) } else { MenuKeyHint(text: "esc") }
     }
 

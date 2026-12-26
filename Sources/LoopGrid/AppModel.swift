@@ -13,10 +13,13 @@ final class AppModel: ObservableObject {
     let session: SessionController
     /// DOS PLATOS: el A es `session`; el B, si hay tema en él (`MacDecks.swift`).
     let deckPair: DeckPair
-    /// El plato a la vista en CLIPS: 0 = A, 1 = B.
-    @Published var deck = 0 { didSet { if deck != oldValue { controller.changed() } } }
+    /// El plato elegido en todas las páginas: 0 = A, 1 = B, 2 = C, 3 = D. Se cambia con `selectDeck` (`MacDecks.swift`).
+    @Published fileprivate(set) var deck = 0 { didSet { if deck != oldValue { controller.changed() } } }
     /// La sesión abierta en el plato B y lo último que pasó con los platos.
     @Published var deckBURL: URL?
+    /// Las de los platos C y D, y en cuál se carga desde la lista de platos.
+    @Published var extraURLs: [URL?] = [nil, nil]
+    @Published var loadTarget = 1
     @Published var deckMessage: String?
     let host: AudioHost?
     let audioError: String?
@@ -33,9 +36,9 @@ final class AppModel: ObservableObject {
     /// descompuesta (NFD, rutas de macOS) y ser el mismo texto.
     private var baseline: SessionController.File?
     /// Las pruebas (--quit) no tocan la sesión automática ni la sesión recordada.
-    private var persist = true
+    private(set) var persist = true
     /// Conexión con LoopGrid Pad.
-    private var remote: RemoteBridge?
+    private(set) var remote: RemoteBridge?
     /// Novation Launch Control XL 3: a quién maneja (este Mac o el iPad), y JUNTOS, los dos con el
     /// mismo tema (`MacLink.swift`).
     let controller: LaunchControlHub
@@ -47,7 +50,7 @@ final class AppModel: ObservableObject {
 
     /// Página de la ventana: la parrilla (CLIPS), los pads de batería (PADS), el disco (SCRATCH)
     /// o lo que ha sonado (PAISAJES).
-    enum Page { case clips, pads, scratch, scapes, news }
+    enum Page { case clips, pads, scratch, scapes, news, wiring, manual }
     @Published var page = Page.clips {
         didSet {
             if page != .pads { player.releaseAll() }
@@ -68,8 +71,15 @@ final class AppModel: ObservableObject {
     let generateUI = GenerateUI()
     let voice = VoiceListener()
     let share = ShareModel()
+    /// La tableta como mando, por el navegador (`TabletServer.swift`).
+    let tablet = TabletServer()
+    /// CONEXIONES: qué hay enchufado a este Mac y cómo (`WiringPage.swift`).
+    let wiring = WiringModel()
+    /// MANUAL: el libro del programa (`Manual.swift`).
+    let manual = ManualUI()
     let news = NewsStore(ReleaseNotes.mac + ReleaseNotes.pad.map { ReleaseNotes.Entry(id: "iPad \($0.id)", mac: $0.mac, date: $0.date, items: $0.items) })
     private var padsSubscriptions: [AnyCancellable] = []
+    private weak var padsSession: SessionController?
     private var keyMonitor: Any?
 
     static var supportDir: URL {
@@ -85,6 +95,12 @@ final class AppModel: ObservableObject {
     var title: String {
         let name = currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título"
         return isDirty ? "\(name) — editada" : name
+    }
+
+    /// Las pruebas abren el puerto del iPad sin anunciarlo ni tocar el cable.
+    func openRemoteForTests(ready: @escaping (UInt16) -> Void) {
+        remote = RemoteBridge(host: self, port: 0, advertise: nil, usb: false)
+        remote?.server.onPort = ready
     }
 
     init(options: LaunchOptions) {
@@ -109,6 +125,10 @@ final class AppModel: ObservableObject {
         setUpPads()
         setUpLink()
         setUpVoiceAndShare()
+        tablet.model = self
+        wiring.model = self
+        HoverHelp.shared.manualTitle = { ManualBook.shared.section($0)?.title }
+        HoverHelp.shared.openManual = { [weak self] in self?.openManual($0) }
         // Pruebas (--quit) y capturas (--offscreen): ni sesión automática ni sesión recordada.
         persist = !options.quit && !options.offscreen
         session.scapes.persist = persist
@@ -148,6 +168,7 @@ final class AppModel: ObservableObject {
                 // Para que Claude (`LoopGrid mcp`) sepa dónde encontrarla.
                 remote?.server.onPort = { ClaudeServer.publish(port: $0) }
                 SuggestSetup.attach(session)
+                tablet.start()
             }
             if options.quit {
                 // Prueba de abrir: cuando todo está cargado, captura y salida.
@@ -184,7 +205,7 @@ final class AppModel: ObservableObject {
     private func restoreAutosave() {
         if let path = UserDefaults.standard.string(forKey: Self.currentKey), FileManager.default.fileExists(atPath: path) {
             currentURL = URL(fileURLWithPath: path)
-            baseline = Self.read(currentURL!)?.normalized()
+            baseline = Self.read(currentURL!)?.comparable()
         }
         session.scapes.open(currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título")
         guard let file = Self.read(Self.autosaveURL) else { return }
@@ -240,20 +261,21 @@ final class AppModel: ObservableObject {
     /// nombre nuevo (guardar como).
     private func setCurrent(_ url: URL?, saved file: SessionController.File?, scapes: ScapesChange = .open) {
         let name = url?.deletingPathExtension().lastPathComponent ?? "Sin título"
+        claimScapes(name)
         switch scapes {
         case .open: session.scapes.open(name)
         case .fresh: session.scapes.open(name, fresh: true)
         case .rename: session.scapes.rename(name)
         }
         currentURL = url
-        baseline = file?.normalized()
+        baseline = file?.comparable()
         if persist { UserDefaults.standard.set(url?.path, forKey: Self.currentKey) }
         isDirty = checkDirty()
     }
 
     /// ¿Difiere la sesión de lo guardado? Al pasar a "editada", lo deja en la traza.
     private func checkDirty() -> Bool {
-        let now = session.snapshot().normalized()
+        let now = session.snapshot().comparable()
         let dirty = now != baseline
         if dirty && !isDirty {
             let before: Int = baseline?.slots.count ?? -1
@@ -387,6 +409,7 @@ final class AppModel: ObservableObject {
     func eachDeck(_ work: (SessionController) -> Void) {
         work(session)
         if let b = deckPair.b { work(b) }
+        deckPair.extras.forEach { if let e = $0 { work(e.session) } }
     }
 
     private func setUpVoiceAndShare() {
@@ -632,16 +655,9 @@ extension AppModel {
     /// El Mac aplica las órdenes de los pads a su propia sesión, igual que si llegaran del iPad.
     fileprivate func setUpPads() {
         player.send = { [weak self] c in
-            guard let self else { return }
-            RemoteAdapter.apply(c, to: session)
-            mirror.forward(c)
+            self?.applyVisible(c)
         }
-        let live = padsLive
-        session.live.$sixteenth.sink { live.sixteenth = $0 }.store(in: &padsSubscriptions)
-        session.$transportPlaying.sink { live.playing = $0 }.store(in: &padsSubscriptions)
-        for (i, f) in session.drums.flashes.enumerated() {
-            f.$count.dropFirst().sink { _ in live.lights[i].count &+= 1 }.store(in: &padsSubscriptions)
-        }
+        wirePads()
         // Teclado. Si se está escribiendo en un campo (el BPM, renombrar), las teclas son del campo.
         // En PADS: Z X C V / A S D F / Q W E R / 1 2 3 4 tocan los pads (sin modificadores).
         // Lo demás: una tecla por control, pintada encima (`KeyboardMap`).
@@ -654,15 +670,32 @@ extension AppModel {
         }
     }
 
+    /// Las luces y el compás de PADS, del plato elegido.
+    func wirePads() {
+        let s = visibleSession
+        guard padsSession !== s else { return }
+        padsSession = s
+        padsSubscriptions = []
+        let live = padsLive
+        s.live.$sixteenth.sink { live.sixteenth = $0 }.store(in: &padsSubscriptions)
+        s.$transportPlaying.sink { live.playing = $0 }.store(in: &padsSubscriptions)
+        for (i, f) in s.drums.flashes.enumerated() {
+            f.$count.dropFirst().sink { _ in live.lights[i].count &+= 1 }.store(in: &padsSubscriptions)
+        }
+    }
+
+    /// Solo para `selectDeck`.
+    func setDeck(_ d: Int) { deck = d }
+
     /// Una tecla de la ventana (también la usa `keys-test`). true si era nuestra.
     func handleKey(_ event: NSEvent) -> Bool {
         // Con un panel abierto (tono, cuantizar, sesión), las teclas son suyas también en PADS.
         if page == .pads, KeyboardMap.shared.panel == nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
            let pad = DrumCatalog.keyCodes[event.keyCode] {
             if event.type == .keyDown && event.isARepeat { return true }
-            let drums = RemoteAdapter.drums(session)
-            player.press(pad, isDown: event.type == .keyDown, drums: drums, tonic: session.key.tonic,
-                         minor: session.key.mode == .minor)
+            let s = visibleSession
+            player.press(pad, isDown: event.type == .keyDown, drums: RemoteAdapter.drums(s), tonic: s.key.tonic,
+                         minor: s.key.mode == .minor)
             return true
         }
         // En PADS, el resto del bloque no lanza clips (la parrilla no se ve): `isOnScreen`.

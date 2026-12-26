@@ -13,6 +13,7 @@ struct SongBar: View {
         let parts = session.songSections
         HStack(spacing: 6) {
             Text("Partes").foregroundColor(Palette.secondary)
+                .lgHelp("Las partes de la canción (intro, estrofa, estribillo…). Clic en una: entran sus clips.")
             if parts.isEmpty {
                 Text("esta sesión no tiene medidas las partes de la canción").foregroundColor(Palette.secondary).lineLimit(1)
             }
@@ -25,8 +26,9 @@ struct SongBar: View {
                     .barChip()
                 }
                 .buttonStyle(.plain)
-                .help("Lanza un clip de esta parte en cada pista. Otra vez: otra combinación de la misma parte")
+                .lgHelp("Lanza un clip de esta parte en cada pista. Otra vez: otra combinación de la misma parte")
             }
+            VariantBar(session: session).padding(.leading, 8).lgManual("clones")
             Spacer(minLength: 0)
             Button { model.exportToLive(onlySounding: true) } label: {
                 HStack(spacing: 4) {
@@ -37,9 +39,13 @@ struct SongBar: View {
             }
             .buttonStyle(.plain)
             .disabled(model.exporting)
-            .help("Exporta a un proyecto de Ableton Live solo los clips que suenan ahora")
-            GridKeysButtons()
+            .lgHelp("Exporta a un proyecto de Ableton Live solo los clips que suenan ahora")
+            .lgManual("ableton")
+            GridKeysButtons().lgManual("selec")
         }
+        .contentShape(Rectangle())
+        .lgHelpArea("Las partes de la canción (intro, estrofa…), el selector de sonido real o clonado y lo que se hace con los clips.")
+        .lgManual("partes")
         .font(.lg(size: 11, weight: .semibold))
         .frame(height: lgs(22))
     }
@@ -69,7 +75,7 @@ struct VoiceButton: View {
             .buttonStyle(BarButtonStyle(on: voice.on))
             .keyHintBelow(.ui("voice"))
             .accessibilityLabel("Órdenes por voz")
-            .help("Órdenes por voz (⇧P). Por ejemplo:\n" + VoiceCommands.examples.map { "\($0.0): \($0.1)" }.joined(separator: "\n"))
+            .lgHelp("Órdenes por voz (⇧P). Por ejemplo:\n" + VoiceCommands.examples.map { "\($0.0): \($0.1)" }.joined(separator: "\n"))
     }
 }
 

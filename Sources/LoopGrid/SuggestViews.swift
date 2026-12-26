@@ -27,7 +27,7 @@ struct SuggestToggle: View {
         }
         .buttonStyle(BarButtonStyle(on: open))
         .keyHintBelow(.suggest)
-        .help("Sugerencias: dos o tres caminos para seguir con lo que suena (P)")
+        .lgHelp("¿Y ahora?: propone dos o tres ideas para seguir desde lo que suena (P).")
     }
 }
 

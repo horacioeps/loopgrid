@@ -4,7 +4,7 @@ import LoopGridCore
 /// Subcomandos de depuración. Todo sale por stdout en texto legible y, además,
 /// en JSON dentro de la carpeta de salida, para comparar entre ejecuciones.
 enum CLI {
-    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "search", "search-test", "column-map", "dupes", "dupes-test", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "keys-test", "link-test", "link-pad", "help"]
+    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "search", "search-test", "column-map", "dupes", "dupes-test", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "keys-test", "help-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
 
     static var cacheDir: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/LoopGrid", isDirectory: true)
@@ -291,16 +291,32 @@ enum CLI {
             case "mcp":
                 return ClaudeServer.run(rest)
 
+            case "tablet-test": return TabletTest.run(rest)
+            case "tablet-serve": return TabletTest.serve(rest)
             case "share-link":
                 // share-link FICHERO.mp4 [--title T] | share-link --remove ID. Servidor: LOOPGRID_HUB_URL y LOOPGRID_HUB_TOKEN.
                 guard let config = HubShare.Config.load() else { print("falta LOOPGRID_HUB_TOKEN"); return 1 }
                 let wait = DispatchSemaphore(value: 0)
-                let remove = option(rest, "--remove"), title = option(rest, "--title") ?? "", file = rest.first ?? ""
+                let remove = option(rest, "--remove"), title = option(rest, "--title") ?? ""
+                var file = rest.first ?? ""
+                // Con --video, un audio cualquiera: se hace antes su vídeo, como en ⌥P. --from y --seconds, el trozo.
+                if remove == nil, rest.contains("--video") {
+                    do {
+                        let b = try AudioIO.load(url: URL(fileURLWithPath: file), targetRate: 48000)
+                        let from = Int((option(rest, "--from").flatMap(Double.init) ?? 0) * 48000), n = Int((option(rest, "--seconds").flatMap(Double.init) ?? 30) * 48000)
+                        guard from < b.frames, let piece = b.slice(max(0, from)..<min(b.frames, from + n)).readyToShare() else { print("ese trozo no suena"); return 1 }
+                        let out = FileManager.default.temporaryDirectory.appendingPathComponent("loopgrid-enlace-\(UUID().uuidString).mp4")
+                        try ShareClip.writeVideo(piece, title: title, subtitle: option(rest, "--sub") ?? "", shape: rest.contains("--vertical") ? .vertical : .square, to: out)
+                        file = out.path
+                        print("vídeo: \(file)")
+                    } catch { print("error: \(error)"); return 1 }
+                }
+                let upload = file
                 nonisolated(unsafe) var code: Int32 = 0
                 Task.detached {
                     do {
                         if let remove { try await HubShare.remove(remove, config: config); print("retirado") } else {
-                            print(try await HubShare.upload(URL(fileURLWithPath: file), title: title, config: config).url.absoluteString)
+                            print(try await HubShare.upload(URL(fileURLWithPath: upload), title: title, config: config).url.absoluteString)
                         }
                     } catch { print("error: \(error)"); code = 1 }
                     wait.signal()
@@ -352,6 +368,9 @@ enum CLI {
 
             case "keys-test":
                 return KeysTest.run(rest)
+
+            case "help-test":
+                return HelpTest.run(rest)
 
             case "serve":
                 return try RemoteCLI.serve(rest)
@@ -432,6 +451,7 @@ enum CLI {
       dupes SESION.json… | --todas [--umbral 0.8] [--pares F.json]   clips casi iguales por columna
       dupes-test [SESION]   detector de casi iguales y «cambiar por uno distinto» con una sesión v1
       keys-test [SESION.json]                    teclado del Mac: una tecla por control, sin repetir, letras en español y pulsaciones de verdad
+      help-test [SESION.json] [--png GLOBO.png]  globo de ayuda: 3 s con el ratón encima de los controles (sin mover el de verdad)
       scapes-test                                PAISAJES: guardar, no duplicar, lanzar, nota, empalme, disco, protocolo, TRAVESÍA, Siguientes y Red
       morph-test [--sesion]                      MORPHING: fundido cruzado sin clics, potencia, crossfader a mano, caminos (y en la sesión)
       beat-test [--out DIR] [--only X] [--quick] [--wav]  SEGUIR: tempo y fase de la música de fuera y acople, en una sala simulada

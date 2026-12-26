@@ -72,6 +72,8 @@ public final class DrumController: ObservableObject {
     @Published public private(set) var lastPassScore: Int?
     @Published public private(set) var marks: [LessonMark] = []
     @Published public private(set) var progress: [LessonDay] = []
+    /// Los sonidos del teclado ya se pidieron.
+    var tonesAsked = false
     public let flashes = (0..<DrumCatalog.padCount).map { _ in PadFlash() }
 
     /// A qué tempo quiere llegar la lección: el de la sesión o el suyo.
@@ -82,7 +84,7 @@ public final class DrumController: ObservableObject {
     public static let rampUpScore = 90
     public static let rampDownScore = 60
 
-    private unowned let session: SessionController
+    unowned let session: SessionController
     private var mixer: Mixer { session.mixer }
     private var kitLoaded = false
     private var kitGeneration = 0

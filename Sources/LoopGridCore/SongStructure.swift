@@ -57,7 +57,7 @@ extension SessionController {
         var found = Set<String>()
         for t in 0..<Self.tracks { for s in 0..<Self.scenes {
             let i = slots[t][s]
-            if i.status == .ready, let p = i.path, let n = SongStructure.section(path: p) { found.insert(n) }
+            if i.status == .ready, let p = i.homePath, let n = SongStructure.section(path: p) { found.insert(n) }
         } }
         return SongStructure.order.filter(found.contains)
     }
@@ -68,7 +68,7 @@ extension SessionController {
         var entries: [SceneBatch.Entry] = []
         for t in 0..<Self.tracks {
             let mine = (0..<Self.scenes).filter { s in
-                slots[t][s].status == .ready && slots[t][s].path.flatMap { SongStructure.section(path: $0) } == name
+                slots[t][s].status == .ready && slots[t][s].homePath.flatMap { SongStructure.section(path: $0) } == name
             }
             let now = queuedSlot[t].flatMap { $0 >= 0 ? $0 : nil } ?? playingSlot[t]
             if let first = mine.first {

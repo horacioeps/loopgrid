@@ -23,8 +23,16 @@ public struct RemoteHello: Codable, Sendable, Equatable {
     public var name: String
     /// "control" (el Mac suena, el iPad manda) o "standalone" (el iPad suena por su cuenta).
     public var mode: String
+    /// Para CONEXIONES: «LoopGrid Pad 0.9.6 (25)», «iPadOS 18.5» y «iPad13,4». Las apps viejas no lo mandan.
+    public var app: String?
+    public var system: String?
+    public var model: String?
 
-    public init(version: Int = RemoteProtocol.version, role: String, name: String, mode: String = "control") {
+    public init(version: Int = RemoteProtocol.version, role: String, name: String, mode: String = "control",
+                app: String? = nil, system: String? = nil, model: String? = nil) {
+        self.app = app
+        self.system = system
+        self.model = model
         self.version = version
         self.role = role
         self.name = name

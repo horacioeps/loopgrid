@@ -127,7 +127,7 @@ struct ShareButton: View {
             .lgAnchor("share")
             .keyHintBelow(.ui("share"))
             .accessibilityLabel("Compartir un trozo")
-            .help("Compartir lo que acaba de sonar: vídeo o audio de los últimos segundos")
+            .lgHelp("Comparte lo que acaba de sonar, aunque no estuvieras grabando: vídeo, audio o un enlace web.")
     }
 }
 
@@ -198,6 +198,7 @@ struct SharePanel: View {
             .barChip(on: on)
         }
         .buttonStyle(.plain)
+        .lgHelp(ControlHelp.text(id))
     }
 }
 

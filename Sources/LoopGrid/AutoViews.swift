@@ -40,7 +40,7 @@ struct AutoBar: View {
                 .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
-        .help("(0) LoopGrid toca solo la sesión, por frases de 8 compases. Lo que lances o pares a mano se respeta hasta el final de la frase. Apagar no para nada.")
+        .lgHelp("AUTO (0): LoopGrid toca solo la sesión, por frases de 8 compases. Lo que lances o pares a mano se respeta hasta el final de la frase. Apagar no para nada.")
         KeyHint(.auto)
     }
 
@@ -50,8 +50,8 @@ struct AutoBar: View {
         meta("+", key: .autoNudge(1), help: "Más intensidad en las próximas frases", lit: auto.bias > 0.01) { auto.nudge(1) }
         meta("Quieto", key: .autoHold, help: "La próxima frase repite lo que suena (otra vez: deshacer)", lit: auto.hold) { auto.holdToggle() }
         meta("Cambia ya", key: .autoChange, help: "Frase nueva en el compás siguiente", lit: false) { auto.changeNow() }
-        meta("Drop", key: .autoDrop, help: "Todo a la vez en el compás siguiente", lit: false) { auto.drop() }
-        meta("Break", key: .autoBreak, help: "Se queda la base en el compás siguiente", lit: false) { auto.breakdown() }
+        meta("Drop", key: .autoDrop, help: "Drop: entra todo a la vez en el compás siguiente", lit: false) { auto.drop() }
+        meta("Break", key: .autoBreak, help: "Break: en el compás siguiente se queda solo la base, para respirar", lit: false) { auto.breakdown() }
     }
 
     @ViewBuilder private var learn: some View {
@@ -66,7 +66,7 @@ struct AutoBar: View {
         if auto.manual.contains(true) {
             Text("a mano: " + auto.manual.enumerated().filter(\.element).map { "\($0.offset + 1)" }.joined(separator: " "))
                 .foregroundColor(Palette.queued)
-                .help("Pistas que has tocado tú: AUTO las deja hasta el final de la frase")
+                .lgHelp("Pistas que has tocado tú: AUTO las deja hasta el final de la frase")
         }
     }
 
@@ -87,7 +87,7 @@ struct AutoBar: View {
                 .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
-        .help(help)
+        .lgHelp(help)
     }
 }
 
@@ -112,7 +112,7 @@ struct AutoPhrase: View {
                     .frame(width: lgs(60) * max(0.04, auto.intensity))
             }
             .frame(width: lgs(60), height: lgs(6))
-            .help("Intensidad de la frase: \(Int(auto.intensity * 100)) %")
+            .lgHelp("Intensidad de la frase: \(Int(auto.intensity * 100)) %")
         }
         .padding(.horizontal, 4)
     }
@@ -133,7 +133,7 @@ struct Stars: View {
                         .frame(width: lgs(18), height: lgs(20))
                 }
                 .buttonStyle(.plain)
-                .help("\(n) estrella\(n == 1 ? "" : "s") a lo que suena")
+                .lgHelp("Pon \(n) estrella\(n == 1 ? "" : "s") a lo que suena. AUTO aprende de tus notas.")
             }
         }
     }
@@ -145,10 +145,10 @@ struct GridKeysButtons: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            button("SELEC", key: "select", on: keys.panel == .select, help: "Marcar clips con el teclado: la tecla de cada clip lo marca") {
+            button("SELEC", key: "select", on: keys.panel == .select, help: "SELEC: marca varios clips para lanzarlos, pararlos y ponerles efectos a la vez. La tecla de cada clip lo marca.") {
                 keys.toggle(.select)
             }
-            button("Menú de un clip", key: "clipMenu", on: keys.panel == .clipPick, help: "Lo del clic derecho de un clip, con el teclado: luego, la tecla del clip") {
+            button("Menú de un clip", key: "clipMenu", on: keys.panel == .clipPick, help: "Las opciones del clic derecho de un clip, con el teclado: pulsa después la tecla del clip.") {
                 keys.toggle(.clipPick)
             }
         }
@@ -168,6 +168,6 @@ struct GridKeysButtons: View {
             .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
-        .help(help)
+        .lgHelp(help)
     }
 }

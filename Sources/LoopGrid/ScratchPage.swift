@@ -14,8 +14,8 @@ struct ScratchPage: View {
 
     init(model: AppModel) {
         self.model = model
-        session = model.session
-        scratch = model.session.scratch
+        session = model.visibleSession
+        scratch = model.visibleSession.scratch
         pad = model.scratchPad
     }
 
@@ -28,7 +28,7 @@ struct ScratchPage: View {
             .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
             .onAppear {
                 let s = session
-                pad.send = { RemoteAdapter.apply($0, to: s); model.mirror.forward($0) }
+                pad.send = { [weak model] in model?.applyVisible($0) }
                 pad.localHead = { [weak s] in s?.scratch.head ?? 0 }
                 pad.delay = 0.012
                 // Sin clip elegido: el de la primera pista que suene.
@@ -46,9 +46,7 @@ struct ScratchPage: View {
 extension AppModel {
     /// Clic derecho en una casilla → «Scratch»: la página SCRATCH con ese clip.
     func openScratch(_ id: SlotID) {
-        // SCRATCH es del plato A.
-        guard deck == 0 else { return }
-        session.scratch.arm(id)
+        visibleSession.scratch.arm(id)
         page = .scratch
     }
 }

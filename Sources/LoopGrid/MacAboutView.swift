@@ -22,7 +22,7 @@ struct MacAboutButton: View {
         .buttonStyle(BarButtonStyle())
         .keyHintBelow(.about)
         .accessibilityLabel("LoopGrid \(MacAboutView.version), compilada el \(AppInfo.built ?? "?")")
-        .help("LoopGrid \(MacAboutView.version), compilada el \(AppInfo.built ?? "?"). Clic: qué trae cada versión (<)")
+        .lgHelp("LoopGrid \(MacAboutView.version), compilada el \(AppInfo.built ?? "?"). Clic: qué trae cada versión (<)")
         .popover(isPresented: $keys.aboutOpen, arrowEdge: .bottom) { MacAboutView() }
     }
 }

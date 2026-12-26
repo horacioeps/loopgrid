@@ -166,6 +166,9 @@ public enum MixerCommand: @unchecked Sendable {
     case drumKit(DrumKitBuffer)
     case drumPattern(DrumPatternBuffer?)
     case drumHit(pad: Int, velocity: Float, semis: Int, early: Double)
+    /// El teclado: sus sonidos y una nota (`Tones`).
+    case drumTones(DrumKitBuffer)
+    case drumTone(index: Int, velocity: Float, semis: Int)
     case drumHold(pad: Int, velocity: Float, semis: Int, on: Bool)
     case drumVolume(Float)
     case metronome(Bool)
@@ -740,6 +743,8 @@ public final class Mixer: @unchecked Sendable {
             case .drumPattern(let p): drums.setPattern(p)
             case .drumHit(let pad, let vel, let semis, let early):
                 drums.hit(pad: pad, velocity: vel, semis: semis, beat: playing ? beatAt(frame) - early : DrumEngine.stopped)
+            case .drumTones(let k): drums.setTones(k)
+            case .drumTone(let i, let vel, let semis): drums.tone(i, velocity: vel, semis: semis)
             case .drumHold(let pad, let vel, let semis, let on): drums.hold(pad: pad, semis: semis, velocity: vel, on: on)
             case .drumVolume(let g): drums.setVolume(g)
             case .metronome(let on): drums.setMetronome(on)
