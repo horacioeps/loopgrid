@@ -22,6 +22,9 @@ public enum ReleaseNotes {
 
     /// Lo propio del Mac (lo del núcleo sale en las notas del iPad, con su versión del Mac).
     public static let mac: [Entry] = [
+        Entry(id: "v57", mac: "v57", date: "26-12-2026 11:25", items: [
+            "Las miniaturas de PAISAJES son ahora la parrilla en pequeño: cada clip en su columna y su fila, en verde los que suenan y apagados los demás. La grande lleva los nombres.",
+        ]),
         Entry(id: "v56", mac: "v56", date: "26-12-2026 11:01", items: [
             "Las canciones con menos de 4 paisajes tuyos también reciben los preparados: se añaden detrás y los tuyos se quedan.",
         ]),

@@ -32,7 +32,7 @@ private struct ScapesContent: View {
     }
 
     private var played: some View {
-        LandscapesPage(scapes: scapes.remote, slots: RemoteAdapter.slots(session), trackNames: session.mix.map(\.name),
+        LandscapesPage(scapes: scapes.remote, slots: RemoteAdapter.shortNames(RemoteAdapter.slots(session), title: model.deckTitle(model.deck) ?? ""), trackNames: session.mix.map(\.name),
                        metrics: .mac, ui: model.scapesUI) { RemoteAdapter.apply($0, to: session) }
             // El crossfader de MORPHING, en directo desde el motor.
             .environment(\.lgMorphLive) { [scapes] in scapes.travel.fader }

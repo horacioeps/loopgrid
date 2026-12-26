@@ -281,8 +281,8 @@ struct LandscapesPageBody: View {
 
 // MARK: - Miniatura
 
-/// Un paisaje en pequeño: 8 columnas con el color de cada pista donde suena algo y su forma de
-/// onda reducida, el número y las estrellas. Dibujada (no es una imagen): se ve bien en claro y oscuro.
+/// Un paisaje en pequeño: la parrilla entera, con cada clip en su casilla. En verde, los que suenan;
+/// los demás, apagados con el color de su pista. En grande lleva los nombres. Dibujada (no es una imagen): se ve bien en claro y oscuro.
 public struct LandscapeThumb: View {
     let scape: RemoteLandscapes.Scape
     let slots: [[RemoteState.Slot]]
@@ -331,9 +331,17 @@ public struct LandscapeThumb: View {
                 .buttonStyle(.plain)
                 .lgHelp(scape.isFavorite ? "Es de tus mejores. Clic: quitarle la estrella." : "Clic: marcarlo con una estrella, como de los mejores.")
             }
-            HStack(spacing: 1.5) {
-                ForEach(0..<8, id: \.self) { t in column(t).contentShape(Rectangle()).lgHelp(columnHelp(t)) }
+            if width >= Self.named {
+                HStack(spacing: 2) {
+                    ForEach(0..<8, id: \.self) { t in
+                        Text(trackNames.indices.contains(t) ? trackNames[t] : "").font(.lg(size: min(12, width / 52), weight: .semibold))
+                            .foregroundColor(PadsColor.secondary).lineLimit(1).frame(maxWidth: .infinity)
+                    }
+                }
             }
+            grid.overlay(HStack(spacing: 0) {
+                ForEach(0..<8, id: \.self) { t in Color.clear.contentShape(Rectangle()).lgHelp(columnHelp(t)) }
+            })
             Text(scape.title.map { "\($0) · \(scape.trackCount)" } ?? "\(scape.key) · \(scape.trackCount) pista\(scape.trackCount == 1 ? "" : "s")")
                 .font(.lg(size: font - 2)).foregroundColor(PadsColor.secondary).lineLimit(1)
                 .lgHelp(scape.title.map { "Preparado por LoopGrid: \($0), con \(scape.trackCount) pistas a la vez, en \(scape.key)." } ?? "El tono en el que sonaba (\(scape.key)) y cuántas pistas sonaban a la vez (\(scape.trackCount) de 8).")
@@ -352,47 +360,76 @@ public struct LandscapeThumb: View {
         let sc = scape.scenes.indices.contains(t) ? scape.scenes[t] : -1
         let name = trackNames.indices.contains(t) && !trackNames[t].isEmpty ? trackNames[t] : "Pista \(t + 1)"
         if sc == -2 { return "\(name): el clip que sonaba aquí ya no está en la parrilla." }
-        guard sc >= 0 else { return "\(name): callada en este paisaje. Cada columna es una pista; en gris, no suena." }
+        guard sc >= 0 else { return "\(name): callada en este paisaje. Cada columna es una pista y cada fila, una escena, como en la parrilla." }
         let clip = slots.indices.contains(t) && slots[t].indices.contains(sc) ? " «\(slots[t][sc].name)»" : ""
-        let fx = (scape.fx ?? 0) & (1 << t) != 0 ? " El punto de abajo: sonaba con un efecto." : ""
-        return "\(name): suena\(clip), de la escena \(sc + 1). El dibujo es la forma de su sonido.\(fx)"
+        let fx = (scape.fx ?? 0) & (1 << t) != 0 ? " El punto: sonaba con un efecto." : ""
+        return "\(name): suena\(clip), de la escena \(sc + 1). En verde, el que suena; los demás clips de la parrilla salen apagados.\(fx)"
     }
 
-    @ViewBuilder private func column(_ t: Int) -> some View {
-        let sc = scape.scenes.indices.contains(t) ? scape.scenes[t] : -1
-        let fx = (scape.fx ?? 0) & (1 << t) != 0
-        ZStack(alignment: .bottom) {
-            if sc >= 0 {
+    /// Desde este ancho caben los nombres de las pistas y de los clips.
+    static let named: CGFloat = 380
+
+    /// Las 64 casillas en un solo dibujo: en la Red hay muchas miniaturas a la vez.
+    private var grid: some View {
+        Canvas { ctx, size in
+            let gap: CGFloat = width >= Self.named ? 2 : 1
+            let w = (size.width - 7 * gap) / 8, h = (size.height - 7 * gap) / 8
+            let radius = min(3, h / 5)
+            for t in 0..<8 {
+                let x = CGFloat(t) * (w + gap)
+                let on = scape.scenes.indices.contains(t) ? scape.scenes[t] : -1
                 let hue = LoopGridPalette.hue(t)
-                RoundedRectangle(cornerRadius: 2).fill(Color.lgHue(hue, saturation: 0.6, brightness: 0.55))
-                let wave = slots.indices.contains(t) && slots[t].indices.contains(sc) ? slots[t][sc].waveBytes : []
-                if !wave.isEmpty { MiniWave(peaks: wave).fill(Color.lgVeil(0.55)).padding(.vertical, 2) }
-            } else if sc == -2 {
-                // El clip ya no está en la sesión.
-                RoundedRectangle(cornerRadius: 2).stroke(PadsColor.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-            } else {
-                RoundedRectangle(cornerRadius: 2).fill(PadsColor.empty)
+                let clip = Color.lgHue(hue, saturation: LoopGridPalette.clipSaturation, brightness: LoopGridPalette.clipBrightness)
+                for sc in 0..<8 {
+                    let rect = CGRect(x: x, y: CGFloat(sc) * (h + gap), width: w, height: h)
+                    let cell = Path(roundedRect: rect, cornerRadius: radius)
+                    let slot = slots.indices.contains(t) && slots[t].indices.contains(sc) ? slots[t][sc] : nil
+                    let sounds = sc == on
+                    ctx.fill(cell, with: .color(PadsColor.empty))
+                    if sounds {
+                        ctx.fill(cell, with: .color(PadsColor.green))
+                    } else if let slot, slot.status != "empty" {
+                        ctx.fill(cell, with: .color(clip.opacity(0.55)))
+                    } else { continue }
+                    guard h >= 12, let slot else { continue }
+                    ctx.fill(MiniWave(peaks: slot.waveBytes).path(in: rect.insetBy(dx: 0, dy: 2)),
+                             with: .color(sounds ? Color.black.opacity(0.18) : Color.lgVeil(0.07)))
+                    guard width >= Self.named else { continue }
+                    let name = ctx.resolve(Text(slot.name).font(.lg(size: min(13, h * 0.42), weight: sounds ? .bold : .regular))
+                        .foregroundColor(sounds ? .black : PadsColor.text.opacity(0.7)))
+                    // En una línea: si no cabe, acaba en «…».
+                    let line = name.measure(in: CGSize(width: 1000, height: h)).height
+                    ctx.draw(name, in: CGRect(x: rect.minX + 4, y: rect.midY - line / 2, width: w - 6, height: line))
+                }
+                if on == -2 {
+                    // El clip ya no está en la sesión: no se sabe en qué fila estaba.
+                    let column = CGRect(x: x, y: 0, width: w, height: size.height).insetBy(dx: 0.5, dy: 0.5)
+                    ctx.stroke(Path(roundedRect: column, cornerRadius: radius), with: .color(PadsColor.secondary),
+                               style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                } else if on >= 0, (scape.fx ?? 0) & (1 << t) != 0 {
+                    let d = max(2, min(6, h * 0.4))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x + w - d - 1, y: CGFloat(on) * (h + gap) + 1, width: d, height: d)), with: .color(.black))
+                }
             }
-            if fx { Circle().fill(Color.lgInk).frame(width: 3, height: 3).padding(.bottom, 2) }
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
-/// Forma de onda de una casilla en vertical: cada pico, una barra centrada a lo ancho.
+/// Forma de onda de una casilla, de izquierda a derecha: cada pico, una barra centrada a lo alto.
 struct MiniWave: Shape {
     let peaks: [UInt8]
 
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        let rows = max(1, min(peaks.count, Int(rect.height / 2)))
-        let step = rect.height / CGFloat(rows)
-        for r in 0..<rows {
-            // El máximo de los picos de esta fila.
-            let lo = r * peaks.count / rows, hi = max(lo + 1, (r + 1) * peaks.count / rows)
+        guard !peaks.isEmpty else { return p }
+        let cols = max(1, min(peaks.count, Int(rect.width / 2)))
+        let step = rect.width / CGFloat(cols)
+        for c in 0..<cols {
+            // El máximo de los picos de esta barra.
+            let lo = c * peaks.count / cols, hi = max(lo + 1, (c + 1) * peaks.count / cols)
             let v = CGFloat(peaks[lo..<min(hi, peaks.count)].max() ?? 0) / 255
-            let w = max(1, rect.width * v)
-            p.addRect(CGRect(x: rect.midX - w / 2, y: rect.minY + CGFloat(r) * step, width: w, height: max(1, step * 0.7)))
+            let h = max(1, rect.height * v)
+            p.addRect(CGRect(x: rect.minX + CGFloat(c) * step, y: rect.midY - h / 2, width: max(1, step * 0.7), height: h))
         }
         return p
     }

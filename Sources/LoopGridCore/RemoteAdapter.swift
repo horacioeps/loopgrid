@@ -95,6 +95,15 @@ public enum RemoteAdapter {
         }
     }
 
+    /// Las casillas con el nombre corto, como en la parrilla: «Batería 5» y no «night-drive Batería 5».
+    public static func shortNames(_ slots: [[RemoteState.Slot]], title: String) -> [[RemoteState.Slot]] {
+        slots.map { $0.map { s in
+            var s = s
+            s.name = SlotInfo.shortName(s.name, title: title)
+            return s
+        } }
+    }
+
     public static func drums(_ session: SessionController) -> RemoteDrums {
         let d = session.drums
         var sources: [RemoteDrums.SliceSource] = []

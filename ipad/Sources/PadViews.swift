@@ -246,7 +246,7 @@ struct PadView: View {
                               live: model.padsLive, metrics: .pad)
                         .frame(height: geo.size.height - topH - gap - 2 * margin - stripH)
                 } else if model.scapesPage, let scapes = state.landscapes {
-                    LandscapesPage(scapes: scapes, slots: state.slots, trackNames: state.tracks.map(\.name), metrics: .pad) { model.send($0) }
+                    LandscapesPage(scapes: scapes, slots: RemoteAdapter.shortNames(state.slots, title: state.title), trackNames: state.tracks.map(\.name), metrics: .pad) { model.send($0) }
                         // El crossfader de MORPHING, en directo con los medidores.
                         .environment(\.lgMorphLive) { [metersModel = model.metersModel] in metersModel.meters.morph }
                         .environment(\.lgOpenClips) { id in

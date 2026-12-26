@@ -476,6 +476,8 @@ Un clip que ya suena, movido como un disco. Elige la pista (1 a 8) y arrastra la
 
 Un paisaje es una combinación de clips: cuál suena en cada pista. Haz clic en uno y suena.
 
+Cada miniatura es la parrilla en pequeño: las columnas son las pistas y las filas, las escenas. En verde, los clips que suenan; los demás salen apagados, en su sitio. En la grande de «Siguientes» se leen los nombres.
+
 **Cada canción trae unos cuantos ya hechos** la primera vez que la abres:
 
 - Uno por cada parte de la canción (Intro, Estrofa, Estribillo…) y casi siempre otro **suave**: los mismos clips sin la batería.
