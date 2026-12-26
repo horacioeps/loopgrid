@@ -92,7 +92,7 @@ enum HelpTest {
             ("CLIPS", .clips, ["Play:", "Para todas", "Tempo de la sesión", "Más lento", "Tono de la sesión", "Cuantizar:", "M (mute)", "S (solo)",
                                "Efectos de esta pista", "Lanza la escena 1", "Para esta pista", "Master", "AUTO (0)", "Drop", "Clic: lanzarlo", "Casilla vacía",
                                "PAISAJES:", "NOVEDADES:", "CONEXIONES:", "Comparte", "Órdenes por voz", "Letra más grande"]),
-            ("PADS", .pads, ["Banco de sonidos", "Metrónomo", "Swing", "REPEAT", "Borra todo", "Lecciones"]),
+            ("PADS", .pads, ["Banco de sonidos", "Metrónomo", "Swing", "REPEAT", "LOOP", "Borra todo", "Lecciones"]),
             ("PAISAJES", .scapes, ["Combinaciones nuevas", "Todos los paisajes en un mapa", "Ayuda encendida", "Canción A:"]),
             ("NOVEDADES", .news, ["Marcar como probado", "Marca o desmarca"]),
             ("CONEXIONES", .wiring, ["Este Mac:", "Por aquí sale", "El color de las líneas"]),

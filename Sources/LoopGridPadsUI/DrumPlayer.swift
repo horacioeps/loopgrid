@@ -55,7 +55,7 @@ public final class DrumPlayer: ObservableObject {
     /// Pads con el dedo (o la tecla) encima, para pintarlos pulsados.
     @Published public private(set) var down = Set<Int>()
     public var send: (RemoteCommand) -> Void
-    private var holding: [Int: (pad: Int, semis: Int)] = [:]
+    private var holding: [Int: (pad: Int, semis: Int, loop: Bool)] = [:]
 
     public init(send: @escaping (RemoteCommand) -> Void = { _ in }) {
         self.send = send
@@ -80,7 +80,7 @@ public final class DrumPlayer: ObservableObject {
             return
         }
         if !isDown {
-            if let h = holding.removeValue(forKey: pad) { send(.drumHold(pad: h.pad, semis: h.semis, on: false)) }
+            if let h = holding.removeValue(forKey: pad) { letGo(h) }
             return
         }
         var target = pad, semis = 0
@@ -94,16 +94,30 @@ public final class DrumPlayer: ObservableObject {
         }
         if repeatOn {
             // Con REPEAT el primer golpe ya va en la rejilla (como en una MPC): sin golpe suelto delante.
-            holding[pad] = (target, semis)
+            holding[pad] = (target, semis, false)
             send(.drumHold(pad: target, semis: semis, on: true))
+        } else if drums.holdLoop == true {
+            holding[pad] = (target, semis, true)
+            send(.drumLoop(pad: target, semis: semis, on: true))
         } else {
             send(.drumHit(pad: target, velocity: 0.85, semis: semis))
         }
     }
 
+    private func letGo(_ h: (pad: Int, semis: Int, loop: Bool)) {
+        send(h.loop ? .drumLoop(pad: h.pad, semis: h.semis, on: false) : .drumHold(pad: h.pad, semis: h.semis, on: false))
+    }
+
+    /// LOOP y REPEAT, uno u otro: los dos dicen qué hace un pad mantenido.
+    public func toggleLoop(_ drums: RemoteDrums) {
+        let on = !(drums.holdLoop == true && !repeatOn)
+        repeatOn = false
+        param("loop", on ? 1 : 0)
+    }
+
     /// Suelta todo (al cambiar de página o perder la ventana): que nada se quede repitiendo.
     public func releaseAll() {
-        for (_, h) in holding { send(.drumHold(pad: h.pad, semis: h.semis, on: false)) }
+        for (_, h) in holding { letGo(h) }
         holding = [:]
         down = []
     }

@@ -220,7 +220,7 @@ public final class Suggester: ObservableObject {
     }
 
     /// Los clips de la sesión que no están en el índice se miden aparte (en segundo plano).
-    func measureMissing() {
+    public func measureMissing() {
         var todo: [SampleSource] = []
         for t in 0..<SessionController.tracks {
             for s in 0..<SessionController.scenes {

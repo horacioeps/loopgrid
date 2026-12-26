@@ -22,6 +22,15 @@ public enum ReleaseNotes {
 
     /// Lo propio del Mac (lo del núcleo sale en las notas del iPad, con su versión del Mac).
     public static let mac: [Entry] = [
+        Entry(id: "v56", mac: "v56", date: "26-12-2026 11:01", items: [
+            "Las canciones con menos de 4 paisajes tuyos también reciben los preparados: se añaden detrás y los tuyos se quedan.",
+        ]),
+        Entry(id: "v55", mac: "v55", date: "26-12-2026 10:57", items: [
+            "PAISAJES ya hechos: al abrir una canción por primera vez trae de 6 a 12, con su nombre: Intro, Estrofa, Estribillo (y sus versiones suaves), Calma, Groove, Melódico y Con voz.",
+            "También vienen los pasos entre ellos, con su nota: puedes ir de uno a otro con Morphing o con TRAVESÍA sin haber tocado nada antes.",
+            "Las canciones que ya tenían paisajes tuyos se quedan como estaban.",
+            "LOOP en PADS (⇧G): mantén un pad y su sonido se repite entero, de principio a fin, hasta que sueltes. Con los trozos de un clip ya viene encendido.",
+        ]),
         Entry(id: "v54", mac: "v54", date: "26-12-2026 10:16", items: [
             "Fila de Filtros encima de la parrilla. Al de compases (⌃0) se suman Intensidad (⌃'): suave, media o fuerte; y Parte (⌃¡): estrofa, estribillo… Se combinan, dice cuántos clips quedan y ⌃⌫ los quita todos.",
             "Auriculares (⌃Ñ): elige una salida para los altavoces y otra para los auriculares. De serie, las dos son la del Mac.",

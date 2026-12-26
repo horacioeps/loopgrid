@@ -221,7 +221,7 @@ public final class SessionMirror: ObservableObject {
     public func forward(_ c: RemoteCommand) {
         guard phase == .on else { return }
         switch c {
-        case .drumHit, .drumHold, .scratch, .stutter, .group: send(.command(c))
+        case .drumHit, .drumHold, .drumLoop, .scratch, .stutter, .group: send(.command(c))
         default: break
         }
     }

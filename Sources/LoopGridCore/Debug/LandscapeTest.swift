@@ -218,8 +218,76 @@ public enum LandscapeTest {
         s.stopAll()
         play(1)
         sc.persist = false
+        out += prepared(dir: dir, sampleRate: sr)
         // TRAVESÍA y la disposición de la red.
         out += TravelTest.run(outDir: outDir, sampleRate: sr)
+        return out
+    }
+
+    /// PAISAJES ya hechos: con partes medidas y sin ellas, en una canción que se abre por primera vez.
+    static func prepared(dir: URL, sampleRate sr: Double) -> [CheckResult] {
+        var out: [CheckResult] = []
+        let d = dir.appendingPathComponent("cancion", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let am = MusicalKey.parse("Am")!, sections = ["estrofa", "estribillo", "final"]
+        var slots: [SessionController.File.SlotEntry] = [], parts: [String: String] = [:]
+        for sc in 0..<3 {
+            for (t, b) in [Synth.drums(bpm: 120, bars: 1, sampleRate: sr), SimilarTest.bassLine(key: am, bpm: 120, bars: 1, busy: sc == 1, sampleRate: sr),
+                           Synth.chords(key: am, bpm: 120, bars: 2, sampleRate: sr), Synth.chords(key: am, bpm: 120, bars: 1, sampleRate: sr)].enumerated() {
+                let u = d.appendingPathComponent("cancion \(["Batería", "Bajo", "Teclas", "Instrumental"][t]) \(sc + 1) 120 bpm Am.wav")
+                try? AudioIO.writeWAV(b, to: u)
+                parts[u.lastPathComponent] = sections[sc]
+                slots.append(.init(track: t, scene: sc, path: u.path, kind: nil, autoPitch: false))
+            }
+        }
+        let file = SessionController.File(bpm: 120, key: "Am", quantum: 4, masterDb: -3,
+                                          tracks: ["Batería", "Bajo", "Teclas", "Instrumental"].map { TrackMix(name: $0) } + (4..<8).map { TrackMix(name: "\($0 + 1)") }, slots: slots)
+        func open(_ name: String, prepares: Bool = true, fresh: Bool = false) -> SessionController {
+            let s = SessionController(mixer: Mixer(sampleRate: sr, bpm: 120), synchronous: true)
+            s.auto.learning = false
+            s.scapes.prepares = prepares
+            s.scapes.open(name, fresh: fresh)
+            s.restore(file)
+            for _ in 0..<30 { s.pump() }
+            return s
+        }
+        let structure = SongStructure(song: "cancion", duration: 60, sections: sections.enumerated().map { .init(name: $1, start: Double($0) * 20, end: Double($0 + 1) * 20) }, clips: parts)
+        try? JSONEncoder().encode(structure).write(to: d.appendingPathComponent(SongStructure.fileName))
+        SongStructure.forget()
+
+        let s = open("con partes"), sc = s.scapes
+        let titles = sc.scapes.compactMap(\.title)
+        let inOrder = ["Estrofa", "Estribillo", "Final"].compactMap { titles.firstIndex(of: $0) }
+        out.append(CheckResult("preparados: al abrir, sin tocar nada, uno por parte y en su orden", pass: inOrder.count == 3 && inOrder == inOrder.sorted() && !s.transportPlaying,
+                               titles.joined(separator: ", ")))
+        let right = sc.scapes.filter { x in ["Estrofa", "Estribillo", "Final"].contains(x.title ?? "") }
+            .allSatisfy { x in x.parts.compactMap { $0 }.allSatisfy { SongStructure.section(path: $0.path) == x.title!.lowercased() } }
+        let double = sc.scapes.contains { $0.parts[3] != nil }
+        let whole = sc.scapes.allSatisfy { !sc.scenes($0).contains(-2) && $0.trackCount >= 2 }
+        out.append(CheckResult("preparados: cada parte, con sus clips; la mezcla entera no suena encima de sus pistas", pass: right && !double && whole, ""))
+        let links = sc.currentLinks(), linked = Set(links.flatMap { [$0.a, $0.b] })
+        out.append(CheckResult("preparados: todos con algún paso, con nota y sin dar por tocado ninguno", pass: linked == Set(sc.scapes.map(\.id)) && !sc.moves.isEmpty && links.allSatisfy { $0.lived == 0 && $0.score > 0 },
+                               "\(sc.moves.count) preparados de \(links.count)"))
+        let id = sc.scapes.last!.id
+        sc.launch(id)
+        SimilarTest.play(s, beats: 5)
+        out.append(CheckResult("preparados: uno se lanza con un clic", pass: s.playingSlot == sc.scenes(sc.scapes.last!).map { $0 >= 0 ? $0 : nil }, ""))
+        let n = sc.scapes.count
+        for x in sc.scapes { sc.forget(x.id) }
+        sc.flush(); LandscapeRecorder.waitWrites()
+        out.append(CheckResult("preparados: si se borran todos, no vuelven", pass: n >= 4 && open("con partes").scapes.scapes.isEmpty, "\(n) borrados"))
+        LandscapeRecorder.waitWrites()
+        let one = open("con uno", prepares: false)
+        one.launch(SlotID(track: 0, scene: 0)); SimilarTest.play(one, beats: 5); one.scapes.captureNow()
+        let mine = one.scapes.scapes
+        one.scapes.flush(); LandscapeRecorder.waitWrites()
+        let more = open("con uno").scapes.scapes
+        out.append(CheckResult("preparados: con uno propio, se añaden detrás y el propio sigue", pass: mine.count == 1 && more.count > 4 && more.first?.keySignature == mine.first?.keySignature && more.first?.seen == 1, "\(mine.count) → \(more.count)"))
+        out.append(CheckResult("preparados: ni en una sesión nueva ni con la opción apagada", pass: open("nueva", fresh: true).scapes.scapes.isEmpty && open("apagada", prepares: false).scapes.scapes.isEmpty, ""))
+        try? FileManager.default.removeItem(at: d.appendingPathComponent(SongStructure.fileName))
+        SongStructure.forget()
+        let k = open("sin partes").scapes
+        out.append(CheckResult("preparados: sin partes medidas, por tipos y encadenados", pass: k.scapes.count >= 2 && k.moves.count >= k.scapes.count - 1, k.scapes.compactMap(\.title).joined(separator: ", ")))
         return out
     }
 }

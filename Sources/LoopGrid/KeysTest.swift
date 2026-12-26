@@ -334,6 +334,8 @@ enum KeysTest {
         press(5); let rep1 = model.player.repeatOn; press(5)
         press(37); let er1 = model.player.eraseOn; press(37)
         check("PADS · G REPEAT y L borrar pad", rep1 && !model.player.repeatOn && er1 && !model.player.eraseOn)
+        press(5); press(5, .shift); let lo1 = drums().holdLoop == true && !model.player.repeatOn; press(5, .shift)
+        check("PADS · ⇧G LOOP, que quita REPEAT", lo1 && drums().holdLoop == false)
         press(22); let notes = model.player.mode; press(28); let oct = model.player.octave; press(26); press(22)
         check("PADS · 6 NOTAS y 8 / 7 octava", notes == .notes && oct == 1 && model.player.octave == 0 && model.player.mode == .kit)
         press(6); let padDown = model.player.down.contains(0); press(6, up: true)

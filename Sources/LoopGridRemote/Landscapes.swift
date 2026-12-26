@@ -25,13 +25,16 @@ public struct RemoteLandscapes: Codable, Sendable, Equatable {
         public var fx: Int?
         /// Nivel de energía ×10 (0-100), para la vista tiempo × energía. Opcional: un Mac de antes no lo manda.
         public var energy: Int?
+        /// De dónde sale, si es de los preparados: «Estribillo», «Calma»… Opcional: un Mac de antes no lo manda.
+        public var title: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, number = "n", scenes = "sc", stars = "st", favorite = "fav", bpm, key = "k", fx, energy = "e"
+            case id, number = "n", scenes = "sc", stars = "st", favorite = "fav", bpm, key = "k", fx, energy = "e", title = "t"
         }
 
         public init(id: Int, number: Int, scenes: [Int], stars: Int, favorite: Bool?, bpm: Double, key: String, fx: Int?,
-                    energy: Int? = nil) {
+                    energy: Int? = nil, title: String? = nil) {
+            self.title = title
             self.energy = energy
             self.id = id
             self.number = number

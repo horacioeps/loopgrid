@@ -176,6 +176,8 @@ public struct RemoteDrums: Codable, Sendable, Equatable {
     public var length: Double
     public var volumeDb: Double
     public var repeatDivision: Double
+    /// LOOP: mantener un pad lo repite entero. nil: el que suena es de antes y no sabe.
+    public var holdLoop: Bool?
     /// Por semicorchea del patrón, los pads que suenan (máscara de 16 bits).
     public var steps: [Int]
     public var noteCount: Int
@@ -301,6 +303,8 @@ public enum RemoteCommand: Codable, Sendable, Equatable {
     case drumHit(pad: Int, velocity: Double, semis: Int)
     /// Pad mantenido con REPEAT: repite a la división elegida hasta soltar.
     case drumHold(pad: Int, semis: Int, on: Bool)
+    /// Pad mantenido con LOOP (`RemoteDrums.holdLoop`).
+    case drumLoop(pad: Int, semis: Int, on: Bool)
     /// Superficie de SCRATCH (`ScratchProtocol.swift`).
     case scratch(ScratchCommand)
     /// Modo Autónomo: pedir la lista de sesiones y samples del Mac.

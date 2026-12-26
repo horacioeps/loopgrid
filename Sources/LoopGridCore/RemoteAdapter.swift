@@ -109,6 +109,7 @@ public enum RemoteAdapter {
                             swing: d.swing, length: d.length, volumeDb: d.volumeDb, repeatDivision: d.repeatDivision,
                             steps: d.stepMasks, noteCount: d.notes.count, canUndo: d.canUndo, sliceSources: sources,
                             lesson: d.lesson, lessonListen: d.lessonListen, stats: d.lesson == nil ? nil : d.stats)
+        r.holdLoop = d.holdLoop
         r.slices = d.remoteSlices
         r.coach = d.remoteCoach
         return r
@@ -185,6 +186,7 @@ public enum RemoteAdapter {
         case .stutter(let t, let scene, let on) where ok.contains(t): s.stutter(SlotID(track: t, scene: scene), on: on)
         case .drumHit(let pad, let velocity, let semis): s.drums.hit(pad: pad, velocity: velocity, semis: semis)
         case .drumHold(let pad, let semis, let on): s.drums.hold(pad: pad, semis: semis, on: on)
+        case .drumLoop(let pad, let semis, let on): s.drums.loop(pad: pad, semis: semis, on: on)
         case .group(let g): s.applyGroup(g)
         case .scratch(let c): s.scratch.apply(c)
         case .openSession, .saveSession, .syncRequest, .fetchFile:
@@ -217,6 +219,7 @@ public enum RemoteAdapter {
         case "length": d.setLength(value)
         case "volume": d.setVolume(db: value)
         case "repeat": d.setRepeatDivision(value)
+        case "loop": d.setHoldLoop(value > 0)
         case "clear": d.clear()
         case "undo": d.undo()
         case "requantize": d.requantize()

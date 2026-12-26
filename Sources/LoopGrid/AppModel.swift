@@ -135,6 +135,7 @@ final class AppModel: ObservableObject {
         persist = !options.quit && !options.offscreen
         outputs = host.map { OutputRouter(host: $0, defaults: persist ? .standard : nil) }
         session.scapes.persist = persist
+        session.scapes.prepares = persist
         // AUTO: el registro de cada impro lleva el nombre de la sesión.
         session.auto.title = { [weak self] in self?.currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título" }
 

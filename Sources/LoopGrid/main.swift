@@ -9,6 +9,11 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 if let first = arguments.first, CLI.commands.contains(first) {
     exit(CLI.run(arguments))
 }
+// Una palabra que no es un subcomando (mal escrita, o de una versión de antes) no abre otra LoopGrid encima.
+if let first = arguments.first, !first.hasPrefix("-"), !first.contains("/"), !first.contains(".") {
+    print("subcomando desconocido: \(first)")
+    exit(CLI.run(["help"]))
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -101,6 +101,7 @@ extension AppModel {
         deckMessage = nil
         let title = url.deletingPathExtension().lastPathComponent
         s.scapes.persist = false
+        s.scapes.prepares = persist
         s.scapes.open(title)
         s.scapes.persist = persist && keepsScapes(d, title)
         if s.suggest.library == nil { s.suggest.library = session.suggest.library }
@@ -178,6 +179,7 @@ extension AppModel {
             session.scapes.flush()
             LandscapeRecorder.waitWrites()
         }
+        b.scapes.prepares = persist
         b.scapes.open(title)
         b.scapes.persist = persist && title != deckATitle
         if b.suggest.library == nil { b.suggest.library = session.suggest.library }

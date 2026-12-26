@@ -170,6 +170,8 @@ public enum MixerCommand: @unchecked Sendable {
     case drumTones(DrumKitBuffer)
     case drumTone(index: Int, velocity: Float, semis: Int)
     case drumHold(pad: Int, velocity: Float, semis: Int, on: Bool)
+    /// Pad mantenido con LOOP: suena de principio a fin una y otra vez.
+    case drumLoop(pad: Int, velocity: Float, semis: Int, on: Bool)
     case drumVolume(Float)
     case metronome(Bool)
     case drumRepeatDivision(Double)
@@ -785,6 +787,8 @@ public final class Mixer: @unchecked Sendable {
             case .drumTones(let k): drums.setTones(k)
             case .drumTone(let i, let vel, let semis): drums.tone(i, velocity: vel, semis: semis)
             case .drumHold(let pad, let vel, let semis, let on): drums.hold(pad: pad, semis: semis, velocity: vel, on: on)
+            case .drumLoop(let pad, let vel, let semis, let on):
+                drums.loop(pad: pad, velocity: vel, semis: semis, on: on, beat: playing ? beatAt(frame) : DrumEngine.stopped)
             case .drumVolume(let g): drums.setVolume(g)
             case .metronome(let on): drums.setMetronome(on)
             case .drumRepeatDivision(let d): drums.setRepeatDivision(d)

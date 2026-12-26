@@ -50,6 +50,8 @@ public final class DrumController: ObservableObject {
     @Published public private(set) var metronome = false
     @Published public private(set) var volumeDb: Double = -3
     @Published public private(set) var repeatDivision: Double = 0.25
+    /// LOOP: mantener un pad lo repite entero. Se enciende solo al trocear un clip y se apaga con un banco de batería.
+    @Published public private(set) var holdLoop = false
     @Published public private(set) var lesson: Int?
     @Published public private(set) var lessonListen = false
     @Published public private(set) var stats = RemoteDrums.LessonStats()
@@ -167,6 +169,7 @@ public final class DrumController: ObservableObject {
         let gen = kitGeneration
         if lesson == DrumCatalog.sliceLessonID { stopLesson() }
         kitName = name
+        if sliceSource != nil { holdLoop = false }
         sliceSource = nil
         pendingSlice = nil
         clearSliceInfo()
@@ -213,6 +216,7 @@ public final class DrumController: ObservableObject {
         let sr = mixer.sampleRate
         let beats = clip.lengthBeats(bpm: session.bpm, sampleRate: sr)
         kitName = DrumKits.slicePrefix + name
+        if sliceSource != id { holdLoop = true }
         sliceSource = id
         loading = true
         let work = { () -> (kit: DrumKitBuffer, waves: [[UInt8]], cuts: [Int], even: Bool, ms: Double) in
@@ -323,6 +327,15 @@ public final class DrumController: ObservableObject {
         ensureKit()
         mixer.send(.drumHold(pad: pad, velocity: Float(velocity), semis: semis, on: on))
     }
+
+    /// Pad mantenido con LOOP: suena entero una y otra vez hasta soltar.
+    public func loop(pad: Int, semis: Int = 0, on: Bool, velocity: Double = 0.85) {
+        guard (0..<DrumCatalog.padCount).contains(pad) else { return }
+        ensureKit()
+        mixer.send(.drumLoop(pad: pad, velocity: Float(velocity), semis: max(-48, min(48, semis)), on: on))
+    }
+
+    public func setHoldLoop(_ on: Bool) { if on != holdLoop { holdLoop = on } }
 
     // MARK: - Grabar y editar
 

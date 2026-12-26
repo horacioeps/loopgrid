@@ -148,7 +148,7 @@ enum ControlHelp {
         case .clips: return "CLIPS: la parrilla. Cada columna es una pista y cada casilla, un loop; en cada pista suena uno a la vez."
         case .pads: return "PADS: toca la batería con el ratón o el teclado, graba patrones y aprende con lecciones."
         case .scratch: return "SCRATCH: arrastra un clip que suena como si fuera un disco."
-        case .scapes: return "PAISAJES: las combinaciones de clips que ya han sonado, para volver a ellas, y otras nuevas generadas."
+        case .scapes: return "PAISAJES: combinaciones de clips listas para sonar con un clic: las que trae hechas cada canción, las que ya has tocado y otras nuevas."
         case .news: return "NOVEDADES: lo que trae cada versión, con casillas para tachar lo que ya has probado."
         case .manual: return "MANUAL: el libro del programa, con todo explicado despacio. Los globos de ayuda llevan a su apartado."
         case .wiring: return "CONEXIONES: un mapa de lo que hay conectado a este Mac, por dónde va, con qué versión y cuánto tarda."

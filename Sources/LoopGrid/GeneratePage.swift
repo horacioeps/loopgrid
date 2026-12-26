@@ -11,14 +11,14 @@ final class GenerateUI: ObservableObject {
     @Published var working = false
 }
 
-/// PAISAJES › Tocados | Generar.
+/// PAISAJES › Listos | Generar.
 struct ScapesSwitch: View {
     @ObservedObject var ui: GenerateUI
 
     var body: some View {
         HStack(spacing: 6) {
-            SegmentedLG(items: [("Tocados", false), ("Generar", true)], selection: $ui.on,
-                        help: { $0 ? "Combinaciones nuevas hechas con los clips de tu sesión, con nota." : "Las combinaciones que ya han sonado." })
+            SegmentedLG(items: [("Listos", false), ("Generar", true)], selection: $ui.on,
+                        help: { $0 ? "Combinaciones nuevas hechas con los clips de tu sesión, con nota." : "Las que trae la canción y las que ya has tocado." })
             KeyHint(.ui(ui.on ? "gen.close" : "gen.open"))
         }
     }

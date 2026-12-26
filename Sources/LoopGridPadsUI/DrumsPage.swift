@@ -230,6 +230,11 @@ public struct DrumsPage: View {
 
     @ViewBuilder private var editRow: some View {
         Group {
+            if let loop = drums.holdLoop {
+                Chip(title: "LOOP", on: loop && !player.repeatOn, onColor: PadsColor.amber, m: m) { player.toggleLoop(drums) }
+                    .lgKeyBeside("pads.loop")
+                    .lgHelp("LOOP: con un pad mantenido, su sonido se repite entero, de principio a fin, hasta que sueltes. Se enciende solo al trocear un clip.")
+            }
             Chip(title: "REPEAT", on: player.repeatOn, onColor: PadsColor.amber, m: m) { player.repeatOn.toggle() }
                 .lgKeyBeside("pads.repeat")
                 .lgHelp("REPEAT: con un pad mantenido, el golpe se repite solo al ritmo elegido al lado.")

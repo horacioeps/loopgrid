@@ -29,6 +29,11 @@ final class DrumEngine {
         var releaseAt = Int.max
         var env: Float = 1
         var age: Int64 = 0
+        /// LOOP: al llegar al final vuelve al principio mientras siga el dedo. `laps`: vueltas dadas.
+        var loop = false
+        var laps = 0
+        var vel: Float = 0
+        var semis = 0
     }
 
     struct Held {
@@ -58,6 +63,8 @@ final class DrumEngine {
     private var clickHz = 1000.0
     private var clickAmp: Float = 0.3
     private(set) var peak: Float = 0
+    /// El bloque que se está haciendo, para decir en qué tiempo empieza cada vuelta de LOOP.
+    private var now = (playing: false, beat: 0.0, bpf: 0.0)
     /// Dónde acabó el bloque anterior en cada reloj: el siguiente empieza justo ahí, aunque el
     /// tiempo calculado difiera en el último decimal (si no, una nota en la frontera sonaba dos veces).
     private var patternEnd = -1.0
@@ -125,12 +132,29 @@ final class DrumEngine {
         mixer.emit(.drumHit(pad: pad, velocity: velocity, semis: semis, beat: beat, live: true))
     }
 
+    /// LOOP: el pad suena entero, una vez tras otra, mientras `on`. Al soltar en la primera vuelta la acaba
+    /// (un toque suena como siempre); después, calla.
+    func loop(pad: Int, velocity: Float, semis: Int, on: Bool, beat: Double) {
+        if on {
+            guard let slot = trigger(pad: pad, vel: velocity, semis: semis, delay: 0) else { return }
+            // Con menos de 30 ms no es un bucle: es un zumbido.
+            voices[slot].loop = Double(kits[0]?.pads[pad]?.frames ?? 0) > 0.03 * sampleRate
+            mixer.emit(.drumHit(pad: pad, velocity: velocity, semis: semis, beat: beat, live: true))
+            return
+        }
+        for i in voices.indices where voices[i].active && voices[i].kit < 2 && voices[i].pad == pad && voices[i].semis == semis && voices[i].loop {
+            voices[i].loop = false
+            if voices[i].laps > 0 { voices[i].releaseAt = min(voices[i].releaseAt, 0) }
+        }
+    }
+
     // MARK: - Render
 
     /// `beat0`: tiempo del transporte al principio del bloque (si suena). `clock`: el reloj que
     /// sigue con el transporte parado, para que REPEAT funcione también sin play.
     func render(_ n: Int, out outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>,
                 playing: Bool, beat0: Double, clock: Double, bpf: Double) {
+        now = (playing, beat0, bpf)
         if playing { schedulePattern(n, beat0: beat0, bpf: bpf) }
         scheduleRepeats(n, clock: playing ? beat0 : clock, bpf: bpf, playing: playing)
         if playing && metronome { scheduleClicks(n, beat0: beat0, bpf: bpf) }
@@ -237,8 +261,9 @@ final class DrumEngine {
 
     /// Empieza una voz dentro de `delay` fotogramas. Corta (choke) las de su grupo y, si el
     /// pad ya tiene muchas voces, la más vieja de ese pad.
-    private func trigger(pad: Int, vel: Float, semis: Int, delay: Int, bank: Int = 0) {
-        guard let kit = kits[bank], kit.pads.indices.contains(pad), kit.pads[pad] != nil else { return }
+    @discardableResult
+    private func trigger(pad: Int, vel: Float, semis: Int, delay: Int, bank: Int = 0) -> Int? {
+        guard let kit = kits[bank], kit.pads.indices.contains(pad), kit.pads[pad] != nil else { return nil }
         counter += 1
         let group = kit.chokes[pad]
         var samePad = 0
@@ -263,7 +288,8 @@ final class DrumEngine {
         let v = max(0, min(1, vel))
         voices[slot] = Voice(active: true, kit: bank, pad: pad, delay: delay, pos: 0,
                              step: st == 0 ? 1 : pow(2, Double(st) / 12), gain: v * v * kit.gains[pad] * 0.9 + 0.1 * v,
-                             releaseAt: Int.max, env: 1, age: counter)
+                             releaseAt: Int.max, env: 1, age: counter, vel: vel, semis: semis)
+        return slot
     }
 
     private func renderVoice(_ v: Int, _ n: Int) {
@@ -281,7 +307,24 @@ final class DrumEngine {
         var env = voice.env
         let exact = voice.step == 1
         while i < n {
-            if pos >= lenD - 1 { voice.active = false; break }
+            if pos >= lenD - 1 {
+                guard voice.loop else { voice.active = false; break }
+                // La vuelta dura justo lo que el sonido, ni una muestra menos: no se va del compás.
+                if pos >= lenD {
+                    pos -= lenD
+                    voice.laps += 1
+                    if i < voice.releaseAt {
+                        mixer.emit(.drumHit(pad: voice.pad, velocity: voice.vel, semis: voice.semis,
+                                            beat: now.playing ? now.beat + Double(i) * now.bpf : Self.stopped, live: true))
+                    }
+                } else {
+                    busL[i] += L[len - 1] * voice.gain * env
+                    busR[i] += R[len - 1] * voice.gain * env
+                    pos += voice.step
+                    i += 1
+                    continue
+                }
+            }
             if i >= voice.releaseAt {
                 env -= releaseStep
                 if env <= 0 { voice.active = false; break }

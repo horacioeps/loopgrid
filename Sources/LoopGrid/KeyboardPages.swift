@@ -34,7 +34,7 @@ extension KeyboardMap {
             (.shift, 26, "pads.sound-"), (.shift, 28, "pads.sound+"), (.none, 25, "pads.volume-"), (.none, 29, "pads.volume+"),
             (.none, 17, "pads.rec"), (.none, 16, "pads.metronome"), (.none, 32, "pads.quantize"), (.shift, 32, "pads.requantize"),
             (.none, 34, "pads.swing-"), (.none, 31, "pads.swing+"), (.shift, 31, "pads.length"),
-            (.none, 5, "pads.repeat"), (.none, 4, "pads.repeatDiv"), (.none, 38, "pads.undo"), (.none, 40, "pads.double"),
+            (.none, 5, "pads.repeat"), (.shift, 5, "pads.loop"), (.none, 4, "pads.repeatDiv"), (.none, 38, "pads.undo"), (.none, 40, "pads.double"),
             (.none, 37, "pads.erasePad"), (.shift, 37, "pads.clear"),
             (.none, 11, "pads.lessons"), (.shift, 11, "pads.lessonOff"), (.none, 45, "pads.listen"), (.none, 46, "pads.rain"),
             (.none, 43, "pads.tempo"), (.shift, 43, "pads.ramp"), (.none, 47, "pads.progress"),
@@ -363,6 +363,7 @@ extension KeyboardMap {
             player.param("swing", min(1, max(0, ((drums.swing + (id == "pads.swing+" ? 0.05 : -0.05)) * 20).rounded() / 20)))
         case "pads.length":
             if let o = Self.cycle(DrumCatalog.lengthOptions, current: { $0.value == drums.length }) { player.param("length", o.value) }
+        case "pads.loop": player.toggleLoop(drums)
         case "pads.repeat": player.repeatOn.toggle()
         case "pads.repeatDiv":
             if let o = Self.cycle(DrumCatalog.repeatOptions, current: { abs($0.value - drums.repeatDivision) < 1e-6 }) { player.param("repeat", o.value) }

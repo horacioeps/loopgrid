@@ -142,6 +142,12 @@ enum UISnapshot {
             RunLoop.main.run(until: Date().addingTimeInterval(1.0))
             print("paisajes: \(sc.scapes.count) · transiciones: \(sc.currentLinks().map { "#\($0.a)→#\($0.b) \($0.score)\($0.lived > 0 ? " vivida" : "")" }.joined(separator: ", "))")
             if let l = sc.currentLinks().first(where: { $0.lived > 0 }) { print("porqué #\(l.a)→#\(l.b): \(l.reason)") }
+            // --prepared: los que trae hechos la canción, en lugar de los tocados.
+            if rest.contains("--prepared") {
+                sc.replaceForTesting(scapes: [], moves: [])
+                sc.prepareNow()
+                RunLoop.main.run(until: Date().addingTimeInterval(2))
+            }
             // --many N: N paisajes inventados con los clips de la sesión (combinaciones al azar, con
             // semilla fija), encadenados como si se hubieran tocado uno tras otro: para ver la red grande.
             if let many = CLI.option(rest, "--many").flatMap(Int.init), many > 0 { fillScapes(s, count: many) }

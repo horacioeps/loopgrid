@@ -46,8 +46,10 @@ public struct Landscape: Codable, Sendable, Equatable, Identifiable {
     public var first: Date
     /// Veces que ha vuelto a sonar.
     public var seen: Int
-    /// "mano", "auto", "sugerencia" o "estrellas": qué lo guardó la primera vez.
+    /// "mano", "auto", "sugerencia", "estrellas", "generado" o "preparado": qué lo guardó la primera vez.
     public var source: String
+    /// De dónde sale, si es de los preparados: «Estribillo», «Calma»…
+    public var title: String?
 
     var signature: [String?] { parts.map { $0?.path } }
     /// La firma por sample (no por ruta): ver `LandscapeRecorder.sampleKey`.
@@ -278,6 +280,14 @@ public final class LandscapeRecorder: ObservableObject {
     public private(set) var name: String?
     /// Las pruebas y las capturas no escriben nada.
     public var persist = true
+    /// Una canción sin paisajes los estrena hechos (`LandscapePrep.swift`), en cuanto sus clips están listos.
+    public var prepares = false
+    /// Con estos paisajes o más, la canción ya tiene los suyos.
+    static let enoughScapes = 4
+    /// Ya se prepararon una vez: si se borran, no vuelven.
+    private var prepared = false
+    private var prepWait = 0
+    private var prepDeadline: Date?
 
     /// Carpeta de los paisajes. Las pruebas la cambian a una temporal.
     nonisolated(unsafe) public static var directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -323,6 +333,9 @@ public final class LandscapeRecorder: ObservableObject {
         let book = fresh ? nil : name.flatMap { Self.read(Self.url($0)) }
         scapes = book?.scapes ?? []
         moves = book?.moves ?? []
+        // Una sesión nueva se llena a mano: no se le inventa nada. Con uno o dos tuyos, se añaden detrás.
+        prepared = fresh || book?.prepared == true || scapes.count >= Self.enoughScapes
+        prepDeadline = nil
         nextID = max(book?.nextID ?? 1, (scapes.map(\.id).max() ?? 0) + 1)
         current = nil
         committed = nil
@@ -349,6 +362,7 @@ public final class LandscapeRecorder: ObservableObject {
     /// Cada `pump()` de la sesión.
     func tick(now: Double, playing: Bool) {
         travel.tick(now: now, transport: playing)
+        if prepares, !prepared { prepareIfReady() }
         guard playing else {
             if committed != nil || lastSig.contains(where: { $0 != nil }) {
                 committed = nil
@@ -378,6 +392,45 @@ public final class LandscapeRecorder: ObservableObject {
         if !savedThisSig && now - since >= Double(Self.holdBars * 4) {
             save(sig, source: session.auto.on ? "auto" : "mano")
         }
+    }
+
+    /// Espera a que carguen los clips y a que estén medidos (como mucho 8 s: sin medir también vale).
+    private func prepareIfReady() {
+        prepWait += 1
+        guard prepWait % 10 == 0, !session.isBusy, name != nil, name != "Sin título" else { return }
+        let ready = (0..<SessionController.tracks).flatMap { t in (0..<SessionController.scenes).map { session.slot(SlotID(track: t, scene: $0)) } }
+            .filter { $0.status == .ready }
+        guard ready.count >= LandscapeGenerator.prepClips else { return }
+        if prepDeadline == nil {
+            prepDeadline = Date().addingTimeInterval(8)
+            session.suggest.measureMissing()
+        }
+        guard Date() > prepDeadline! || ready.allSatisfy({ $0.homePath.map { features($0) != nil } ?? true }) else { return }
+        prepareNow()
+    }
+
+    /// Prepara los paisajes de la canción y sus pasos, y los guarda. Devuelve cuántos.
+    @discardableResult
+    public func prepareNow() -> Int {
+        prepared = true
+        let t0 = Date(), p = session.generator.prepared()
+        var number: [Int: Int] = [:]
+        for s in p.scapes {
+            if let same = scapes.first(where: { $0.keySignature == s.keySignature }) { number[s.id] = same.id; continue }
+            var new = s
+            new.id = nextID
+            nextID += 1
+            number[s.id] = new.id
+            scapes.append(new)
+        }
+        // `count` 0: un paso preparado, que aún no se ha tocado.
+        for m in p.steps {
+            guard let a = number[m.from], let b = number[m.to], a != b, !moves.contains(where: { $0.from == a && $0.to == b }) else { continue }
+            moves.append(LandscapeMove(from: a, to: b, count: 0, last: Date()))
+        }
+        trace("scapes", "paisajes preparados", ["name": name ?? "-", "scapes": p.scapes.count, "steps": p.steps.count, "ms": Int(Date().timeIntervalSince(t0) * 1000)])
+        changed()
+        return p.scapes.count
     }
 
     /// Al aplicar una sugerencia: se guarda lo de antes (si ha sonado al menos un compás) y lo
@@ -694,7 +747,7 @@ public final class LandscapeRecorder: ObservableObject {
         let list = scapes.map { s in
             RemoteLandscapes.Scape(id: s.id, number: s.id, scenes: scenes(s), stars: s.stars, favorite: s.favorite ? true : nil,
                                    bpm: s.bpm, key: s.key, fx: s.fx == 0 ? nil : s.fx,
-                                   energy: Int((LandscapeScore.level(s) * 10).rounded()))
+                                   energy: Int((LandscapeScore.level(s) * 10).rounded()), title: s.title)
         }
         return RemoteLandscapes(scapes: list, links: currentLinks(), current: current, sounding: sounding, travel: travel.remote,
                                 canMorph: true)
@@ -792,6 +845,7 @@ public final class LandscapeRecorder: ObservableObject {
         var nextID: Int
         var scapes: [Landscape]
         var moves: [LandscapeMove]
+        var prepared: Bool?
     }
 
     static func url(_ name: String) -> URL {
@@ -817,7 +871,7 @@ public final class LandscapeRecorder: ObservableObject {
         saveItem?.cancel()
         saveItem = nil
         guard persist, let name else { return }
-        let book = Book(session: name, nextID: nextID, scapes: scapes, moves: moves)
+        let book = Book(session: name, nextID: nextID, scapes: scapes, moves: moves, prepared: prepared ? true : nil)
         let url = Self.url(name)
         Self.queue.async {
             let enc = JSONEncoder()

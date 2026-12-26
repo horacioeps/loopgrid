@@ -58,7 +58,7 @@ public final class LandscapeGenerator: ObservableObject {
 
     public var visible: [Item] { items.filter { $0.score >= minScore } }
 
-    private unowned let session: SessionController
+    unowned let session: SessionController
     private var subscription: AnyCancellable?
     private var nextID = -200_000
     /// Pruebas: semilla fija.
@@ -85,7 +85,7 @@ public final class LandscapeGenerator: ObservableObject {
         var key: String
     }
 
-    private func clips() -> [[Clip]] {
+    func clips() -> [[Clip]] {
         let roles = Improviser(session: session, seed: 1)
         return (0..<SessionController.tracks).map { t in
             (0..<SessionController.scenes).compactMap { s in
@@ -182,7 +182,7 @@ public final class LandscapeGenerator: ObservableObject {
     }
 
     /// Una combinación al azar de ese tipo; nil si la sesión no tiene con qué.
-    private static func draw(_ kind: Kind, _ all: [[Clip]], _ random: () -> Double) -> [Clip]? {
+    static func draw(_ kind: Kind, _ all: [[Clip]], _ random: () -> Double) -> [Clip]? {
         let tracks = all.indices.filter { !all[$0].isEmpty }
         func of(_ r: Improviser.Role) -> [Int] { tracks.filter { all[$0][0].role == r } }
         func some(_ from: [Int], _ n: Int) -> [Int] {

@@ -46,7 +46,7 @@ Arriba está la barra: la sesión, las páginas, el transporte, el tempo, el ton
 | CLIPS | ⌘1 | La parrilla y el mezclador. Es donde se toca |
 | PADS | ⌘2 | Tocar la batería con los dedos, grabar patrones y aprender |
 | SCRATCH | ⌘3 | Mover un clip como un disco |
-| PAISAJES | ⌘4 | Volver a combinaciones que ya sonaron, o buscar otras |
+| PAISAJES | ⌘4 | Combinaciones ya hechas de cada canción, las que has tocado y otras nuevas |
 | NOVEDADES | ⌘5 | Qué trae cada versión, con casillas para tachar lo probado |
 | CONEXIONES | ⌘6 | Un mapa de lo que hay conectado |
 | MANUAL | ⌘7 | Este libro |
@@ -447,7 +447,8 @@ Dieciséis pads para tocar la batería con el ratón o con el teclado (de Z a V 
 
 - **Banco** (5): el juego de sonidos. También puede ser un clip troceado.
 - **BATERÍA / NOTAS** (6): un sonido por pad, o un mismo sonido en las notas de la escala. En la escala no hay notas malas.
-- **REPEAT** (G): al mantener un pad, se repite solo a compás.
+- **LOOP** (⇧G): al mantener un pad, su sonido se repite entero, de principio a fin, hasta que sueltes. Se enciende solo al trocear un clip y se apaga al volver a un banco de batería. Un toque corto lo toca una vez.
+- **REPEAT** (G): al mantener un pad, el golpe se repite solo a compás, a la velocidad de al lado. Corta el sonido si es más largo. LOOP y REPEAT no van a la vez.
 
 ### Grabar un patrón {#pads-grabar}
 
@@ -473,10 +474,20 @@ Un clip que ya suena, movido como un disco. Elige la pista (1 a 8) y arrastra la
 
 ## PAISAJES {#paisajes}
 
-Un paisaje es una foto de lo que sonaba. LoopGrid los guarda solo: cuando una combinación se mantiene 4 compases, al seguir una sugerencia y al poner estrellas. Haz clic en uno y vuelve a sonar.
+Un paisaje es una combinación de clips: cuál suena en cada pista. Haz clic en uno y suena.
+
+**Cada canción trae unos cuantos ya hechos** la primera vez que la abres:
+
+- Uno por cada parte de la canción (Intro, Estrofa, Estribillo…) y casi siempre otro **suave**: los mismos clips sin la batería.
+- Alguno más por carácter: Calma, Groove, Melódico, Con voz.
+- Los pasos entre ellos, con su nota: las partes en el orden de la canción, y los demás unidos a la parte que mejor les va.
+
+Llevan su nombre debajo del dibujo. Si a una canción no se le han medido las partes, salen solo por carácter. Si ya tenías menos de cuatro, los preparados se añaden detrás; con cuatro o más, no se toca nada. En una sesión nueva, que llenas tú, no se prepara nada.
+
+LoopGrid añade los tuyos solo: cuando una combinación se mantiene 4 compases, al seguir una sugerencia y al poner estrellas. Los que borres no vuelven.
 
 - **Siguientes**: el de ahora en el centro y los mejores para seguir, con su nota.
-- **Lineal**: todos, en el orden en que salieron.
+- **Lineal**: todos, en el orden en que se guardaron.
 - **Red**: todos en un mapa, unidos por los pasos que mejor suenan.
 
 ### La nota de 0 a 100 {#nota}

@@ -219,6 +219,44 @@ public enum DrumsTest {
             out.append(CheckResult("pads: REPEAT a 1/16", pass: rep == [0.75, 1.0, 1.25, 1.5], "golpes en \(rep)"))
         }
 
+        // 6 bis. LOOP: un pad mantenido suena entero, vuelve a empezar en la muestra justa y calla al soltar.
+        do {
+            func toneRig(_ block: Int) -> Rig {
+                let rig = Rig(block: block)
+                var bufs = [StereoBuffer?](repeating: nil, count: 16)
+                // Un clic al principio y otro en la última muestra: así se ve que no se come ninguna.
+                var b = StereoBuffer(frames: 5000, sampleRate: sr)
+                b.left[0] = 0.5; b.left[4999] = 0.25
+                b.right = b.left
+                bufs[1] = b
+                rig.mixer.send(.drumKit(DrumKitBuffer(name: "loop", buffers: bufs, names: Array(repeating: "x", count: 16), chokes: Array(repeating: 1, count: 16),
+                                                      semis: Array(repeating: 0, count: 16), gains: Array(repeating: 1, count: 16), pitched: false)))
+                rig.mixer.send(.drumVolume(1))
+                rig.render(block * 40)
+                return rig
+            }
+            var ok = true, seen = ""
+            for block in [64, 256, 512] {
+                let rig = toneRig(block), t0 = rig.out.frames
+                rig.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: true))
+                rig.render(5000 * 4 / block * block)
+                rig.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: false))
+                let t1 = rig.out.frames
+                rig.render(block * 40)
+                let c = (t0..<rig.out.frames).filter { abs(rig.out.left[$0]) > 1e-4 }.map { $0 - t0 }
+                ok = ok && Array(c.prefix(6)) == [0, 4999, 5000, 9999, 10000, 14999] && !c.contains { $0 > t1 - t0 + 400 } && rig.hits.filter { $0.pad == 1 }.count >= 3
+                seen = "\(c.prefix(12))"
+            }
+            out.append(CheckResult("pads: LOOP repite de principio a fin, muestra a muestra, y calla al soltar", pass: ok, seen))
+            let tap = toneRig(256), t0 = tap.out.frames
+            tap.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: true))
+            tap.render(512)
+            tap.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: false))
+            tap.render(256 * 60)
+            let c = (t0..<tap.out.frames).filter { abs(tap.out.left[$0]) > 1e-4 }.map { $0 - t0 }
+            out.append(CheckResult("pads: LOOP con un toque corto suena una vez y entero", pass: c.first == 0 && !c.contains { $0 >= 5000 } && tap.hits.count == 1, "\(c.prefix(12))"))
+        }
+
         // 7. Trozos: 16 partes que juntas son el clip entero.
         do {
             var loop = StereoBuffer(frames: Int(fpb * 4), sampleRate: sr)

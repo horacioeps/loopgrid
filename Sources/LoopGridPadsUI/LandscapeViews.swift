@@ -122,7 +122,7 @@ struct LandscapesPageBody: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if scapes.scapes.isEmpty {
-                Text("Todavía no hay paisajes. Se guardan solos cuando lo que suena se mantiene \(4) compases, al aplicar una sugerencia de «¿Y ahora?» y al poner estrellas en AUTO.")
+                Text("Todavía no hay paisajes. Las canciones los traen ya hechos en cuanto cargan sus clips; en una sesión nueva se guardan solos cuando lo que suena se mantiene \(4) compases, al aplicar una sugerencia de «¿Y ahora?» y al poner estrellas en AUTO.")
                     .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .multilineTextAlignment(.center)
@@ -181,7 +181,7 @@ struct LandscapesPageBody: View {
     private var header: some View {
         HStack(spacing: 12) {
             Text("PAISAJES").font(.lg(size: metrics.font + 2, weight: .bold))
-                .lgHelp("Un paisaje es una foto de lo que suena: qué clip hay en cada pista. Se guarda solo cuando algo suena igual 4 compases.")
+                .lgHelp("Un paisaje es una foto de lo que suena: qué clip hay en cada pista. Cada canción trae unos cuantos preparados, y se guardan más cuando algo suena igual 4 compases.")
             Text("\(scapes.scapes.count) paisaje\(scapes.scapes.count == 1 ? "" : "s")")
                 .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                 .lineLimit(1)
@@ -240,7 +240,7 @@ struct LandscapesPageBody: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .lgHelp(m == .next ? "El paisaje de ahora y los que mejor le siguen." : m == .linear ? "Todos los paisajes en fila, en el orden en que sonaron." : "Todos los paisajes en un mapa, unidos por las mejores transiciones.")
+                    .lgHelp(m == .next ? "El paisaje de ahora y los que mejor le siguen." : m == .linear ? "Todos los paisajes en fila, en el orden en que se guardaron." : "Todos los paisajes en un mapa, unidos por las mejores transiciones.")
                 }
             }
             .fixedSize()
@@ -334,9 +334,9 @@ public struct LandscapeThumb: View {
             HStack(spacing: 1.5) {
                 ForEach(0..<8, id: \.self) { t in column(t).contentShape(Rectangle()).lgHelp(columnHelp(t)) }
             }
-            Text("\(scape.key) · \(scape.trackCount) pista\(scape.trackCount == 1 ? "" : "s")")
+            Text(scape.title.map { "\($0) · \(scape.trackCount)" } ?? "\(scape.key) · \(scape.trackCount) pista\(scape.trackCount == 1 ? "" : "s")")
                 .font(.lg(size: font - 2)).foregroundColor(PadsColor.secondary).lineLimit(1)
-                .lgHelp("El tono en el que sonaba (\(scape.key)) y cuántas pistas sonaban a la vez (\(scape.trackCount) de 8).")
+                .lgHelp(scape.title.map { "Preparado por LoopGrid: \($0), con \(scape.trackCount) pistas a la vez, en \(scape.key)." } ?? "El tono en el que sonaba (\(scape.key)) y cuántas pistas sonaban a la vez (\(scape.trackCount) de 8).")
         }
         .padding(5)
         .frame(width: width, height: height)
@@ -774,7 +774,7 @@ struct LandscapeGraph: View {
         } nodeHelp: { node in
             guard let s = all.scape(node.id) else { return nil }
             let now = all.current != s.id ? "" : all.sounding ? " Con borde verde: es lo que suena ahora." : " Con borde verde o ámbar: el último que has lanzado."
-            return LGHelpText("Paisaje #\(s.number): los clips que sonaron juntos. Clic: \(morphing ? "ir hasta él poco a poco" : "que vuelva a sonar").\(now)",
+            return LGHelpText("Paisaje #\(s.number)\(s.title.map { " (\($0))" } ?? ""): clips que suenan juntos. Clic: \(morphing ? "ir hasta él poco a poco" : "que vuelva a sonar").\(now)",
                               more: LandscapeCell.clips(s, slots: slots, trackNames: trackNames))
         } edgeHelp: { e in
             guard let a = all.scape(e.a), let b = all.scape(e.b) else { return nil }
