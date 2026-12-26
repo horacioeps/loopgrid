@@ -199,6 +199,10 @@ public enum MixerCommand: @unchecked Sendable {
     case morphRelease
     /// Se acaba el morphing donde esté: cada pista se queda con lo que más suena (fundido de 120 ms).
     case morphCancel
+    /// AURICULARES (`PhonesRing.swift`): la pista entera sale por ellos y no por los altavoces.
+    case setPhones(track: Int, on: Bool)
+    /// Un clip solo por los auriculares, a compás, sin tocar lo que suena en su pista. nil: parar.
+    case phonesClip(track: Int, slot: Int, clip: ClipBuffer?)
 }
 
 /// Qué hace un pad mantenido con STUTTER encendido. Mismos números que `PerformCatalog`.
@@ -297,6 +301,8 @@ public enum MixerEvent: Sendable {
     case morphMoved(id: Int, x: Double, steps: Int, manual: Bool)
     /// Acabó en el paso `step` (0: volvió a A; `steps` − 1: llegó a B; -1: cortado o sustituido).
     case morphEnded(id: Int, step: Int)
+    /// AURICULARES: el clip suelto (un golpe) se acabó solo.
+    case phonesEnded
 }
 
 /// El mezclador: 8 pistas, un clip sonando por pista, lanzamiento cuantizado.
@@ -458,6 +464,9 @@ public final class Mixer: @unchecked Sendable {
         var gain: Float = 0.8
         var mute = false
         var solo = false
+        /// Por los auriculares: 0 no, 1 sí (`route` va de uno a otro en 10 ms).
+        var phones = false
+        var route: Float = 0
     }
 
     // Estado del hilo de audio.
@@ -511,6 +520,14 @@ public final class Mixer: @unchecked Sendable {
     private var drums: DrumEngine!
     /// El disco de la superficie de SCRATCH: va encima de lo que suena en su pista.
     private(set) var scratch: ScratchEngine!
+
+    // AURICULARES: el clip que se escucha suelto, el que se va fundiendo y dónde está el reloj al que sigue.
+    private var phonesVoice: Voice?
+    private var phonesFading: Voice?
+    private var phonesTrack = -1
+    private var phonesPlaying = false
+    private var phonesL: UnsafeMutablePointer<Float>?
+    private var phonesR: UnsafeMutablePointer<Float>?
 
     // MORPHING (`MorphBatch`).
     private var morph: MorphBatch?
@@ -572,13 +589,16 @@ public final class Mixer: @unchecked Sendable {
     // MARK: - Hilo de audio
 
     /// `hostTime`: hora de la máquina (ticks) en que sale la primera muestra; 0 = ahora.
+    /// `phones`: ahí se SUMA lo de los auriculares, antes del volumen general. nil: sale con lo demás.
     public func render(frames n: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>,
-                       hostTime: UInt64 = 0) {
+                       phones: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>)? = nil, hostTime: UInt64 = 0) {
         let host0 = HostTime.seconds(hostTime != 0 ? hostTime : mach_absolute_time())
         var done = 0
         while done < n {
             let chunk = min(maxBlock, n - done)
             chunkHost = host0 + Double(done) / sampleRate
+            phonesL = phones.map { $0.0 + done }
+            phonesR = phones.map { $0.1 + done }
             renderChunk(chunk, left + done, right + done)
             done += chunk
         }
@@ -699,6 +719,16 @@ public final class Mixer: @unchecked Sendable {
             case .setMute(let t, let on): tracks[t].mute = on
             case .setSolo(let t, let on): tracks[t].solo = on
             case .setMaster(let g): masterTarget = g
+            case .setPhones(let t, let on): tracks[t].phones = on
+            case .phonesClip(let t, let slot, let clip):
+                fadePhones()
+                phonesVoice = nil
+                guard let clip else { break }
+                phonesTrack = t
+                phonesPlaying = playing
+                // En marcha, como si hubiera entrado al empezar este compás; parado, desde el principio.
+                let start = playing ? (beatAt(frame) / 4).rounded(.down) * 4 : idleBeat
+                phonesVoice = Voice(clip: clip, slot: slot, startBeat: start, startFrame: frame, gainStep: fadeIn)
             case .setQuantum(let q): quantum = q
             case .setEffect(let t, let slot, let kind): effects[t][slot].set(kind: kind)
             case .setEffectAmount(let t, let slot, let amount): effects[t][slot].set(amount: amount)
@@ -718,6 +748,15 @@ public final class Mixer: @unchecked Sendable {
                 if case .launch(let pslot, let old, let beat)? = tracks[t].pending, pslot == slot {
                     retire(old)
                     tracks[t].pending = .launch(slot: slot, clip: clip, beat: beat)
+                    adopted = true
+                }
+                if phonesTrack == t, var v = phonesVoice, v.slot == slot {
+                    // El que se escucha en los auriculares, también con su tempo y su tono nuevos.
+                    fadePhones()
+                    v.clip = clip
+                    v.gain = 0
+                    v.gainStep = fadeOut
+                    phonesVoice = v
                     adopted = true
                 }
                 if !adopted { retire(clip) }
@@ -788,6 +827,7 @@ public final class Mixer: @unchecked Sendable {
                 if case .launch(let slot, let clip, let beat)? = tracks[t].pending {
                     tracks[t].pending = .launch(slot: map[slot], clip: clip, beat: beat)
                 }
+                if phonesTrack == t, let s = phonesVoice?.slot { phonesVoice?.slot = map[s] }
                 emit(.slotsRemapped(track: t))
 
             case .performBatch(let batch):
@@ -1213,6 +1253,7 @@ public final class Mixer: @unchecked Sendable {
         let fxBeat = playing ? beat0 : idleBeat
         idleBeat += Double(n) * bpf
         if morph != nil { advanceMorph(n, beat0: beat0, bpf: bpf) }
+        let headL = phonesL ?? outL, headR = phonesR ?? outR
 
         for t in 0..<Mixer.trackCount {
             trackL.update(repeating: 0, count: n)
@@ -1240,17 +1281,24 @@ public final class Mixer: @unchecked Sendable {
             let target: Float = audible ? tracks[t].volume : 0
             var g = tracks[t].gain
             var pk = peaks[t]
+            var route = tracks[t].route
+            let toPhones: Float = tracks[t].phones ? 1 : 0
             for i in 0..<n {
                 g += (target - g) * smoothing
                 let l = trackL[i] * g
                 let r = trackR[i] * g
-                outL[i] += l
-                outR[i] += r
+                route += (toPhones - route) * smoothing
+                outL[i] += l * (1 - route)
+                outR[i] += r * (1 - route)
+                headL[i] += l * route
+                headR[i] += r * route
                 pk = max(pk, abs(l), abs(r))
             }
             tracks[t].gain = g
+            tracks[t].route = abs(route - toPhones) < 1e-4 ? toPhones : route
             peaks[t] = pk
         }
+        renderPhonesClip(n, headL, headR, beat: fxBeat, bpf: bpf)
         drums.render(n, out: outL, outR, playing: playing, beat0: beat0, clock: fxBeat, bpf: bpf)
         if morph != nil { morphBlockEnd(n, meters: meterCountdown - n <= 0) }
 
@@ -1294,6 +1342,61 @@ public final class Mixer: @unchecked Sendable {
             maxLoad = 0
             sumLoad = 0
             clipped = 0
+        }
+    }
+
+    /// Lo que se escucha suelto pasa a fundirse (6 ms).
+    private func fadePhones() {
+        guard var v = phonesVoice else { return }
+        if let old = phonesFading { retire(old.clip) }
+        v.gainStep = -fadeOut
+        phonesFading = v
+        phonesVoice = nil
+    }
+
+    private func renderPhonesClip(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, beat: Double, bpf: Double) {
+        guard phonesVoice != nil || phonesFading != nil else { return }
+        // Arrancó o paró la música: el clip se coloca en el reloj nuevo.
+        if playing != phonesPlaying {
+            phonesPlaying = playing
+            if var v = phonesVoice, v.clip.isLoop {
+                fadePhones()
+                v.startBeat = playing ? 0 : beat
+                v.gain = 0
+                v.gainStep = fadeIn
+                phonesVoice = v
+            }
+        }
+        trackL.update(repeating: 0, count: n)
+        trackR.update(repeating: 0, count: n)
+        func run(_ v: inout Voice, own: Bool) -> (ended: Bool, silent: Bool) {
+            let step: Double
+            if v.clip.isLoop {
+                if own {
+                    var local = (beat - v.startBeat).truncatingRemainder(dividingBy: v.clip.beats)
+                    if local < 0 { local += v.clip.beats }
+                    v.pos = local * v.clip.framesPerBeat
+                }
+                step = v.clip.framesPerBeat * bpf
+            } else {
+                step = 1
+            }
+            let e = renderVoice(&v, step: step, 0, n)
+            return (e.ended, e.silent)
+        }
+        if var v = phonesFading {
+            let e = run(&v, own: false)
+            phonesFading = v
+            if e.ended || e.silent { retire(v.clip); phonesFading = nil }
+        }
+        if var v = phonesVoice {
+            let e = run(&v, own: true)
+            phonesVoice = v
+            if e.ended { retire(v.clip); phonesVoice = nil; emit(.phonesEnded) }
+        }
+        for i in 0..<n {
+            outL[i] += trackL[i]
+            outR[i] += trackR[i]
         }
     }
 

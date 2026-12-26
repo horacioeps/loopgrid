@@ -65,10 +65,14 @@ extension SessionController {
     /// Lanza a la vez un clip de esa parte en cada pista que tenga; las que no tienen, callan. Si la
     /// pista ya suena con uno de esa parte, pasa al siguiente: otra pulsación, otra combinación.
     public func launchSection(_ name: String) {
+        // El filtro de parte no manda aquí: el botón ya dice cuál.
+        var f = filter
+        f.part = nil
+        let pass = filterPass(f)
         var entries: [SceneBatch.Entry] = []
         for t in 0..<Self.tracks {
             let mine = (0..<Self.scenes).filter { s in
-                slots[t][s].status == .ready && slots[t][s].homePath.flatMap { SongStructure.section(path: $0) } == name && passesFilter(SlotID(track: t, scene: s))
+                slots[t][s].status == .ready && slots[t][s].homePath.flatMap { SongStructure.section(path: $0) } == name && pass?.contains(SlotID(track: t, scene: s)) ?? true
             }
             let now = queuedSlot[t].flatMap { $0 >= 0 ? $0 : nil } ?? playingSlot[t]
             if let first = mine.first {

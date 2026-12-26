@@ -22,6 +22,12 @@ public enum ReleaseNotes {
 
     /// Lo propio del Mac (lo del núcleo sale en las notas del iPad, con su versión del Mac).
     public static let mac: [Entry] = [
+        Entry(id: "v54", mac: "v54", date: "26-12-2026 10:16", items: [
+            "Fila de Filtros encima de la parrilla. Al de compases (⌃0) se suman Intensidad (⌃'): suave, media o fuerte; y Parte (⌃¡): estrofa, estribillo… Se combinan, dice cuántos clips quedan y ⌃⌫ los quita todos.",
+            "Auriculares (⌃Ñ): elige una salida para los altavoces y otra para los auriculares. De serie, las dos son la del Mac.",
+            "Una columna entera a los auriculares: el botón de auriculares junto a M, S y FX. Deja de salir por los altavoces.",
+            "Escuchar un clip antes de lanzarlo: pasa el ratón por él y pulsa sus auriculares. Va a compás y no toca lo que suena. Si son Bluetooth, los altavoces esperan para que todo llegue a la vez.",
+        ]),
         Entry(id: "v53", mac: "v53", date: "26-12-2026 09:52", items: [
             "Barra de avance en cada clip: se llena mientras suena, con una rayita por compás. Al lado del tempo pone por qué tiempo va, cuántos quedan y qué vuelta es: «5/16 · quedan 12 · vuelta 2».",
             "Lo que espera a su compás dice cuánto falta («entra en 3»), y lo que va a ser sustituido, también («sale en 3»).",

@@ -96,7 +96,7 @@ extension KeyboardMap {
             (.none, 0, "slot.autoPitch"), (.none, 3, "slot.finder"), (.none, 38, "slot.copy"), (.none, 15, "slot.arm"),
             (.none, 46, "slot.mark"), (.none, 51, "slot.clear"), (.none, 45, "slot.rename"), (.none, 31, "slot.sort"),
             (.none, 44, "slot.degree-"), (.none, 30, "slot.degree+"), (.none, 29, "slot.degree0"), (.none, 14, "slot.scale"),  // − + 0 E
-            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"), (.none, 34, "slot.variant"),                                  // V B Q
+            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"), (.none, 34, "slot.variant"), (.none, 4, "slot.listen"),                                  // V B Q
         ]
         var seq: [UIKey] = [(.none, 51, "seq.back"), (.none, 36, "seq.play"), (.none, 76, "seq.play"), (.none, 5, "seq.save"), (.none, 8, "seq.bars")] // ⌫ ⏎ G C
         for s in 0..<8 { seq.append((.none, block[0][s], "seq.step.\(s)")) }
@@ -116,7 +116,11 @@ extension KeyboardMap {
             (.none, 0, "link.theirs"), (.none, 1, "link.mine"),                                  // A S
             (.none, 6, "link.soundPad"), (.none, 7, "link.soundMac"), (.none, 51, "link.stop"),  // Z X ⌫
         ]
-        return [.select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share,
+        // AURICULARES: 1-8 columnas · Q W salidas · − + volumen · A a la vez · Z X ajuste · ⌫ quitar todo.
+        var out: [UIKey] = [(.none, 12, "out.main"), (.none, 13, "out.phones"), (.none, 44, "out.vol-"), (.none, 30, "out.vol+"),
+                            (.none, 0, "out.align"), (.none, 6, "out.trim-"), (.none, 7, "out.trim+"), (.none, 51, "out.none")]
+        for t in 0..<8 { out.append((.none, block[0][t], "out.track.\(t)")) }
+        return [.outputs: out, .select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share,
                 .tablet: [(.none, 18, "tablet.on"), (.none, 8, "tablet.copy"), (.none, 45, "tablet.code")],   // 1 C N
                 .settings: [(.none, 0, "set.help"), (.none, 44, "set.delay-"), (.none, 30, "set.delay+"),            // A − +
                             (.none, 18, "set.text-"), (.none, 19, "set.text+"), (.none, 17, "set.hints"), (.none, 31, "set.sort")]]   // 1 2 T O
@@ -139,6 +143,9 @@ extension KeyboardMap {
         if id == "link" { return model.page == .clips }
         if id.hasPrefix("xfa.") { return !model.page.isInfo && model.canMix }
         if id == "bars.next" { return model.page == .clips && model.visibleSession.barsCounts.count > 1 }
+        if id == "level.next" { return model.page == .clips }
+        if id == "part.next" { return model.page == .clips && model.visibleSession.songSections.count > 1 }
+        if id == "filter.clear" { return model.page == .clips && !model.visibleSession.filter.isEmpty }
         if id == "var.all" { return model.page == .clips && !model.visibleSession.variantLabels.isEmpty }
         if id.hasPrefix("net.") { return !model.page.isInfo && model.deckPair.extra(id.hasSuffix(".d") ? 3 : 2) != nil }
         let session = model.visibleSession
@@ -239,10 +246,15 @@ extension KeyboardMap {
             return
         }
         if id == "bars.next" { model.visibleSession.cycleBarsFilter(); return }
+        if id == "level.next" { model.visibleSession.cycleLevelFilter(); return }
+        if id == "part.next" { model.visibleSession.cyclePartFilter(); return }
+        if id == "filter.clear" { model.visibleSession.filterWanted = GridFilter(); return }
         if id == "var.all" { model.visibleSession.cycleVariants(); return }
         if id.hasPrefix("tablet.") { model.performTablet(id); return }
         if id == "tablet" { toggle(.tablet, model: model); return }
         if id == "settings" { toggle(.settings, model: model); return }
+        if id == "outputs" { toggle(.outputs, model: model); return }
+        if id.hasPrefix("out.") { model.performOutputs(id); return }
         if id.hasPrefix("set.") { model.performSetting(id); return }
         if id.hasPrefix("manual.") { model.performManual(id); return }
         if id.hasPrefix("net.") {
@@ -613,6 +625,7 @@ extension KeyboardMap {
             panel = nil
         case "slot.morphBars":
             session.clipMorph.bars = Self.cycle(SlotPanel.morphBarChoices, current: { $0 == session.clipMorph.bars }) ?? 8
+        case "slot.listen": model.toggleListen(c)
         case "slot.variant": session.cycleVariant(c)
         case "slot.seq": openSequence(c.track, session: session)
         case "slot.rename":

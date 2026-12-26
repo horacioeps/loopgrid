@@ -149,17 +149,28 @@ Cada clip tiene abajo una **barra de avance**. Las rayitas parten el clip en com
 
 Si la columna es estrecha, el final del texto se corta. En el globo de la barra tienes la duración en compases y en segundos.
 
-### Ver solo los de tantos compases {#filtro}
+### Filtrar los clips {#filtro}
 
-Encima de la parrilla, **Compases** deja a mano solo los clips de ese largo: 1, 2, 4… Salen los largos que hay en la canción. Con ⌃0 pasas al siguiente y al final vuelves a «Todos». Puedes elegirlo antes de darle al play o con la música en marcha.
+La fila **Filtros**, encima de la parrilla, deja a mano solo los clips que quieras. Puedes elegir antes de darle al play o con la música en marcha.
 
-- Los demás clips se ven **apagados**, sin moverse de sitio: cada uno conserva su tecla.
-- **Las escenas** lanzan en cada columna el clip de esa fila. Si no es de ese largo, el más cercano que sí lo sea. Si la columna no tiene ninguno, calla.
-- **Las partes** (estrofa, estribillo…) y **AUTO** eligen solo entre los que quedan. AUTO lo tiene en cuenta desde la frase siguiente.
-- Un clic en un clip apagado lo lanza igual.
-- PAISAJES, «¿Y ahora?» y las secuencias de columna no miran el filtro.
+| Filtro | Qué deja | Tecla |
+|---|---|---|
+| **Compases** | Los loops de ese largo: 1, 2, 4… Salen los que hay en la canción | ⌃0 |
+| **Intensidad** | Lo suave, lo medio o lo fuerte de cada columna | ⌃' |
+| **Parte** | Lo que sale de esa parte de la canción: estrofa, estribillo… | ⌃¡ |
+| **Quitar** | Todos otra vez | ⌃⌫ |
 
-El filtro no se guarda con la canción. Con clips de un compás todo cambia deprisa y encaja con cualquier cosa; con los de cuatro hay más recorrido y se repite menos.
+Los filtros **se suman**: 2 compases + Suave deja los clips que cumplen las dos cosas. A la derecha pone cuántos quedan.
+
+- Los demás clips se ven **apagados**, sin moverse de sitio: cada uno conserva su tecla. Un clic en uno apagado lo lanza igual.
+- **Las escenas** lanzan en cada columna el clip de esa fila. Si no pasa el filtro, el más cercano que sí pase. Si la columna no tiene ninguno, calla.
+- **AUTO** elige solo entre los que quedan, desde la frase siguiente.
+- **Los botones de las partes** respetan los compases y la intensidad.
+- PAISAJES, «¿Y ahora?» y las secuencias de columna no miran los filtros.
+
+La intensidad se compara **dentro de cada columna**, en tres tercios: así todas las pistas tienen algo suave y algo fuerte. En Parte, los clips de librería se apagan, porque no salen de la canción.
+
+Los filtros no se guardan con la canción.
 
 ### Cargar un audio {#cargar}
 
@@ -352,6 +363,7 @@ Debajo de cada pista:
 - **M** (mute) la calla. Sigue corriendo por debajo y, al quitarlo, vuelve a tiempo.
 - **S** (solo) deja sonar solo esa, o las que lo tengan puesto.
 - **FX** abre sus efectos.
+- **Los auriculares** mandan la columna solo a tus auriculares. Está en [Auriculares](#auriculares).
 
 A la derecha, el **Master** es el volumen de todo junto. Si su medidor se pone ámbar, bájalo.
 
@@ -373,6 +385,27 @@ Cada pista tiene tres huecos. En cada uno eliges un efecto y mueves un solo mand
 | Ancho | Más abierto hacia los lados |
 
 El botón redondo apaga un efecto sin perder dónde estaba el mando.
+
+### Auriculares {#auriculares}
+
+Para oír algo tú solo mientras los demás oyen el resto. Se abre con **⌃Ñ** o con el botón de los auriculares, arriba.
+
+Hay dos salidas: **Altavoces**, lo que oye todo el mundo, y **Auriculares**, lo que solo oyes tú. De serie las dos son la del Mac y todo suena junto. Para separarlas:
+
+1. Conecta los auriculares.
+2. En **Altavoces**, elige los del MacBook. Hazlo aunque ya sonaran por ahí: al conectar unos auriculares Bluetooth, el Mac suele cambiar su salida a ellos.
+3. En **Auriculares**, elige los tuyos.
+
+LoopGrid lo recuerda para la próxima vez. Luego puedes mandar a los auriculares:
+
+- **Una columna**: el botón de auriculares junto a M, S y FX, o su número en el panel. Deja de salir por los altavoces.
+- **Un clip**: pasa el ratón por él y pulsa sus auriculares (o ↓, el clip y **H**). Suena solo para ti, a compás y sin efectos, y lo que suena en su columna sigue igual. Va uno a la vez. También vale con todo parado.
+
+Con varias canciones cargadas, en los auriculares se oye también la que el crossfader tiene callada.
+
+**Que lleguen a la vez.** El Bluetooth llega tarde. LoopGrid retrasa los altavoces lo que dice el Mac que tardan los auriculares. Si aun así no cuadra, ponte un auricular, deja la otra oreja libre y mueve el **ajuste a oído** hasta que coincidan. A cambio, lo que tocas tarda más en oírse: para los PADS, o con JUNTOS, mejor apagarlo.
+
+Si los auriculares se desconectan, lo que les mandabas se calla. No salta a los altavoces.
 
 ## AUTO: que toque solo {#auto}
 

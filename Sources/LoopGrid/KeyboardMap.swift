@@ -91,11 +91,13 @@ final class KeyboardMap: ObservableObject {
         case tablet
         /// Ajustes: la ayuda, la letra, las teclas pintadas y el orden.
         case settings
+        /// AURICULARES: las dos salidas y qué va por cada una.
+        case outputs
         /// «Mac + iPad»: a quién maneja el Launch Control, y JUNTOS.
         case link
 
         enum ListKind: Hashable { case kit, lesson, travelFrom, travelTo, decks }
-        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share, tablet, settings }
+        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share, tablet, settings, outputs }
         var kind: Kind {
             switch self {
             case .fx: return .fx
@@ -111,6 +113,7 @@ final class KeyboardMap: ObservableObject {
             case .share: return .share
             case .tablet: return .tablet
             case .settings: return .settings
+            case .outputs: return .outputs
             }
         }
 
@@ -133,6 +136,7 @@ final class KeyboardMap: ObservableObject {
             case .share: return "share"
             case .tablet: return "tablet"
             case .settings: return "settings"
+            case .outputs: return "outputs"
             }
         }
 
@@ -228,9 +232,13 @@ final class KeyboardMap: ObservableObject {
         put(.shift, 42, .ui("net.rhythm.c"))
         put(.shift, 39, .ui("net.rhythm.d"))
         put(.shift, 29, .ui("var.all"))     // ⇧0: real o imitado, toda la canción
-        put(.control, 29, .ui("bars.next")) // ⌃0: filtro por compases
+        put(.control, 29, .ui("bars.next")) // filtros: ⌃0 compases, ⌃' intensidad, ⌃¡ parte, ⌃⌫ ninguno
+        put(.control, 27, .ui("level.next"))
+        put(.control, 24, .ui("part.next"))
+        put(.control, 51, .ui("filter.clear"))
         put(.shift, 50, .ui("tablet"))      // ⇧<: la tableta como mando
         put(.option, 50, .ui("settings"))   // ⌥<: ajustes (también ⌘,)
+        put(.control, 41, .ui("outputs"))   // ⌃Ñ: auriculares
         put(.shift, 125, .ui("deck.menu"))
         put(.shift, 126, .ui("deck.key"))
         put(.shift, 36, .ui("xfa.on"))      // ⇧⏎ crossfader solo; ⇧− la manera; ⇧+ los compases

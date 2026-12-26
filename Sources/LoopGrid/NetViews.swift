@@ -106,25 +106,6 @@ struct VariantBar: View {
     }
 }
 
-/// Solo los clips de tantos compases. Sale si en la canción hay más de un largo.
-struct BarsBar: View {
-    @ObservedObject var session: SessionController
-
-    var body: some View {
-        let n = session.barsCounts
-        if n.count > 1 {
-            HStack(spacing: 6) {
-                Text("Compases").foregroundColor(Palette.secondary).fixedSize()
-                    .lgHelp("Filtro por compases: elige un largo y los demás clips se apagan. Las escenas, las partes y AUTO usan solo los que quedan. Un clic en uno apagado lo lanza igual.")
-                SegmentedLG(items: [("Todos", nil)] + n.keys.sorted().map { ("\($0)", Optional($0)) },
-                            selection: Binding(get: { session.barsFilter }, set: { session.setBarsFilter($0) }), size: 11,
-                            help: { b in b.map { "Solo los clips de \($0) \($0 == 1 ? "compás" : "compases"): hay \(n[$0] ?? 0)." } ?? "Sin filtro: todos los clips, duren lo que duren." })
-                KeyHint(.ui("bars.next"))
-            }
-        }
-    }
-}
-
 /// La etiqueta de una casilla con versiones: qué suena, y clic para pasar a la siguiente.
 enum VariantMark {
     /// En la casilla, corto.

@@ -155,7 +155,13 @@ final class WiringModel: ObservableObject {
                                  way: d.bluetooth ? .bluetooth : .usb, wayText: d.bluetooth ? "Bluetooth" : "Cable USB", protocolText: "MIDI",
                                  estimate: d.bluetooth ? 10 : 1, live: lc && model.controller.hasDevice))
         }
-        if let o = SystemWiring.output() {
+        if let r = model.outputs, r.separate, let o = SystemWiring.output(r.phonesDevice) {
+            m.outputs.append(Node(id: "phones", symbol: "headphones", name: o.name, role: "Auriculares: lo que solo oyes tú", system: "\(Int(o.sampleRate)) Hz · búfer de \(o.bufferFrames) muestras",
+                                  way: o.bluetooth ? .bluetooth : o.way.contains("cable") ? .usb : o.way.contains("wifi") ? .wifi : .builtIn,
+                                  wayText: o.way.prefix(1).uppercased() + o.way.dropFirst(), protocolText: "Core Audio", estimate: o.latencyMs,
+                                  note: r.waitMs.main > 0 ? "Los altavoces lo esperan \(r.waitMs.main) ms" : nil))
+        }
+        if let o = SystemWiring.output(model.outputs?.mainDevice) {
             m.audioMs = o.latencyMs
             m.outputs.append(Node(id: "audio", symbol: o.bluetooth ? "headphones" : "hifispeaker.2", name: o.name, role: "Por aquí sale el sonido",
                                   system: "\(Int(o.sampleRate)) Hz · búfer de \(o.bufferFrames) muestras", way: o.bluetooth ? .bluetooth : o.way.contains("cable") ? .usb : o.way.contains("wifi") ? .wifi : .builtIn,

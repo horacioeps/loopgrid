@@ -64,6 +64,7 @@ struct PanelLayer: View {
         case .share: return "compartir"
         case .tablet: return "tableta"
         case .settings: return "ajustes"
+        case .outputs: return "auriculares"
         }
     }
 
@@ -81,6 +82,7 @@ struct PanelLayer: View {
         case .share: SharePanel(model: model, share: model.share)
         case .tablet: TabletPanel(model: model, tablet: model.tablet)
         case .settings: SettingsPanel(model: model, session: model.visibleSession)
+        case .outputs: if let r = model.outputs { OutputsPanel(model: model, session: model.visibleSession, router: r) }
         case .select: EmptyView()
         }
     }
@@ -341,6 +343,7 @@ struct SlotPanel: View {
             VStack(alignment: .leading, spacing: 1) {
                 row("slot.load", "Cargar sample…")
                 row("slot.scratch", "Scratch", enabled: ready)
+                row("slot.listen", session.phonesSlot == id ? "Dejar de escucharlo en los auriculares" : "Escuchar solo en los auriculares", enabled: ready)
                 if let m = session.dupes.mark(id) {
                     row("slot.distinct", "Cambiar por uno distinto (se parece a la escena \(m.of + 1), \(m.pct) %)")
                 }

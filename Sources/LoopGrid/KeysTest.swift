@@ -250,10 +250,10 @@ enum KeysTest {
             let lengths = session.barsCounts.keys.sorted()
             if lengths.count > 1 {
                 var seen: [Int?] = []
-                for _ in 0...lengths.count { press(29, .control); seen.append(session.barsFilter) }
+                for _ in 0...lengths.count { press(29, .control); seen.append(session.filter.bars) }
                 check("⌃0: filtro por compases, uno a uno y vuelta a todos", seen == lengths.map(Optional.init) + [nil], "\(seen)")
                 let only = lengths[1]
-                session.setBarsFilter(only)
+                session.filterWanted.bars = only
                 session.launchScene(3); pump(0.2)
                 for _ in 0..<120 where session.queuedSlot.contains(where: { $0 != nil }) { pump(0.05) }
                 let on = (0..<SessionController.tracks).compactMap { t in session.playingSlot[t].map { SlotID(track: t, scene: $0) } }
@@ -261,7 +261,27 @@ enum KeysTest {
                 check("filtro: la escena solo lanza clips de \(only) compases", !on.isEmpty && on.map(\.track) == want && on.allSatisfy { session.bars($0) == only }, "\(on.count) pistas")
                 let picks = Improviser(session: session, seed: 1).allCandidates.joined()
                 check("filtro: AUTO solo elige entre esos", !picks.isEmpty && picks.allSatisfy { session.bars(SlotID(track: $0.track, scene: $0.scene)) == only }, "\(picks.count) clips")
-                session.setBarsFilter(nil)
+                // Los otros dos, y los tres sumados.
+                let count = { session.filterPass()?.count ?? -1 }
+                let bars = count()
+                press(27, .control); let soft = session.filter.level, both = count()
+                press(51, .control); let clear = session.filterPass() == nil
+                press(27, .control); press(27, .control); press(27, .control); let loud = session.filterPass() ?? []
+                let lows = (0..<SessionController.tracks).allSatisfy { t in
+                    let v = { (s: Int) in session.slot(SlotID(track: t, scene: s)).variants.first?.intensity ?? session.slot(SlotID(track: t, scene: s)).analysis?.intensity }
+                    let mine = loud.filter { $0.track == t }.compactMap { v($0.scene) }, rest = (0..<SessionController.scenes).filter { !loud.contains(SlotID(track: t, scene: $0)) }.compactMap(v)
+                    return (mine.min() ?? 99) >= (rest.max() ?? -99)
+                }
+                press(27, .control)
+                check("⌃': filtro de intensidad; se suma al de compases y ⌃⌫ quita todo", soft == .soft && both > 0 && both < bars && clear && session.filter.isEmpty, "\(bars) → \(both) clips")
+                check("intensidad fuerte: en cada columna, lo de más arriba de la medida", !loud.isEmpty && lows, "\(loud.count) clips")
+                let parts = session.songSections
+                if parts.count > 1 {
+                    press(24, .control); let p = session.filter.part, pass = session.filterPass() ?? []
+                    check("⌃¡: filtro por parte", p == parts[0] && !pass.isEmpty && pass.allSatisfy { session.part($0) == p }, "\(p ?? "") · \(pass.count) clips")
+                    press(51, .control)
+                }
+                session.filterWanted = GridFilter()
                 session.launch(SlotID(track: 0, scene: 1)); pump(0.2)
             }
             // La barra de avance sale del reloj del mezclador: corre, y lo hace al tempo.
@@ -667,6 +687,31 @@ enum KeysTest {
         check("MAC + IPAD · esc cierra", map.panel == nil)
 
         press(50, .shift); let tabletPanel = map.panel; press(KeyboardMap.escape)
+        // Auriculares.
+        do {
+            let s = model.visibleSession
+            press(41, .control); let opened = map.panel == .outputs
+            press(18); press(20); let two = s.phonesTracks
+            press(18); let one = s.phonesTracks
+            let vol0 = model.outputs?.volume ?? 0
+            press(44); let vol1 = model.outputs?.volume ?? 0; press(30)
+            let al0 = model.outputs?.aligned ?? false
+            press(0); let al1 = model.outputs?.aligned ?? false; press(0)
+            press(6); press(6); let trim = model.outputs?.trimMs ?? 0; press(7); press(7)
+            press(13); let other = model.outputs?.phonesUID ?? ""
+            for _ in 0..<20 where model.outputs?.phonesUID != "" { press(13) }
+            check("AURICULARES · ⌃Ñ: 1-8 las columnas, − + volumen, A a la vez, Z X ajuste, W el aparato",
+                  opened && two[0] && two[2] && !one[0] && one[2] && vol1 < vol0 && al1 != al0 && trim == -10 && model.outputs?.phonesUID == "" && (!other.isEmpty || model.outputs?.devices.isEmpty == true),
+                  "\(opened) \(two) \(vol0) \(vol1) \(trim) \(other)")
+            press(KeyboardMap.escape)
+            let c = SlotID(track: 0, scene: 0)
+            map.panel = .slot(c); press(4); let on = s.phonesSlot == c, quiet = !s.transportPlaying || s.playingSlot[0] != 0
+            press(KeyboardMap.escape); press(41, .control); press(51)
+            check("AURICULARES · H en el menú de un clip lo escucha suelto; ⌫ en el panel lo quita todo", on && quiet && s.phonesSlot == nil && !s.phonesTracks.contains(true), "\(on) \(quiet)")
+            check("AURICULARES · todo con su tecla pintada", ["main", "phones", "vol-", "vol+", "align", "trim-", "trim+", "none", "track.0", "track.7"].allSatisfy { map.label(.ui("out." + $0)) != nil } && map.label(.ui("outputs")) == "⌃Ñ")
+            press(KeyboardMap.escape)
+        }
+
         // Ajustes y manual.
         do {
             let help = HoverHelp.shared, d0 = help.delay, on0 = help.on, sort0 = model.visibleSession.autoSort

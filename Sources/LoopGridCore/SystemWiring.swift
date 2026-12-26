@@ -29,14 +29,48 @@ public enum SystemWiring {
         return withUnsafeMutablePointer(to: &v) { AudioObjectGetPropertyData(id, &a, 0, nil, &n, $0) } == noErr ? v : nil
     }
 
-    /// La salida por defecto del sistema, que es la que usa LoopGrid.
-    public static func output() -> Output? {
-        guard let id = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)), id != 0 else { return nil }
-        var name = "Salida de audio"
-        var a = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    private static func text(_ id: AudioObjectID, _ sel: AudioObjectPropertySelector) -> String? {
+        var a = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var cf: Unmanaged<CFString>?
         var n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        if AudioObjectGetPropertyData(id, &a, 0, nil, &n, &cf) == noErr, let s = cf?.takeRetainedValue() { name = s as String }
+        return AudioObjectGetPropertyData(id, &a, 0, nil, &n, &cf) == noErr ? cf?.takeRetainedValue() as String? : nil
+    }
+
+    /// Un aparato por el que puede salir sonido. `uid` no cambia al desenchufarlo.
+    public struct Device: Equatable, Sendable, Identifiable {
+        public var id: AudioDeviceID
+        public var uid: String
+        public var name: String
+        public var bluetooth: Bool
+    }
+
+    /// La salida por defecto del sistema.
+    public static var defaultOutput: AudioDeviceID? {
+        Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)).flatMap { $0 == 0 ? nil : $0 }
+    }
+
+    /// Los aparatos con salida, por nombre. Sin los que otros programas crean solo para ellos.
+    public static func outputs() -> [Device] {
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let sys = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(sys, &a, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            var s = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+            var n: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &s, 0, nil, &n) == noErr, n > 0, let uid = text(id, kAudioDevicePropertyDeviceUID) else { return nil }
+            if get(id, kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1 || uid.hasPrefix("CADefaultDeviceAggregate") { return nil }
+            let t = get(id, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, UInt32(0)) ?? 0
+            return Device(id: id, uid: uid, name: text(id, kAudioObjectPropertyName) ?? uid, bluetooth: t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Cómo es una salida (sin decir cuál, la del sistema).
+    public static func output(_ device: AudioDeviceID? = nil) -> Output? {
+        guard let id = device ?? defaultOutput else { return nil }
+        let name = text(id, kAudioObjectPropertyName) ?? "Salida de audio"
         let out = kAudioObjectPropertyScopeOutput
         let sr = get(id, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, Float64(0)) ?? 48000
         let buffer = get(id, kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, UInt32(0)) ?? 512

@@ -10,6 +10,8 @@ public final class AudioHost {
     public let bus: DeckBus
     /// Lo último que ha sonado, para compartir un trozo sin haber grabado.
     public let recent: RecentAudio
+    /// Las dos salidas (altavoces y auriculares). De serie, una sola.
+    public let phones: PhonesTap
     private var source: AVAudioSourceNode!
     private var recordFile: AVAudioFile?
     private var recordedFrames: Int64 = 0
@@ -29,10 +31,11 @@ public final class AudioHost {
         mixer = Mixer(sampleRate: sr)
         bus = DeckBus(a: mixer)
         recent = RecentAudio(sampleRate: sr)
+        phones = PhonesTap(sampleRate: sr)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else {
             throw Warper.WarpError.engine("formato de salida")
         }
-        let bus = self.bus, recent = self.recent
+        let bus = self.bus, recent = self.recent, phones = self.phones
         source = AVAudioSourceNode(format: format) { _, timestamp, frameCount, bufferList -> OSStatus in
             let list = UnsafeMutableAudioBufferListPointer(bufferList)
             guard list.count >= 2,
@@ -42,8 +45,7 @@ public final class AudioHost {
             // La hora del bloque, para que SEGUIR sepa cuándo sale cada tiempo (0 si no la trae).
             let ts = timestamp.pointee
             let host = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : 0
-            bus.render(frames: Int(frameCount), left: l, right: r, hostTime: host)
-            recent.write(l, r, frames: Int(frameCount))
+            phones.render(bus, frames: Int(frameCount), left: l, right: r, hostTime: host, recent: recent)
             return noErr
         }
         engine.attach(source)
@@ -68,7 +70,12 @@ public final class AudioHost {
     }
 
     /// Pruebas sin que suene nada por los altavoces: la grabación se toma antes de la salida.
+    public private(set) var isSilent = false
+    var onSilent: ((Bool) -> Void)?
+
     public func setSilent(_ silent: Bool) {
+        isSilent = silent
+        onSilent?(silent)
         engine.mainMixerNode.outputVolume = silent ? 0 : 1
         trace("engine", silent ? "salida silenciada (prueba)" : "salida activa")
     }

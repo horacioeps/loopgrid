@@ -115,10 +115,11 @@ public final class Improviser {
                 .filter { $0.percussiveByName }.count
             return percussive >= 2 ? .drums : .melodic
         }
+        let pass = session.filterPass()
         candidates = (0..<SessionController.tracks).map { t in
             let ready = (0..<SessionController.scenes).compactMap { s -> (Int, SlotInfo, Double)? in
                 let info = session.slot(SlotID(track: t, scene: s))
-                guard info.status == .ready, info.plan?.kind == .loop, session.passesFilter(SlotID(track: t, scene: s)) else { return nil }
+                guard info.status == .ready, info.plan?.kind == .loop, pass?.contains(SlotID(track: t, scene: s)) ?? true else { return nil }
                 return (s, info, info.analysis?.onsetsPerBeat ?? 1)
             }
             let sorted = ready.map(\.2).sorted()

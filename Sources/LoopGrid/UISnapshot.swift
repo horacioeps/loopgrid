@@ -23,8 +23,10 @@ enum UISnapshot {
         repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) } while model.session.isBusy && Date() < end
 
         // --sort: ordenar las columnas por densidad antes de pintar.
-        // --bars N: filtro por compases.
-        if let b = CLI.option(rest, "--bars").flatMap(Int.init) { model.session.setBarsFilter(b) }
+        // --bars N, --level 0-2, --part NOMBRE: filtros.
+        if let b = CLI.option(rest, "--bars").flatMap(Int.init) { model.session.filterWanted.bars = b }
+        if let l = CLI.option(rest, "--level").flatMap(Int.init) { model.session.filterWanted.level = GridFilter.Level(rawValue: l) }
+        if let p = CLI.option(rest, "--part") { model.session.filterWanted.part = p }
         if rest.contains("--sort") { print("ordenadas por densidad: \(model.session.sortByDensity() ?? -1) casillas movidas") }
         // --select "1,1 3,2": casillas marcadas en SELEC (pista,escena, desde 1).
         for cell in (CLI.option(rest, "--select") ?? "").split(separator: " ") {
@@ -231,6 +233,10 @@ enum UISnapshot {
             switch v {
             case "tono": KeyboardMap.shared.toggle(.tonic)
             case "ajustes": KeyboardMap.shared.toggle(.settings)
+            case "auriculares":
+                model.session.setPhones(1, true)
+                model.toggleListen(SlotID(track: 0, scene: 1))
+                KeyboardMap.shared.toggle(.outputs)
             case "cuantizar": KeyboardMap.shared.toggle(.quantum)
             case "sesion": KeyboardMap.shared.toggle(.session, model: model)
             case "selec": KeyboardMap.shared.toggle(.select)

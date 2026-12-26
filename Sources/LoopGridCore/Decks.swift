@@ -121,11 +121,13 @@ public final class DeckBus: @unchecked Sendable {
     }
 
     /// `hostTime`: hora de la máquina (ticks) de la primera muestra; 0 = ahora.
+    /// `phones`: ahí se suma lo de los auriculares de todos los platos, antes del crossfader (se oye el B
+    /// aunque el crossfader esté en A). nil: sale con lo de su plato.
     public func render(frames n: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>,
-                       hostTime: UInt64 = 0) {
+                       phones: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>)? = nil, hostTime: UInt64 = 0) {
         applyCommands()
         guard lanes.contains(where: { $0.mixer != nil }) || gainA != 1 || target[0] != 1 else {
-            a.render(frames: n, left: left, right: right, hostTime: hostTime)
+            a.render(frames: n, left: left, right: right, phones: phones, hostTime: hostTime)
             return
         }
         var done = 0
@@ -134,7 +136,8 @@ public final class DeckBus: @unchecked Sendable {
             let c = min(a.maxBlock, n - done)
             let h = hostTime == 0 ? 0 : hostTime + HostTime.ticks(Double(done) / a.sampleRate)
             let l = left + done, r = right + done
-            a.render(frames: c, left: l, right: r, hostTime: h)
+            let ph = phones.map { ($0.0 + done, $0.1 + done) }
+            a.render(frames: c, left: l, right: r, phones: ph, hostTime: h)
             // Un corte pendiente que cae en este bloque, en su muestra.
             let before = target
             var cueAt = Int.max
@@ -161,7 +164,7 @@ public final class DeckBus: @unchecked Sendable {
             gainA = ga
             for (k, lane) in lanes.enumerated() {
                 guard let m = lane.mixer else { continue }
-                m.render(frames: c, left: bl, right: br, hostTime: h)
+                m.render(frames: c, left: bl, right: br, phones: ph, hostTime: h)
                 // Lanzar en otro plato con todo parado arranca el A en el bloque siguiente; lo de ese
                 // plato, en cola para el tiempo 0, entra en esa misma muestra.
                 if m.wantsStart {

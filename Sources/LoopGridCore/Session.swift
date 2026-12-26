@@ -138,11 +138,15 @@ public final class SessionController: ObservableObject {
     /// Ordenar las columnas por densidad cada vez que termina de cargar algo (se guarda con la sesión).
     @Published public private(set) var autoSort = false
     private var sortWhenIdle = false
-    /// Filtro por compases elegido (`BarsFilter.swift`). No se guarda: es para tocar, no de la canción.
-    @Published public private(set) var barsWanted: Int?
-    public func setBarsFilter(_ bars: Int?) {
-        barsWanted = bars
-        trace("ui", "filtro por compases", ["bars": bars ?? 0])
+    /// Columnas que salen por los auriculares, y el clip que se escucha suelto en ellos.
+    @Published public private(set) var phonesTracks = [Bool](repeating: false, count: SessionController.tracks)
+    @Published public private(set) var phonesSlot: SlotID?
+    /// Filtros elegidos (`GridFilter.swift`). No se guardan: son para tocar, no de la canción.
+    @Published public var filterWanted = GridFilter() {
+        didSet {
+            guard filterWanted != oldValue else { return }
+            trace("ui", "filtro", ["bars": filterWanted.bars ?? 0, "level": filterWanted.level.map { "\($0)" } ?? "", "part": filterWanted.part ?? ""])
+        }
     }
 
     public let live = LiveState()
@@ -402,7 +406,7 @@ public final class SessionController: ObservableObject {
     }
 
     private func isAudible(_ id: SlotID) -> Bool {
-        playingSlot[id.track] == id.scene || queuedSlot[id.track] == id.scene
+        playingSlot[id.track] == id.scene || queuedSlot[id.track] == id.scene || phonesSlot == id
     }
 
     public func clear(_ id: SlotID) {
@@ -412,6 +416,7 @@ public final class SessionController: ObservableObject {
         sources[id] = nil
         sourceFrames[id] = nil
         clips[id] = nil
+        if phonesSlot == id { listen(nil) }
         if playingSlot[id.track] == id.scene { stopTrack(id.track) }
         trace("load", "casilla vaciada", ["slot": "\(id.track),\(id.scene)"])
         if !isBusy { dupes.refresh() }
@@ -527,8 +532,9 @@ public final class SessionController: ObservableObject {
     }
 
     public func launchScene(_ scene: Int) {
+        let pass = filterPass()
         let entries = (0..<Self.tracks).map { t -> SceneBatch.Entry in
-            let s = filteredScene(scene, track: t)
+            let s = Self.nearest(scene, track: t, in: pass)
             let ready = s.map { slots[t][$0].status == .ready } ?? false
             return SceneBatch.Entry(track: t, slot: s ?? scene, clip: ready ? s.flatMap { clips[SlotID(track: t, scene: $0)] } : nil)
         }
@@ -602,6 +608,30 @@ public final class SessionController: ObservableObject {
         mixer.send(.setMute(track: t, on: on))
         onChange?()
     }
+
+    // MARK: Auriculares (`PhonesRing.swift`)
+
+    /// La columna sale por los auriculares en vez de por los altavoces. No se guarda con la sesión.
+    public func setPhones(_ t: Int, _ on: Bool) {
+        guard phonesTracks[t] != on else { return }
+        phonesTracks[t] = on
+        trace("ui", "columna a los auriculares", ["track": t, "on": on])
+        mixer.send(.setPhones(track: t, on: on))
+    }
+
+    /// Ese clip, solo por los auriculares y a compás: lo que suena en su columna sigue igual. nil: parar.
+    public func listen(_ id: SlotID?) {
+        guard let id, let clip = clips[id], slots[id.track][id.scene].status == .ready else {
+            if phonesSlot != nil { mixer.send(.phonesClip(track: 0, slot: 0, clip: nil)) }
+            phonesSlot = nil
+            return
+        }
+        phonesSlot = id
+        trace("ui", "clip en los auriculares", ["slot": "\(id.track),\(id.scene)", "name": clip.label])
+        mixer.send(.phonesClip(track: id.track, slot: id.scene, clip: clip))
+    }
+
+    public func toggleListen(_ id: SlotID) { listen(phonesSlot == id ? nil : id) }
 
     public func setSolo(_ t: Int, _ on: Bool) {
         mix[t].solo = on
@@ -748,6 +778,7 @@ public final class SessionController: ObservableObject {
                 if !remapsInFlight[t].isEmpty { remapsInFlight[t].removeFirst() }
             case .queueCleared(let t):
                 queuedSlot[t] = nil
+            case .phonesEnded: phonesSlot = nil
             case .morphMoved(let id, _, _, _), .morphEnded(let id, _):
                 // Los fundidos entre clips llevan id negativo; los de PAISAJES, positivo.
                 if id < 0 { clipMorph.handle(e) } else { scapes.travel.morphEvent(e) }
@@ -843,6 +874,7 @@ public final class SessionController: ObservableObject {
             if let q = queuedSlot[t], q >= 0 { queuedSlot[t] = map[q] }
             remapsInFlight[t].append(map)
             sequences.remap(t, map)
+            if let p = phonesSlot, p.track == t { phonesSlot = SlotID(track: t, scene: map[p.scene]) }
             clipMorph.remap(t, map)
             mixer.send(.remapSlots(track: t, map: map))
 
@@ -945,6 +977,8 @@ public final class SessionController: ObservableObject {
 
     public func restore(_ file: File) {
         auto.stop(reason: "apagado al abrir otra sesión")
+        listen(nil)
+        for t in 0..<Self.tracks { setPhones(t, false) }
         setAutoSort(file.autoSort ?? false)
         setBpm(file.bpm)
         if let k = MusicalKey.parse(file.key) { setKey(k) }

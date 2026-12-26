@@ -112,6 +112,7 @@ struct ContentView: View {
                     .lgHelpArea("La fila de AUTO: LoopGrid toca solo la canción y tú lo guías con estos botones.")
                     .lgManual("auto")
                 SongBar(model: model, session: grid)
+                FilterBar(session: grid)
                 HStack(alignment: .top, spacing: gap) {
                     ForEach(0..<SessionController.tracks, id: \.self) { t in
                         TrackColumn(model: model, session: grid, track: t, selectedScene: model.selection.scenes[t]).lgManual("clips")
@@ -164,6 +165,7 @@ struct ContentView: View {
         TextSizeControl().lgManual("ajustes")
         KeyHintsToggle().lgManual("teclado")
         HelpToggle().lgManual("ayuda")
+        PhonesButton(model: model, session: model.visibleSession).lgManual("auriculares")
         SettingsButton(model: model).lgManual("ajustes")
         MacAboutButton().lgManual("novedades")
     }
@@ -461,9 +463,10 @@ struct TrackColumn: View {
                     RenameField(name: session.mix[track].name) { session.renameTrack(track, $0); renamingBinding.wrappedValue = false }
                 }
             SequenceStrip(session: session, track: track).lgManual("secuencias")
+            let pass = session.filterPass()
             ForEach(0..<SessionController.scenes, id: \.self) { s in
                 let id = SlotID(track: track, scene: s)
-                SlotCell(model: CellModel(session: session, id: id, title: model.deckTitle(model.deck) ?? ""), id: id, app: model, selected: selectedScene == s,
+                SlotCell(model: CellModel(session: session, id: id, title: model.deckTitle(model.deck) ?? "", pass: pass), id: id, app: model, selected: selectedScene == s,
                          scale: LGTextScale.shared.factor, deck: model.deck)
                     .equatable()
             }
@@ -504,16 +507,19 @@ struct CellModel: Equatable {
     /// Largo en tiempos, para la barra de avance; y dicho en compases y segundos.
     var beats = 0.0
     var length: String?
-    /// Apagada por el filtro de compases.
+    /// Apagada por los filtros.
     var filtered = false
+    /// Se escucha suelto en los auriculares.
+    var listening = false
 
-    init(session: SessionController, id: SlotID, title: String = "") {
+    init(session: SessionController, id: SlotID, title: String = "", pass: Set<SlotID>? = nil) {
         let info = session.slot(id)
         nearDuplicate = info.status == .ready ? session.dupes.mark(id) : nil
         armed = session.drums.armed == id
         inPads = session.drums.sliceSource == id
         status = info.status
-        filtered = info.status == .ready && !session.passesFilter(id)
+        filtered = info.status == .ready && !(pass?.contains(id) ?? true)
+        listening = session.phonesSlot == id
         variantIndex = info.variantIndex
         variantLabels = info.variants.count > 1 ? info.variants.map(\.label) : []
         name = SlotInfo.shortName(info.name, title: title)
@@ -559,7 +565,7 @@ extension CellModel {
         case .loading: return "«\(name)» se está cargando."
         case .failed: return "No se ha podido cargar «\(name)». Clic: elegir otro audio."
         case .ready:
-            return "«\(name)»" + (playing ? ", sonando." : ".") + " Clic: lanzarlo a compás; sustituye al que suene en su columna. Clic derecho: más opciones." + (filtered ? " Apagado por el filtro de compases." : "")
+            return "«\(name)»" + (playing ? ", sonando." : ".") + " Clic: lanzarlo a compás; sustituye al que suene en su columna. Clic derecho: más opciones." + (filtered ? " Apagado por los filtros." : "")
         }
     }
 }
@@ -664,7 +670,24 @@ struct SlotCell: View, Equatable {
                 .lgManual("clones")
             }
         }
-        .opacity(model.filtered && !model.playing && !model.queued ? 0.28 : 1)
+        .overlay(alignment: .bottomTrailing) {
+            // Escucharlo antes de lanzarlo: solo con el ratón encima, o mientras suena en ellos.
+            if model.status == .ready, hover || model.listening {
+                Button { app.toggleListen(id) } label: {
+                    Image(systemName: "headphones").font(.lg(size: 9, weight: .bold))
+                        .foregroundColor(model.listening ? .black : Palette.text)
+                        .frame(width: lgs(20), height: lgs(15))
+                        .background(RoundedRectangle(cornerRadius: 3).fill(model.listening ? PhonesMark.color : Palette.background.opacity(0.85)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, lgs(24)).padding(.bottom, lgs(6))
+                .accessibilityLabel("Escuchar en los auriculares")
+                .lgHelp(ControlHelp.text("slot.listen"))
+                .lgManual("auriculares")
+            }
+        }
+        .opacity(model.filtered && !model.listening && !model.playing && !model.queued ? 0.28 : 1)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture {
@@ -694,6 +717,7 @@ struct SlotCell: View, Equatable {
         .contextMenu {
             Button("Cargar sample…") { app.chooseAudio(for: id) }
             if model.status == .ready {
+                Button(model.listening ? "Dejar de escucharlo en los auriculares" : "Escuchar solo en los auriculares") { app.toggleListen(id) }
                 Button("Scratch") { app.openScratch(id) }
                 Button("Fundir lo que suena con este") { session.clipMorph.morph(to: id) }
                 Button("Subir un grado en la escala") { session.setDegree(session.slot(id).degree + 1, for: id) }
@@ -920,17 +944,19 @@ struct MixerRow: View {
                     }
                     .lgHelp("Volumen de la pista en decibelios: 0 es el normal; en negativo, más bajo.")
 
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         Toggle2(label: "M", on: session.mix[t].mute, color: Palette.mute) { session.setMute(t, !session.mix[t].mute) }
                             .lgHelp("M (mute): calla esta pista. Sigue corriendo por debajo y vuelve a tiempo.")
                         Toggle2(label: "S", on: session.mix[t].solo, color: Palette.solo) { session.setSolo(t, !session.mix[t].solo) }
                             .lgHelp("S (solo): se oye solo esta pista, o las que tengan el solo puesto.")
                         FXButton(session: session, track: t)
+                        TrackPhonesButton(session: session, track: t)
                     }
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         KeyHint(.mute(t)).frame(width: lgs(26))
                         KeyHint(.solo(t)).frame(width: lgs(26))
                         KeyHint(.fx(t)).frame(width: lgs(26))
+                        Color.clear.frame(width: lgs(23), height: 1)
                     }
                 }
                 .frame(minWidth: cellWidth, idealWidth: cellWidth, maxWidth: .infinity)

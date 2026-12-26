@@ -37,6 +37,8 @@ final class AppModel: ObservableObject {
     private var baseline: SessionController.File?
     /// Las pruebas (--quit) no tocan la sesión automática ni la sesión recordada.
     private(set) var persist = true
+    /// Altavoces y auriculares (`OutputsPanel.swift`). nil: sin tarjeta de sonido.
+    private(set) var outputs: OutputRouter?
     /// Conexión con LoopGrid Pad.
     private(set) var remote: RemoteBridge?
     /// Novation Launch Control XL 3: a quién maneja (este Mac o el iPad), y JUNTOS, los dos con el
@@ -131,6 +133,7 @@ final class AppModel: ObservableObject {
         HoverHelp.shared.openManual = { [weak self] in self?.openManual($0) }
         // Pruebas (--quit) y capturas (--offscreen): ni sesión automática ni sesión recordada.
         persist = !options.quit && !options.offscreen
+        outputs = host.map { OutputRouter(host: $0, defaults: persist ? .standard : nil) }
         session.scapes.persist = persist
         // AUTO: el registro de cada impro lleva el nombre de la sesión.
         session.auto.title = { [weak self] in self?.currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título" }

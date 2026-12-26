@@ -114,7 +114,7 @@ enum HelpTest {
         pump(0.6)
 
         // Los indicadores, no solo los botones; y con clones, su selector.
-        let signs = ["Tono: la nota", "Cuantizar: lo que lanzas espera", "Por dónde va la música", "Cuánto le cuesta al Mac", "Lo fuerte que suena", "Barra de avance", "Filtro por compases", "Las partes de la canción", "Una escena es una fila",
+        let signs = ["Tono: la nota", "Cuantizar: lo que lanzas espera", "Por dónde va la música", "Cuánto le cuesta al Mac", "Lo fuerte que suena", "Barra de avance", "Filtro por compases", "Filtros: elige", "Filtro por intensidad", "Solo lo más suave", "Las partes de la canción", "Una escena es una fila",
                      "La fila de AUTO"] + (model.session.variantLabels.isEmpty ? [] : ["Los clips con etiqueta de color", "Real: el sonido", "Clon casi igual:", "Clon parecido:", "Clon libre:", "Suena: "])
         let silent = signs.filter { w in !where_.keys.contains { $0.contains(w) } }
         check("CLIPS: los letreros y medidores también se explican", silent.isEmpty, silent.isEmpty ? "\(signs.count)" : "faltan \(silent)")
@@ -124,6 +124,7 @@ enum HelpTest {
                                     ("menú de un clip", .slot(SlotID(track: 0, scene: 0)), ["Elige un fichero", "Quita el clip", "Sube el clip"]),
                                     ("efectos", .fx(0), ["Reverb:", "Cuánto efecto", "Quita el efecto"]),
                                     ("compartir", .share, ["Sube el vídeo", "El vídeo sale vertical"]),
+                                    ("auriculares", .outputs, ["Por dónde sale lo principal", "Manda esta columna", "los altavoces lo esperan", "Sube el volumen de los auriculares"]),
                                     ("ajustes", .settings, ["El globo tarda más", "Letra más grande", "siempre de menos a más intensidad"])] {
             KeyboardMap.shared.panel = panel
             pump(0.5)

@@ -176,7 +176,7 @@ public enum ScenarioRunner {
         case .tempoChanged(let bpm, let b, let f): return LoggedEvent(kind: "tempoChanged", beat: b, frame: f, bpm: bpm)
         case .slotsRemapped(let t): return LoggedEvent(kind: "slotsRemapped", track: t)
         case .queueCleared(let t): return LoggedEvent(kind: "queueCleared", track: t)
-        case .meters, .stats, .drumHit, .morphMoved, .morphEnded: return nil
+        case .meters, .stats, .drumHit, .morphMoved, .morphEnded, .phonesEnded: return nil
         }
     }
 

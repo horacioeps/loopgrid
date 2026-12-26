@@ -4,7 +4,7 @@ import LoopGridCore
 /// Subcomandos de depuración. Todo sale por stdout en texto legible y, además,
 /// en JSON dentro de la carpeta de salida, para comparar entre ejecuciones.
 enum CLI {
-    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "search", "search-test", "column-map", "dupes", "dupes-test", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "keys-test", "help-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
+    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "search", "search-test", "column-map", "dupes", "dupes-test", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "phones-test", "keys-test", "help-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
 
     static var cacheDir: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/LoopGrid", isDirectory: true)
@@ -253,6 +253,12 @@ enum CLI {
 
             case "fx-test":
                 let checks = EffectsTest.run()
+                printChecks(checks)
+                return checks.allSatisfy(\.pass) ? 0 : 1
+
+            case "phones-test":
+                // Altavoces y auriculares por separado. --devices: con los aparatos de este Mac, en silencio.
+                let checks = args.contains("--devices") ? PhonesTest.devices(seconds: option(args, "--seconds").flatMap(Double.init) ?? 5) : PhonesTest.run()
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
