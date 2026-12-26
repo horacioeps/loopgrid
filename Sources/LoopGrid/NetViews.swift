@@ -87,12 +87,39 @@ struct VariantBar: View {
     var body: some View {
         let all = session.variantLabels
         if !all.isEmpty {
+            // Si no cabe (ventana de portátil), los nombres cortos.
+            ViewThatFits(in: .horizontal) {
+                row(all, title: VariantMark.title)
+                row(all) { ["Casi igual": "Casi", "Parecida": "Parec."][$0] ?? $0 }
+            }
+        }
+    }
+
+    private func row(_ all: [String], title: (String) -> String) -> some View {
+        HStack(spacing: 6) {
+            Text("Real o clon").foregroundColor(Palette.secondary).fixedSize()
+                .lgHelp("Los clips con etiqueta de color (batería y bajo) tienen el sonido real de la canción y tres clones: copias tocadas de nuevo por el ordenador. Aquí los cambias todos a la vez; en la etiqueta de cada clip, solo ese.")
+            SegmentedLG(items: all.map { (title($0), Optional($0)) }, selection: Binding(get: { session.commonVariant }, set: { if let l = $0 { session.setVariants(l) } }),
+                        size: 11, help: { VariantMark.help($0 ?? "") })
+            KeyHint(.ui("var.all"))
+        }
+    }
+}
+
+/// Solo los clips de tantos compases. Sale si en la canción hay más de un largo.
+struct BarsBar: View {
+    @ObservedObject var session: SessionController
+
+    var body: some View {
+        let n = session.barsCounts
+        if n.count > 1 {
             HStack(spacing: 6) {
-                Text("Real o clon").foregroundColor(Palette.secondary)
-                    .lgHelp("Los clips con etiqueta de color (batería y bajo) tienen el sonido real de la canción y tres clones: copias tocadas de nuevo por el ordenador. Aquí los cambias todos a la vez; en la etiqueta de cada clip, solo ese.")
-                SegmentedLG(items: all.map { (VariantMark.title($0), Optional($0)) }, selection: Binding(get: { session.commonVariant }, set: { if let l = $0 { session.setVariants(l) } }),
-                            size: 11, help: { VariantMark.help($0 ?? "") })
-                KeyHint(.ui("var.all"))
+                Text("Compases").foregroundColor(Palette.secondary).fixedSize()
+                    .lgHelp("Filtro por compases: elige un largo y los demás clips se apagan. Las escenas, las partes y AUTO usan solo los que quedan. Un clic en uno apagado lo lanza igual.")
+                SegmentedLG(items: [("Todos", nil)] + n.keys.sorted().map { ("\($0)", Optional($0)) },
+                            selection: Binding(get: { session.barsFilter }, set: { session.setBarsFilter($0) }), size: 11,
+                            help: { b in b.map { "Solo los clips de \($0) \($0 == 1 ? "compás" : "compases"): hay \(n[$0] ?? 0)." } ?? "Sin filtro: todos los clips, duren lo que duren." })
+                KeyHint(.ui("bars.next"))
             }
         }
     }

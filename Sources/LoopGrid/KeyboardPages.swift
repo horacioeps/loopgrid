@@ -138,6 +138,7 @@ extension KeyboardMap {
     func uiOnScreen(_ id: String, model: AppModel) -> Bool {
         if id == "link" { return model.page == .clips }
         if id.hasPrefix("xfa.") { return !model.page.isInfo && model.canMix }
+        if id == "bars.next" { return model.page == .clips && model.visibleSession.barsCounts.count > 1 }
         if id == "var.all" { return model.page == .clips && !model.visibleSession.variantLabels.isEmpty }
         if id.hasPrefix("net.") { return !model.page.isInfo && model.deckPair.extra(id.hasSuffix(".d") ? 3 : 2) != nil }
         let session = model.visibleSession
@@ -237,6 +238,7 @@ extension KeyboardMap {
             }
             return
         }
+        if id == "bars.next" { model.visibleSession.cycleBarsFilter(); return }
         if id == "var.all" { model.visibleSession.cycleVariants(); return }
         if id.hasPrefix("tablet.") { model.performTablet(id); return }
         if id == "tablet" { toggle(.tablet, model: model); return }

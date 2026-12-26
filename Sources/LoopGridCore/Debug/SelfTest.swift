@@ -152,6 +152,14 @@ public enum SelfTest {
                 seen.append(Loudness.notes(x, sampleRate: sr))
             }
             out.append(CheckResult("golpes por tiempo: 1, 2 y 4", pass: seen == [4, 8, 16], "\(seen) en 4 tiempos"))
+            // La barra de avance: tiempo, lo que queda y vuelta, en los bordes y a mitad.
+            let c0 = ClipClock(now: 8, start: 8, length: 16, loops: true), c1 = ClipClock(now: 20.5, start: 8, length: 16, loops: true)
+            let c2 = ClipClock(now: 24 - 1e-9, start: 8, length: 16, loops: true), shot = ClipClock(now: 30, start: 8, length: 0.4, loops: false)
+            let w = ClipClock.wait(now: 5, from: 4, at: 8)
+            let seenClock = [c0, c1, c2, shot].map { [$0.beat, $0.left, $0.lap] }
+            let wantClock = [[1, 16, 1], [13, 4, 1], [1, 16, 2], [1, 1, 1]]
+            let parts = abs(c1.fraction - 0.78125) < 1e-5 && shot.fraction == 1 && w.left == 3 && abs(w.fraction - 0.25) < 1e-9
+            out.append(CheckResult("avance del clip: tiempo, lo que queda y vuelta", pass: seenClock == wantClock && parts, "\(seenClock) · espera \(w)"))
             let s = SessionController(mixer: Mixer(sampleRate: sr), synchronous: true)
             s.load(drums, into: SlotID(track: 2, scene: 0))
             s.load(chords, into: SlotID(track: 2, scene: 3))

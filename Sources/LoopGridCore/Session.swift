@@ -128,6 +128,8 @@ public final class SessionController: ObservableObject {
     @Published public private(set) var transportPlaying = false
     /// En qué tiempo entró lo que suena en cada pista (JUNTOS lleva el otro aparato al mismo punto del loop).
     public private(set) var startBeats = [Double?](repeating: nil, count: SessionController.tracks)
+    /// Cuándo se pidió lo que espera en cada pista y en qué tiempo entra.
+    public private(set) var queuedBeats = [(from: Double, at: Double)?](repeating: nil, count: SessionController.tracks)
     /// Escena en stutter por pista (el dedo sigue en el pad).
     @Published public private(set) var stutterSlot = [Int?](repeating: nil, count: SessionController.tracks)
     /// Largo del trozo del stutter, en tiempos.
@@ -136,6 +138,12 @@ public final class SessionController: ObservableObject {
     /// Ordenar las columnas por densidad cada vez que termina de cargar algo (se guarda con la sesión).
     @Published public private(set) var autoSort = false
     private var sortWhenIdle = false
+    /// Filtro por compases elegido (`BarsFilter.swift`). No se guarda: es para tocar, no de la canción.
+    @Published public private(set) var barsWanted: Int?
+    public func setBarsFilter(_ bars: Int?) {
+        barsWanted = bars
+        trace("ui", "filtro por compases", ["bars": bars ?? 0])
+    }
 
     public let live = LiveState()
     public let mixer: Mixer
@@ -520,9 +528,9 @@ public final class SessionController: ObservableObject {
 
     public func launchScene(_ scene: Int) {
         let entries = (0..<Self.tracks).map { t -> SceneBatch.Entry in
-            let id = SlotID(track: t, scene: scene)
-            let ready = slots[t][scene].status == .ready
-            return SceneBatch.Entry(track: t, slot: scene, clip: ready ? clips[id] : nil)
+            let s = filteredScene(scene, track: t)
+            let ready = s.map { slots[t][$0].status == .ready } ?? false
+            return SceneBatch.Entry(track: t, slot: s ?? scene, clip: ready ? s.flatMap { clips[SlotID(track: t, scene: $0)] } : nil)
         }
         trace("ui", "lanzar escena", ["scene": scene, "clips": entries.filter { $0.clip != nil }.count])
         mixer.send(.launchScene(SceneBatch(scene: scene, entries: entries)))
@@ -713,10 +721,12 @@ public final class SessionController: ObservableObject {
                 trace("audio", "transporte parado", ["frame": frame, "beat": beat])
             case .launchQueued(let t, let slot, let at, let now):
                 queuedSlot[t] = slot
+                queuedBeats[t] = (now, at)
                 trace("audio", "lanzamiento en cola", ["track": t, "slot": slot, "atBeat": at, "nowBeat": now,
                                                        "waitBeats": at - now])
             case .stopQueued(let t, let at, let now):
                 queuedSlot[t] = -1
+                queuedBeats[t] = (now, at)
                 trace("audio", "parada en cola", ["track": t, "atBeat": at, "nowBeat": now])
             case .clipStarted(let t, let slot, let beat, let frame):
                 playingSlot[t] = slot

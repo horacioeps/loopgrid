@@ -246,6 +246,37 @@ enum KeysTest {
             var launched = false
             for _ in 0..<40 where !launched { pump(0.05); launched = session.playingSlot[0] == 1 || session.queuedSlot[0] == 1 }
             check("Q: lanza el clip de la pista 1, escena 2", launched, "suena \(String(describing: session.playingSlot[0])), en cola \(String(describing: session.queuedSlot[0]))")
+            // Filtro por compases: ⌃0 pasa por los largos que hay; la escena solo lanza los que pasan.
+            let lengths = session.barsCounts.keys.sorted()
+            if lengths.count > 1 {
+                var seen: [Int?] = []
+                for _ in 0...lengths.count { press(29, .control); seen.append(session.barsFilter) }
+                check("⌃0: filtro por compases, uno a uno y vuelta a todos", seen == lengths.map(Optional.init) + [nil], "\(seen)")
+                let only = lengths[1]
+                session.setBarsFilter(only)
+                session.launchScene(3); pump(0.2)
+                for _ in 0..<120 where session.queuedSlot.contains(where: { $0 != nil }) { pump(0.05) }
+                let on = (0..<SessionController.tracks).compactMap { t in session.playingSlot[t].map { SlotID(track: t, scene: $0) } }
+                let want = (0..<SessionController.tracks).filter { t in (0..<SessionController.scenes).contains { session.bars(SlotID(track: t, scene: $0)) == only } }
+                check("filtro: la escena solo lanza clips de \(only) compases", !on.isEmpty && on.map(\.track) == want && on.allSatisfy { session.bars($0) == only }, "\(on.count) pistas")
+                let picks = Improviser(session: session, seed: 1).allCandidates.joined()
+                check("filtro: AUTO solo elige entre esos", !picks.isEmpty && picks.allSatisfy { session.bars(SlotID(track: $0.track, scene: $0.scene)) == only }, "\(picks.count) clips")
+                session.setBarsFilter(nil)
+                session.launch(SlotID(track: 0, scene: 1)); pump(0.2)
+            }
+            // La barra de avance sale del reloj del mezclador: corre, y lo hace al tempo.
+            let second = SlotID(track: 0, scene: 1)
+            for _ in 0..<80 where session.playingSlot[0] != 1 { pump(0.05) }
+            pump(0.3)
+            if let a = session.clock(second), let n = session.lengthBeats(second) {
+                let was = session.live.beat
+                pump(0.6)
+                let moved = (session.clock(second)?.fraction ?? 0) - a.fraction, ran = (session.live.beat - was) / n
+                let off = (moved - ran).remainder(dividingBy: 1)
+                check("avance: la barra corre con la música", ran > 0 && abs(off) < 1e-6, String(format: "%.3f de vuelta en %.2f tiempos", moved, ran * n))
+                let text = ClipCountText.count(session, second) ?? ""
+                check("avance: el texto dice tiempo, lo que queda y vuelta", text.contains("/\(a.total)") && text.contains("queda") && text.contains("vuelta"), text)
+            } else { check("avance: la barra corre con la música", false, "sin reloj") }
             press(25)
             var scene = false
             for _ in 0..<40 where !scene { pump(0.05); scene = session.playingSlot[0] == 0 || session.queuedSlot[0] == 0 }

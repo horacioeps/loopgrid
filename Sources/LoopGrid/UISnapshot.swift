@@ -23,6 +23,8 @@ enum UISnapshot {
         repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) } while model.session.isBusy && Date() < end
 
         // --sort: ordenar las columnas por densidad antes de pintar.
+        // --bars N: filtro por compases.
+        if let b = CLI.option(rest, "--bars").flatMap(Int.init) { model.session.setBarsFilter(b) }
         if rest.contains("--sort") { print("ordenadas por densidad: \(model.session.sortByDensity() ?? -1) casillas movidas") }
         // --select "1,1 3,2": casillas marcadas en SELEC (pista,escena, desde 1).
         for cell in (CLI.option(rest, "--select") ?? "").split(separator: " ") {
@@ -276,6 +278,27 @@ enum UISnapshot {
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        // --cpu N: lo que cuesta pintar la ventana en marcha, durante N segundos. Está en pantalla (si no, macOS no la pinta),
+        // casi transparente y sin coger el ratón. --bar-fps N: la barra de avance de los clips a ese ritmo.
+        if let secs = CLI.option(rest, "--cpu").flatMap(Double.init) {
+            ClipProgressBar.fps = CLI.option(rest, "--bar-fps").flatMap(Double.init) ?? ClipProgressBar.fps
+            window.alphaValue = 0.02
+            window.ignoresMouseEvents = true
+            window.setFrameOrigin(NSScreen.main?.visibleFrame.origin ?? .zero)
+            window.orderFrontRegardless()
+            hosting.rootView = hosting.rootView
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            func used() -> Double {
+                var r = rusage()
+                getrusage(RUSAGE_SELF, &r)
+                return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6
+            }
+            let t0 = Date(), u0 = used()
+            RunLoop.main.run(until: t0.addingTimeInterval(secs))
+            print(String(format: "CPU %.1f %% · barra a %.0f por segundo · suenan %d", 100 * (used() - u0) / Date().timeIntervalSince(t0), ClipProgressBar.fps,
+                         model.session.playingSlot.compactMap { $0 }.count))
+            window.orderOut(nil)
+        }
         guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return 1 }
         hosting.cacheDisplay(in: hosting.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: pos[1]))

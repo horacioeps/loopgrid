@@ -132,6 +132,35 @@ Cada casilla dice el nombre del clip, su forma de onda y, debajo, cuánto dura, 
 
 El globo de un clip enseña, en pequeño, lo que LoopGrid ha medido en él y lo que le ha hecho para que encaje.
 
+### Por dónde va cada clip {#avance}
+
+Cada clip tiene abajo una **barra de avance**. Las rayitas parten el clip en compases, o en tiempos si solo dura un compás. Así ves lo largo que es aunque esté parado.
+
+| Estado | La barra | El texto |
+|---|---|---|
+| Parado | Vacía, solo con las rayitas | Lo de siempre: tempo, tono y compases |
+| Suena | Se llena y vuelve a empezar en cada vuelta | «5/16 · quedan 12 · vuelta 2» |
+| Espera a su compás | Se llena de naranja hasta que entra | «entra en 3» |
+| Suena, pero otro lo va a sustituir | Sigue igual | «5/16 · sale en 3» |
+
+- **5/16**: suena el tiempo 5 de los 16 que tiene.
+- **Quedan 12**: tiempos que faltan para acabar la vuelta, contando el que suena. Cuatro tiempos son un compás.
+- **Vuelta 2**: veces que ha empezado desde que lo lanzaste.
+
+Si la columna es estrecha, el final del texto se corta. En el globo de la barra tienes la duración en compases y en segundos.
+
+### Ver solo los de tantos compases {#filtro}
+
+Encima de la parrilla, **Compases** deja a mano solo los clips de ese largo: 1, 2, 4… Salen los largos que hay en la canción. Con ⌃0 pasas al siguiente y al final vuelves a «Todos». Puedes elegirlo antes de darle al play o con la música en marcha.
+
+- Los demás clips se ven **apagados**, sin moverse de sitio: cada uno conserva su tecla.
+- **Las escenas** lanzan en cada columna el clip de esa fila. Si no es de ese largo, el más cercano que sí lo sea. Si la columna no tiene ninguno, calla.
+- **Las partes** (estrofa, estribillo…) y **AUTO** eligen solo entre los que quedan. AUTO lo tiene en cuenta desde la frase siguiente.
+- Un clic en un clip apagado lo lanza igual.
+- PAISAJES, «¿Y ahora?» y las secuencias de columna no miran el filtro.
+
+El filtro no se guarda con la canción. Con clips de un compás todo cambia deprisa y encaja con cualquier cosa; con los de cuatro hay más recorrido y se repite menos.
+
 ### Cargar un audio {#cargar}
 
 Haz clic en una casilla vacía y elige un fichero, o arrástralo desde el Finder. Si arrastras varios, se colocan hacia abajo.

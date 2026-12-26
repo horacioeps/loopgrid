@@ -118,7 +118,7 @@ public final class Improviser {
         candidates = (0..<SessionController.tracks).map { t in
             let ready = (0..<SessionController.scenes).compactMap { s -> (Int, SlotInfo, Double)? in
                 let info = session.slot(SlotID(track: t, scene: s))
-                guard info.status == .ready, info.plan?.kind == .loop else { return nil }
+                guard info.status == .ready, info.plan?.kind == .loop, session.passesFilter(SlotID(track: t, scene: s)) else { return nil }
                 return (s, info, info.analysis?.onsetsPerBeat ?? 1)
             }
             let sorted = ready.map(\.2).sorted()

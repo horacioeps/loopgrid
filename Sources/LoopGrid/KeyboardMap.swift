@@ -228,6 +228,7 @@ final class KeyboardMap: ObservableObject {
         put(.shift, 42, .ui("net.rhythm.c"))
         put(.shift, 39, .ui("net.rhythm.d"))
         put(.shift, 29, .ui("var.all"))     // ⇧0: real o imitado, toda la canción
+        put(.control, 29, .ui("bars.next")) // ⌃0: filtro por compases
         put(.shift, 50, .ui("tablet"))      // ⇧<: la tableta como mando
         put(.option, 50, .ui("settings"))   // ⌥<: ajustes (también ⌘,)
         put(.shift, 125, .ui("deck.menu"))

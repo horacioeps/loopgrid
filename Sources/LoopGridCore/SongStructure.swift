@@ -68,7 +68,7 @@ extension SessionController {
         var entries: [SceneBatch.Entry] = []
         for t in 0..<Self.tracks {
             let mine = (0..<Self.scenes).filter { s in
-                slots[t][s].status == .ready && slots[t][s].homePath.flatMap { SongStructure.section(path: $0) } == name
+                slots[t][s].status == .ready && slots[t][s].homePath.flatMap { SongStructure.section(path: $0) } == name && passesFilter(SlotID(track: t, scene: s))
             }
             let now = queuedSlot[t].flatMap { $0 >= 0 ? $0 : nil } ?? playingSlot[t]
             if let first = mine.first {

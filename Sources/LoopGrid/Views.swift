@@ -501,6 +501,11 @@ struct CellModel: Equatable {
     var variant: (index: Int, label: String)? { variantIndex.map { ($0, variantLabels[$0]) } }
     var variantIndex: Int?
     var variantLabels: [String] = []
+    /// Largo en tiempos, para la barra de avance; y dicho en compases y segundos.
+    var beats = 0.0
+    var length: String?
+    /// Apagada por el filtro de compases.
+    var filtered = false
 
     init(session: SessionController, id: SlotID, title: String = "") {
         let info = session.slot(id)
@@ -508,6 +513,7 @@ struct CellModel: Equatable {
         armed = session.drums.armed == id
         inPads = session.drums.sliceSource == id
         status = info.status
+        filtered = info.status == .ready && !session.passesFilter(id)
         variantIndex = info.variantIndex
         variantLabels = info.variants.count > 1 ? info.variants.map(\.label) : []
         name = SlotInfo.shortName(info.name, title: title)
@@ -521,6 +527,14 @@ struct CellModel: Equatable {
         if info.degree != 0 { detail = "\(info.degree > 0 ? "+" : "−")\(abs(info.degree))º · " + detail }
         if info.status == .ready, let p = info.homePath, let part = SongStructure.section(path: p) { detail += " · " + part }
         tooltip = nil
+        if info.status == .ready, let n = session.lengthBeats(id) {
+            beats = n
+            let s = String(format: "%.1f s a %.5g BPM", n * 60 / session.bpm, session.bpm).replacingOccurrences(of: ".", with: ",")
+            let bars = n / 4
+            let whole = info.plan?.kind == .loop
+            let compases = bars == bars.rounded() ? " (\(Int(bars)) \(bars == 1 ? "compás" : "compases"))" : ""
+            length = whole ? "Dura \(Int(n)) tiempos\(compases), \(s)" : "Dura \(s)"
+        }
         if let plan = info.plan, let a = info.analysis {
             // Breve: lo demás está en «Copiar análisis (JSON)» y en «Mostrar en el Finder».
             let kind = [plan.kind == .loop ? "Loop" : "One-shot",
@@ -528,7 +542,8 @@ struct CellModel: Equatable {
                         a.key.map { "tono \($0.key.short)" } ?? a.pitch.map { "nota \($0.note)" }]
             let density = a.notesPerBeat.map { "\n" + String(format: "Intensidad: nivel %.1f LUFS y %.1f notas por tiempo", a.loudness ?? -99, $0).replacingOccurrences(of: ".", with: ",") } ?? ""
             let real = info.variantIndex.map { ($0 == 0 ? "\nReal o clon: suena el real; clones, " + info.variants.dropFirst().map { "«\(VariantMark.title($0.label))»" }.joined(separator: ", ") : "\nReal o clon: suena «\(VariantMark.title(info.variants[$0].label))»; el real es «\(SlotInfo.shortName((info.variants[0].path as NSString).lastPathComponent, title: title))»") } ?? "\nReal o clon: el sonido real; este clip no tiene clones"
-            tooltip = kind.compactMap { $0 }.joined(separator: " · ") + "\nAjuste: \(plan.pitchReason)" + density + real
+            let duration = length.map { "\n" + $0 } ?? ""
+            tooltip = kind.compactMap { $0 }.joined(separator: " · ") + duration + "\nAjuste: \(plan.pitchReason)" + density + real
             if info.provisional {
                 tooltip? += "\nAún se está preparando: suena el original, a tempo pero sin cambiar de tono."
             }
@@ -544,7 +559,7 @@ extension CellModel {
         case .loading: return "«\(name)» se está cargando."
         case .failed: return "No se ha podido cargar «\(name)». Clic: elegir otro audio."
         case .ready:
-            return "«\(name)»" + (playing ? ", sonando." : ".") + " Clic: lanzarlo a compás; sustituye al que suene en su columna. Clic derecho: más opciones."
+            return "«\(name)»" + (playing ? ", sonando." : ".") + " Clic: lanzarlo a compás; sustituye al que suene en su columna. Clic derecho: más opciones." + (filtered ? " Apagado por el filtro de compases." : "")
         }
     }
 }
@@ -565,9 +580,19 @@ struct SlotCell: View, Equatable {
         a.model == b.model && a.id == b.id && a.selected == b.selected && a.scale == b.scale && a.deck == b.deck
     }
 
-    var body: some View {
+    @ViewBuilder private var progress: some View {
+        if model.status == .ready, model.beats > 0 {
+            ClipProgressBar(session: app.visibleSession, id: id, beats: model.beats, playing: model.playing, queued: model.queued)
+                .padding(.top, 3).contentShape(Rectangle()) // es fina: más sitio para el ratón
+                .lgHelp(ClipProgressBar.help(playing: model.playing, queued: model.queued), more: model.length)
+                .lgManual("avance")
+        }
+    }
+
+    /// La casilla pintada; en `body`, lo que hace con el ratón.
+    private var face: some View {
         let session = app.visibleSession
-        HStack(spacing: 6) {
+        return HStack(spacing: 6) {
             if model.status == .ready {
                 Image(systemName: "play.fill")
                     .font(.lg(size: 8))
@@ -577,10 +602,16 @@ struct SlotCell: View, Equatable {
                 Text(model.status == .empty ? "" : model.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text(model.detail)
-                    .font(.lg(size: 9).monospacedDigit())
-                    .foregroundColor(model.playing ? Color.black.opacity(0.65) : Palette.secondary)
-                    .lineLimit(1)
+                Group {
+                    if model.playing || model.queued {
+                        ClipCountText(session: session, live: session.live, id: id, detail: model.detail)
+                    } else {
+                        Text(model.detail)
+                    }
+                }
+                .font(.lg(size: 9).monospacedDigit())
+                .foregroundColor(model.playing ? Color.black.opacity(0.65) : Palette.secondary)
+                .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -598,9 +629,16 @@ struct SlotCell: View, Equatable {
                 .stroke(model.queued ? Palette.queued : (dropTarget ? Palette.text : .clear), lineWidth: 1.5)
         )
         .overlay { if selected { SelectedMark() } }
+        .overlay(alignment: .bottom) { progress }
         .clipShape(RoundedRectangle(cornerRadius: 3))
         .overlay(SliceArmMark(armed: model.armed, inPads: model.inPads, cornerRadius: 3, compact: true))
-        .keyHint(.clip(track: id.track, scene: id.scene))
+        // Por encima de la barra de avance.
+        .overlay(alignment: .bottomTrailing) { KeyHint(.clip(track: id.track, scene: id.scene)).padding(2).padding(.bottom, lgs(4)) }
+    }
+
+    var body: some View {
+        let session = app.visibleSession
+        face
         // Para el «menú de un clip» del teclado: sale pegado a la casilla.
         .lgAnchor("slot.\(id.track).\(id.scene)")
         .overlay(alignment: .topTrailing) {
@@ -626,6 +664,7 @@ struct SlotCell: View, Equatable {
                 .lgManual("clones")
             }
         }
+        .opacity(model.filtered && !model.playing && !model.queued ? 0.28 : 1)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture {
@@ -733,6 +772,73 @@ struct SlotCell: View, Equatable {
            let text = String(data: data, encoding: .utf8) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+}
+
+/// «5/16 · quedan 12 · vuelta 2», delante de lo de siempre. Se redibuja sola, sin la casilla.
+struct ClipCountText: View {
+    let session: SessionController
+    @ObservedObject var live: LiveState
+    let id: SlotID
+    let detail: String
+
+    var body: some View { Text(Self.count(session, id).map { "\($0) · \(detail)" } ?? detail) }
+
+    static func count(_ session: SessionController, _ id: SlotID) -> String? {
+        let q = session.queuedSlot[id.track], wait = session.wait(track: id.track)
+        guard let c = session.clock(id) else { return q == id.scene ? wait.map { "entra en \($0.left)" } : nil }
+        let at = pad(c.beat, c.total) + "/\(c.total)"
+        if let wait { return at + (q == id.scene ? " · reinicia en " : " · sale en ") + "\(wait.left)" }
+        guard session.slot(id).plan?.kind == .loop else { return at }
+        return at + (c.left == 1 ? " · queda " : " · quedan ") + pad(c.left, c.total) + " · vuelta \(c.lap)"
+    }
+
+    /// Con el ancho del número mayor: el texto no baila al pasar de 9 a 10.
+    private static func pad(_ n: Int, _ top: Int) -> String {
+        String(repeating: "\u{2007}", count: max(0, String(top).count - String(n).count)) + "\(n)"
+    }
+}
+
+/// La barra de abajo del clip: una rayita por compás (por tiempo, si dura uno solo) y lo que va sonando.
+struct ClipProgressBar: View {
+    /// Veces por segundo que se mueve.
+    nonisolated(unsafe) static var fps = 30.0
+    let session: SessionController
+    let id: SlotID
+    let beats: Double
+    let playing: Bool
+    let queued: Bool
+
+    static func help(playing: Bool, queued: Bool) -> String {
+        "Barra de avance: por dónde va el clip. Cada rayita es un compás, o un tiempo si dura solo uno."
+            + (playing ? " El texto dice el tiempo que suena, los que quedan y la vuelta." : queued ? " En naranja, lo que falta para que entre." : " Se llena cuando suena.")
+    }
+
+    var body: some View {
+        Group {
+            if playing || queued {
+                TimelineView(.periodic(from: .now, by: 1 / Self.fps)) { _ in
+                    bar(playing ? session.clock(id)?.fraction ?? 0 : session.wait(track: id.track)?.fraction ?? 0)
+                }
+            } else {
+                bar(0)
+            }
+        }
+        .frame(height: lgs(4))
+    }
+
+    private func bar(_ f: Double) -> some View {
+        let base = playing ? Color.black.opacity(0.22) : Color.lgVeil(0.08)
+        let fill = playing ? Color.black.opacity(0.72) : Palette.queued
+        let tick = playing ? Palette.playing : Color.lgVeil(0.3)
+        let step = beats > 4 ? 4.0 : 1.0
+        return Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(base))
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width * f, height: size.height)), with: .color(fill))
+            for b in stride(from: step, to: beats - 0.01, by: step) {
+                ctx.fill(Path(CGRect(x: (size.width * b / beats).rounded() - 0.5, y: 0, width: 1, height: size.height)), with: .color(tick))
+            }
         }
     }
 }

@@ -22,6 +22,11 @@ public enum ReleaseNotes {
 
     /// Lo propio del Mac (lo del núcleo sale en las notas del iPad, con su versión del Mac).
     public static let mac: [Entry] = [
+        Entry(id: "v53", mac: "v53", date: "26-12-2026 09:52", items: [
+            "Barra de avance en cada clip: se llena mientras suena, con una rayita por compás. Al lado del tempo pone por qué tiempo va, cuántos quedan y qué vuelta es: «5/16 · quedan 12 · vuelta 2».",
+            "Lo que espera a su compás dice cuánto falta («entra en 3»), y lo que va a ser sustituido, también («sale en 3»).",
+            "Filtro por compases (⌃0), encima de la parrilla: elige 1, 2 o 4 y los demás clips se apagan. Las escenas, las partes y AUTO usan solo los que quedan.",
+        ]),
         Entry(id: "v52", mac: "v52", date: "26-12-2026 09:27", items: [
             "Clips ordenados de verdad: en cada columna, arriba lo más suave y abajo lo más fuerte y lleno. Antes solo contaban los golpes, y mal. Ahora cuenta también lo fuerte que se oye.",
             "MANUAL (⌘7): el libro del programa, con índice y buscador. Cada globo de ayuda lleva abajo un enlace a su apartado; esc vuelve a donde estabas.",

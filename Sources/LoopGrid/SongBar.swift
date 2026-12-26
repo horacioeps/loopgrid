@@ -29,6 +29,7 @@ struct SongBar: View {
                 .lgHelp("Lanza un clip de esta parte en cada pista. Otra vez: otra combinación de la misma parte")
             }
             VariantBar(session: session).padding(.leading, 8).lgManual("clones")
+            BarsBar(session: session).padding(.leading, 8).lgManual("filtro")
             Spacer(minLength: 0)
             Button { model.exportToLive(onlySounding: true) } label: {
                 HStack(spacing: 4) {
@@ -44,7 +45,7 @@ struct SongBar: View {
             GridKeysButtons().lgManual("selec")
         }
         .contentShape(Rectangle())
-        .lgHelpArea("Las partes de la canción (intro, estrofa…), el selector de sonido real o clonado y lo que se hace con los clips.")
+        .lgHelpArea("Las partes de la canción (intro, estrofa…), el selector de sonido real o clonado, el filtro por compases y lo que se hace con los clips.")
         .lgManual("partes")
         .font(.lg(size: 11, weight: .semibold))
         .frame(height: lgs(22))
