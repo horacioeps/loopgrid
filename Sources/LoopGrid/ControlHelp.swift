@@ -84,6 +84,26 @@ enum ControlHelp {
         "gen.bars": "How many bars each step of the route lasts. Each click changes the value.",
         "gen.stop": "Stops the route. What's playing keeps playing.",
         "gen.route.": "Plays this route: goes from one landscape to the next, fading between them.",
+        // Arrange
+        "arr.play": "Plays the arrangement from the chosen block, or from the beginning, and stops at the end. While it plays: stops following it, and what's playing keeps playing.",
+        "arr.now": "Adds a block with the clips that are playing now.",
+        "arr.four": "Adds the best suggestion four times in a row, each one from the previous one.",
+        "arr.more": "Looks for other ways to go on, without repeating these.",
+        "arr.undo": "Undoes the last change to the arrangement.",
+        "arr.audio": "Writes the whole arrangement to a WAV in Music › LoopGrid › Compartidos, without playing it.",
+        "arr.prev": "Chooses the previous block.",
+        "arr.next": "Chooses the next block. After the last one, none: what you add goes at the end.",
+        "arr.bars": "How many bars the chosen block lasts. Each click changes the value.",
+        "arr.left": "Swaps the chosen block with the previous one.",
+        "arr.right": "Swaps the chosen block with the next one.",
+        "arr.copy": "Puts a copy of the chosen block after it.",
+        "arr.delete": "Removes the chosen block. Undo brings it back.",
+        // Sample
+        "mic.rec": "Records. With the music playing, it waits for the next bar and stops by itself; with “Free”, press again to stop.",
+        "mic.bars.": "How long the recording is. Free: until you stop it.",
+        "mic.track": "Which column the recording goes to. Each click changes it.",
+        "mic.launch": "Whether the recording starts playing as soon as it is ready.",
+        "mic.song": "Separates the last recording into instruments and makes a session with its loops. It takes two or three minutes and stays on this Mac.",
         // Mac + iPad
         "link.auto": "LoopGrid decides what the Launch Control controls: the iPad if it is connected by cable with a song open and the Mac isn't playing; otherwise, this Mac.",
         "link.mac": "The Launch Control always controls this Mac.",
@@ -150,6 +170,7 @@ enum ControlHelp {
         case .pads: return "PADS: play the drums with the mouse or the keyboard, record patterns and learn with lessons."
         case .scratch: return "SCRATCH: drag a clip that's playing as if it were a record."
         case .scapes: return "LANDSCAPES: combinations of clips ready to play with one click: the ones each song brings, the ones you have already played and new ones."
+        case .library: return "LIBRARY: your processed songs: where each clip comes from, which songs sound alike and which clips of two songs go together."
         case .news: return "WHAT'S NEW: what each version brings, with boxes to tick off what you have already tried."
         case .manual: return "MANUAL: the program's book, with everything explained slowly. The help bubbles lead to their section."
         case .wiring: return "CONNECTIONS: a map of what's connected to this Mac, how it's connected, with which version and how long it takes."

@@ -87,6 +87,9 @@ struct ContentView: View {
             } else if model.page == .wiring {
                 WiringPage(wiring: model.wiring).lgManual("conexiones")
                     .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
+            } else if model.page == .library {
+                LibraryPage(model: model, lib: model.library).lgManual("libreria")
+                    .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
             } else if model.page == .manual {
                 ManualPage(model: model, ui: model.manual).lgManual("ayuda")
                     .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
@@ -160,6 +163,7 @@ struct ContentView: View {
     @ViewBuilder private var topRight: some View {
         SuggestToggle().lgManual("y-ahora")
         VoiceButton(voice: model.voice).lgManual("voz")
+        SampleButton(model: model, mic: model.visibleSession.mic).lgManual("samplear")
         ShareButton(model: model).lgManual("compartir")
         TabletButton(tablet: model.tablet).lgManual("tableta")
         TextSizeControl().lgManual("ajustes")
@@ -244,7 +248,7 @@ struct SegmentedLG<T: Hashable>: View {
     }
 }
 
-/// CLIPS (grid and mixer), PADS (finger drumming), SCRATCH, LANDSCAPES, WHAT'S NEW, CONNECTIONS and MANUAL. ⌘1 to ⌘7.
+/// CLIPS (grid and mixer), PADS (finger drumming), SCRATCH, LANDSCAPES, LIBRARY (⌘8), WHAT'S NEW, CONNECTIONS and MANUAL. ⌘1 to ⌘7.
 struct PageSwitch: View {
     @ObservedObject var model: AppModel
 
@@ -254,13 +258,14 @@ struct PageSwitch: View {
     }
 
     private var picker: some View {
-        SegmentedLG(items: [("CLIPS", .clips), ("PADS", .pads), ("SCRATCH", .scratch), ("LANDSCAPES", .scapes), ("WHAT'S NEW", .news), ("CONNECTIONS", .wiring), ("MANUAL", .manual)],
+        SegmentedLG(items: [("CLIPS", .clips), ("PADS", .pads), ("SCRATCH", .scratch), ("LANDSCAPES", .scapes), ("LIBRARY", .library), ("WHAT'S NEW", .news), ("CONNECTIONS", .wiring), ("MANUAL", .manual)],
                     selection: Binding(get: { model.page }, set: { $0 == .manual ? model.openManual() : (model.page = $0) }), help: ControlHelp.page)
         .background {
             Button("") { model.page = .clips }.keyboardShortcut("1").hidden()
             Button("") { model.page = .pads }.keyboardShortcut("2").hidden()
             Button("") { model.page = .scratch }.keyboardShortcut("3").hidden()
             Button("") { model.page = .scapes }.keyboardShortcut("4").hidden()
+            Button("") { model.page = .library }.keyboardShortcut("8").hidden()
             Button("") { model.page = .news }.keyboardShortcut("5").hidden()
             Button("") { model.page = .wiring }.keyboardShortcut("6").hidden()
             Button("") { model.openManual() }.keyboardShortcut("7").hidden()

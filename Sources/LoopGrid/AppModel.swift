@@ -55,7 +55,7 @@ final class AppModel: ObservableObject {
 
     /// Window page: the grid (CLIPS), the drum pads (PADS), the record (SCRATCH)
     /// or what has played (LANDSCAPES).
-    enum Page { case clips, pads, scratch, scapes, news, wiring, manual }
+    enum Page { case clips, pads, scratch, scapes, library, news, wiring, manual }
     @Published var page = Page.clips {
         didSet {
             if page != .pads { player.releaseAll() }
@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
     let scapesUI = LandscapesUI()
     /// LANDSCAPES › Generate, voice commands, sharing a slice and WHAT'S NEW.
     let generateUI = GenerateUI()
+    /// LANDSCAPES › Arrange, LIBRARY and processing songs from here.
+    let arrangeUI = ArrangeUI()
+    let library = LibraryModel()
+    let songs = SongProcessor()
     let voice = VoiceListener()
     let share = ShareModel()
     /// The tablet as remote, through the browser (`TabletServer.swift`).
@@ -242,7 +246,21 @@ final class AppModel: ObservableObject {
         let list = files.filter { $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         // Only if it changes: each notice sends the whole state to the iPad.
-        if list != savedSessions { savedSessions = list }
+        guard list != savedSessions else { return }
+        let first = savedSessions.isEmpty
+        savedSessions = list
+        // A new song: the similarity index (and with it, the LIBRARY) catches up by itself.
+        if persist, !first { indexSoon() }
+    }
+
+    private var indexItem: DispatchWorkItem?
+
+    /// Half a minute later: the song's clips are still being written.
+    private func indexSoon() {
+        indexItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.session.suggest.library?.start(workers: 1) }
+        indexItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: item)
     }
 
     /// Watches the sessions folder: what `song_grid.py` (or the Finder) leaves there shows up in

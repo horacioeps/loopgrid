@@ -75,7 +75,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSMicrophoneUsageDescription</key><string>For voice commands. Nothing is recorded or saved.</string>
+  <key>NSMicrophoneUsageDescription</key><string>For voice commands, which are not saved, and for Sample, which records only when you press Record.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>To understand voice commands. They are recognized on this Mac; nothing is sent out.</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
 </dict></plist>

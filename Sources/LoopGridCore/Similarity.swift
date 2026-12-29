@@ -156,7 +156,7 @@ public enum Similarity {
             let r = tempoRelation(a, b)
             let pct = (r.stretch - 1) * 100
             if r.factor != 1 {
-                same.append("tempo \(r.factor > 1 ? "at half time" : "at double time") (\(Int(b.rounded())) ↔ \(Int(a.rounded())))")
+                same.append("tempo \(r.factor > 1 ? "at half time" : "at double time") (\(Int(b.rounded())) ↔ \(Int(a.rounded()))\(abs(pct) < 3 ? "" : ", stretched \(pct > 0 ? "+" : "")\(Int(pct.rounded()))%"))")
             } else if abs(pct) < 3 {
                 same.append("same tempo")
             } else {

@@ -28,7 +28,7 @@ private struct ScapesContent: View {
     @ObservedObject var ui: GenerateUI
 
     var body: some View {
-        if ui.on { GeneratePage(model: model, session: session, gen: session.generator, ui: ui).lgManual("generar") } else { played }
+        if ui.arrange { ArrangePage(model: model, session: session, arranger: session.arranger, scapes: scapes).lgManual("arreglo") } else if ui.on { GeneratePage(model: model, session: session, gen: session.generator, ui: ui).lgManual("generar") } else { played }
     }
 
     private var played: some View {

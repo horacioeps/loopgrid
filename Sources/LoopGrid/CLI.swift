@@ -4,7 +4,7 @@ import LoopGridCore
 /// Debug subcommands. Everything goes to stdout as readable text and also
 /// as JSON inside the output folder, to compare between runs.
 enum CLI {
-    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "clone-test", "search", "search-test", "column-map", "dupes", "dupes-test", "prepare-scapes", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "phones-test", "keys-test", "help-test", "lag-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
+    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "clone-test", "search", "search-test", "column-map", "dupes", "dupes-test", "prepare-scapes", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "phones-test", "keys-test", "help-test", "lag-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "create-test", "arrange", "song-map", "combos", "song-info", "open-music", "help"]
 
     static var cacheDir: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/LoopGrid", isDirectory: true)
@@ -348,6 +348,14 @@ enum CLI {
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
+            case "create-test":
+                // Arrangement, song map, combinations, song sheet and microphone.
+                let checks = CreateTest.run(outDir: cacheDir.appendingPathComponent("create-\(stamp())"))
+                printChecks(checks)
+                return checks.allSatisfy(\.pass) ? 0 : 1
+
+            case "arrange", "song-map", "combos", "song-info", "open-music": return try CreateCLI.run(command, rest)
+
             case "morph-test":
                 // MORPHING: the mixer's crossfade (fast) and, with --sesion, also from the
                 // Net and through the protocol (goes through the whole JOURNEY).
@@ -465,6 +473,12 @@ enum CLI {
       column-map SESSION.json TRACK [--index F]  map of a column: its clips, library candidates and transition scores
       dupes SESSION.json… | --todas [--umbral 0.8] [--pares F.json]   near-duplicate clips by column
       dupes-test [SESSION]   near-duplicate detector and “swap for a different one” with a v1 session
+      create-test                                arrangement, song map, combinations, song sheet, microphone and open music
+      arrange SESSION.json [--out X.wav]         the session's saved arrangement, to a WAV
+      song-map [SONG]                            which songs sound alike, and the nearest clips
+      combos SONG [SONG]                         the best combinations of clips, and why
+      song-info [SONG]                           its sheet: when, how and from which second each clip comes
+      open-music "trip hop" [--nc yes] [--get N] [--process yes]   music that may be cut and reused, with author and license
       keys-test [SESSION.json]                   Mac keyboard: one key per control, no repeats, letters on a Spanish keyboard and real key presses
       help-test [SESSION.json] [--png BUBBLE.png]  help bubble: 3 s with the mouse over the controls (without moving the real one)
       scapes-test                                LANDSCAPES: save, no duplicates, launch, score, splice, disk, protocol, JOURNEY, Next up and Net

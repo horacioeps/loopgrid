@@ -543,6 +543,47 @@ enum KeysTest {
         press(0)
         check("GENERATE · A goes back to the played ones", !model.generateUI.on)
         session.stopAll()
+
+        // Arrange: from nothing, landscape by landscape.
+        do {
+            let a = session.arranger
+            a.persist = false
+            a.use([])
+            press(0, .shift); let on = model.generateUI.arrange
+            a.suggest()
+            press(48); let one = a.blocks.count
+            press(8); let five = a.blocks.count
+            press(19); let six = a.blocks.count
+            check("ARRANGE · ⇧A opens, ⇥ accepts the first, C four more and 2 the second", on && one == 1 && five == 5 && six == 6, "\(one) \(five) \(six)")
+            press(38); let chosen = a.selected == a.blocks.last?.id
+            let bars0 = a.blocks.last?.bars; press(4); let bars1 = a.blocks.last?.bars
+            press(38, .shift); let moved = a.blocks.firstIndex { $0.id == a.selected }
+            press(2); let copied = a.blocks.count
+            press(51); let removed = a.blocks.count
+            press(32); let undone = a.blocks.count
+            check("ARRANGE · J chooses, H bars, ⇧J moves, D duplicates, ⌫ deletes and U undoes", chosen && bars0 != bars1 && moved == 4 && copied == 7 && removed == 6 && undone == 7,
+                  "\(bars0 ?? 0)→\(bars1 ?? 0) at \(moved ?? -1), \(copied) \(removed) \(undone)")
+            a.select(nil)
+            press(5); let playing = a.playing; press(5)
+            check("ARRANGE · G plays and stops following", playing && !a.playing)
+            press(0)
+            check("ARRANGE · A goes back", !model.generateUI.arrange)
+            a.use([])
+            session.stopAll()
+        }
+        // Library and Sample.
+        model.page = .library
+        let lib0 = model.library.view; press(9); let lib1 = model.library.view; press(9); press(9)
+        check("LIBRARY · V changes the view", lib0 == .songs && lib1 == .map && model.library.view == .songs)
+        do {
+            let mic = session.mic, bars0 = mic.bars, launch0 = mic.launches
+            press(35, .control); let opened = map.panel == .sample
+            press(20); let four = mic.bars; press(12); let track = mic.track; press(13)
+            check("SAMPLE · ⌃P opens, 3 is 4 bars, Q the column and W whether it plays", opened && four == 4 && track == 0 && mic.launches != launch0, "\(four) \(track ?? -1)")
+            press(KeyboardMap.escape)
+            check("SAMPLE · esc closes and nothing was recorded", map.panel == nil && mic.phase == .idle && mic.last == nil)
+            mic.bars = bars0; mic.track = nil; mic.launches = launch0
+        }
         model.page = .clips
 
         // TWO DECKS: another song on B, B's grid with the keyboard, crossfader, curve, key and mashup.

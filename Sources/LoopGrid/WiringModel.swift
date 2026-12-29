@@ -6,7 +6,7 @@ import Network
 
 extension AppModel.Page {
     /// Pages that do not belong to the song: no deck bar or its keys.
-    var isInfo: Bool { self == .news || self == .wiring || self == .manual }
+    var isInfo: Bool { self == .news || self == .wiring || self == .manual || self == .library }
 }
 
 /// CONNECTIONS: what is connected to this Mac. The data comes from what is already running (the iPad link, the

@@ -50,6 +50,7 @@ At the top is the bar: the session, the pages, the transport, the tempo, the key
 | WHAT'S NEW | ⌘5 | What each version brings, with boxes to tick off what you have tried |
 | CONNECTIONS | ⌘6 | A map of what is connected |
 | MANUAL | ⌘7 | This book |
+| LIBRARY | ⌘8 | Your processed songs: their sheet, which ones sound alike and which clips go together |
 
 You can also move from one to the next with ← and →. Changing pages does not stop the music.
 
@@ -267,6 +268,18 @@ Mark clips with ⌘-click, or with ⇥ and their keys. You can have one per trac
 ### ARM and SLICE {#trocear}
 
 **ARM** (Ñ) means the next clip you touch does not play: it is made ready, with a pair of scissors on it. **SLICE** cuts it at its hits and puts one slice on each pad. PADS opens and you can play the clip in a different order.
+
+### Sample the microphone {#samplear}
+
+⌃P opens Sample. It records a voice, an instrument or a noise and puts it in a cell as one more loop.
+
+1. Choose how many bars: 1, 2, 4 or 8. With “Free” it records until you stop it.
+2. Press ⏎. If the music is playing, it waits for the next bar and stops by itself.
+3. The recording goes to the first column with room, or to the one you choose with Q. If W is on, it starts playing on the next bar.
+
+Use headphones: with speakers, the microphone also picks up the music. The recordings stay on this Mac, in `Music/LoopGrid/Microphone`.
+
+For something longer, E processes the last recording like a song: it separates the instruments and makes a session with its loops. It takes two or three minutes.
 
 ## Real and clones {#clones}
 
@@ -531,6 +544,39 @@ The step with the ‡ sign is the hardest one on the route.
 
 A opens “Generate”: it combines your clips into new landscapes of the type you ask for (calm, groove, melodic, with vocals, full). Only the ones that reach the minimum score appear. “Find routes” looks for paths through several landscapes that go up, go down or make an arc.
 
+### Arrange {#arreglo}
+
+Arrange (⇧A) puts landscapes one after another until you have a whole song. Each track is a lane and time runs from left to right, as in a classic sequencer.
+
+You put the first one and LoopGrid proposes the next, dimmed at the end of the timeline. **⇥ accepts it**, and it proposes another. Below there are other ways to go on, each with its score and the reason:
+
+- **Build**: more energy. **Breakdown**: less. **Same energy**: something changes, but not the intensity. **Go back**: something that already played.
+- O looks for others. C adds four in a row.
+- W adds what is playing now. You can also click one of your landscapes, at the bottom.
+
+| Keys | What they do |
+|---|---|
+| J and K | Choose a block. What you add goes after it |
+| H | How many bars it lasts |
+| ⇧J and ⇧K | Move it |
+| D, ⌫ and U | Duplicate, delete and undo |
+| G | Play from the chosen block. If you launch something by hand, the grid obeys you too |
+| S | Save the whole song as audio, without playing it |
+
+The arrangement is saved by itself with the name of the session.
+
+## The library {#libreria}
+
+LIBRARY (⌘8) has the songs you have processed. V changes the view. The small ▶ listens to a clip alone, without touching the grid.
+
+- **Songs**: the sheet of each song. When it was processed, with what, at which tempo and key and, for each clip, the seconds of the original it was cut from. If it came from the internet with its license noted, that is there too.
+- **Map**: the songs whose clips sound alike are close together. Click a song and then one of its clips: below it you see the clips of other songs that sound most like it. “Put in grid” brings one to the open session. Only the last version of each song counts.
+- **Combine**: clips of two songs that go together, with a score and the reason. “Open as a grid” saves the best eight as a new session, one per scene. “On deck B” does the same without stopping what is playing.
+
+The score of a combination, from 0 to 100, looks at whether they share notes, how far they have to be stretched and transposed, whether there is only one bass and whether the attacks coincide. It avoids clashes; it does not know whether you will like it.
+
+It brings itself up to date about half a minute after a new song comes in.
+
 ## Several songs at once {#platos}
 
 LoopGrid has four decks. **A** leads: the others follow its tempo and its bar.
@@ -633,6 +679,8 @@ A song becomes a grid in three steps, with a separate program (`song_grid.py`):
 3. **Choose** eight per column that are truly different.
 
 If the song doesn't have eight different ones, variations are made and the name says so: slow, cymbals only, no bass, reversed, loose, with cuts…
+
+In the Terminal, `LoopGrid open-music "trip hop"` looks for music that may be cut and reused in ccMixter and the Internet Archive. With `--get 3 --process yes` it downloads the third one and makes its session. The author, the page and the license stay in its sheet, so that you can credit them.
 
 ### WHAT'S NEW {#novedades}
 

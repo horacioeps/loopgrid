@@ -232,12 +232,28 @@ enum UISnapshot {
             model.performGenerate("gen.kind.0")
             model.performGenerate("gen.routes")
         }
+        // --arrange: LANDSCAPES › Arrange (its saved arrangement, or five landscapes put one after another). --library songs|map|combine.
+        if rest.contains("--arrange") {
+            model.page = .scapes
+            model.generateUI.arrange = true
+            let a = model.session.arranger
+            a.persist = false
+            if a.blocks.isEmpty { a.suggest(); a.go(5) } else { a.suggest() }
+        }
+        if let v = CLI.option(rest, "--library") {
+            model.page = .library
+            model.library.view = LibraryModel.View(rawValue: v) ?? .songs
+            model.library.appear(model)
+            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } while (model.library.loading || model.library.combining || model.library.map.songs.isEmpty) && Date() < end
+            if v == "map", let s = model.library.song { model.library.clip = model.library.map.clips(s).first?.path }
+        }
         // --panel fx:N | tono | cuantizar | sesion: the window with that panel open on top.
         let panelBefore = KeyboardMap.shared.panel
         defer { KeyboardMap.shared.panel = panelBefore }
         if let v = CLI.option(rest, "--panel") {
             switch v {
             case "tono": KeyboardMap.shared.toggle(.tonic)
+            case "sample": KeyboardMap.shared.toggle(.sample)
             case "ajustes": KeyboardMap.shared.toggle(.settings)
             case "auriculares":
                 model.session.setPhones(1, true)

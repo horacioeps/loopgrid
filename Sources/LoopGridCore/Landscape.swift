@@ -279,7 +279,7 @@ public final class LandscapeRecorder: ObservableObject {
     /// Session of the landscapes (nil: don't save to disk).
     public private(set) var name: String?
     /// Tests and screenshots write nothing.
-    public var persist = true
+    public var persist = true { didSet { session.arranger.persist = persist } }
     /// A song with no landscapes gets ready-made ones (`LandscapePrep.swift`), once its clips are ready.
     public var prepares = false
     /// With this many landscapes or more, the song already has its own.
@@ -329,6 +329,7 @@ public final class LandscapeRecorder: ObservableObject {
         flush()
         travel.reset()
         session.generator.reset()
+        session.arranger.open(name, fresh: fresh)
         self.name = name
         let book = fresh ? nil : name.flatMap { Self.read(Self.url($0)) ?? ($0 == "Untitled" ? Self.read(Self.url("Sin título")) : nil) }
         scapes = book?.scapes ?? []
@@ -354,6 +355,7 @@ public final class LandscapeRecorder: ObservableObject {
         guard newName != name else { return }
         if name == nil { open(newName); return }
         name = newName
+        session.arranger.rename(newName)
         scheduleSave()
     }
 
@@ -381,7 +383,7 @@ public final class LandscapeRecorder: ObservableObject {
         }
         guard sig.contains(where: { $0 != nil }) else { return }
         // During a journey the steps aren't saved: they're just passing.
-        if travel.playing { savedThisSig = true; return }
+        if travel.playing || session.arranger.playing { savedThisSig = true; return }
         if let from = forceFrom {
             if now > forceUntil { forceFrom = nil } else if sig != from {
                 forceFrom = nil

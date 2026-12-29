@@ -93,11 +93,13 @@ final class KeyboardMap: ObservableObject {
         case settings
         /// HEADPHONES: the two outputs and what goes to each.
         case outputs
+        /// SAMPLE: the microphone into a cell.
+        case sample
         /// “Mac + iPad”: whom the Launch Control controls, and TOGETHER.
         case link
 
         enum ListKind: Hashable { case kit, lesson, travelFrom, travelTo, decks }
-        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share, tablet, settings, outputs }
+        enum Kind: Hashable { case fx, tonic, quantum, session, select, clipPick, slot, list, link, sequence, share, tablet, settings, outputs, sample }
         var kind: Kind {
             switch self {
             case .fx: return .fx
@@ -114,6 +116,7 @@ final class KeyboardMap: ObservableObject {
             case .tablet: return .tablet
             case .settings: return .settings
             case .outputs: return .outputs
+            case .sample: return .sample
             }
         }
 
@@ -137,6 +140,7 @@ final class KeyboardMap: ObservableObject {
             case .tablet: return "tablet"
             case .settings: return "settings"
             case .outputs: return "outputs"
+            case .sample: return "sample"
             }
         }
 
@@ -239,6 +243,7 @@ final class KeyboardMap: ObservableObject {
         put(.shift, 50, .ui("tablet"))      // ⇧<: the tablet as remote
         put(.option, 50, .ui("settings"))   // ⌥<: settings (also ⌘,)
         put(.control, 41, .ui("outputs"))   // ⌃Ñ: headphones
+        put(.control, 35, .ui("sample"))    // ⌃P: the microphone into a cell
         put(.shift, 125, .ui("deck.menu"))
         put(.shift, 126, .ui("deck.key"))
         put(.shift, 36, .ui("xfa.on"))      // ⇧⏎ auto crossfader; ⇧− the style; ⇧+ the bars
@@ -315,6 +320,16 @@ final class KeyboardMap: ObservableObject {
         return m
     }()
 
+    /// LANDSCAPES with “Arrange” in view.
+    static let arrangeTable: [Combo: Action] = {
+        var m: [Combo: Action] = [:]
+        for (mod, key, id) in uiArrangeKeys {
+            precondition(m[Combo(mod: mod, key: key)] == nil, "repeated key in Arrange: \(mod) \(key)")
+            m[Combo(mod: mod, key: key)] = .ui(id)
+        }
+        return m
+    }()
+
     /// The actions inside the panels (outer ones dim if a panel takes their key).
     static let panelActions: Set<Action> = Set(panelTables.values.flatMap { $0.values })
 
@@ -324,6 +339,7 @@ final class KeyboardMap: ObservableObject {
         for (c, a) in table where r[a] == nil || c.key == 36 { r[a] = c }
         for t in pageTables.values { for (c, a) in t where r[a] == nil || c.key == 36 { r[a] = c } }
         for (c, a) in generateTable where r[a] == nil { r[a] = c }
+        for (c, a) in arrangeTable where r[a] == nil { r[a] = c }
         for t in panelTables.values { for (c, a) in t where r[a] == nil || c.key == 36 { r[a] = c } }
         return r
     }()
@@ -464,7 +480,7 @@ final class KeyboardMap: ObservableObject {
             return press(action, event: event, model: model)
         }
         // The page's own (PADS, SCRATCH, LANDSCAPES) overrides that of CLIPS.
-        let page = model.page == .scapes && model.generateUI.on ? Self.generateTable : Self.pageTables[model.page]
+        let page = model.page == .scapes && model.generateUI.arrange ? Self.arrangeTable : model.page == .scapes && model.generateUI.on ? Self.generateTable : Self.pageTables[model.page]
         if let action = page?[combo], isOnScreen(action, model: model) {
             return press(action, event: event, model: model)
         }
@@ -560,7 +576,7 @@ final class KeyboardMap: ObservableObject {
     static let effectCycle: [EffectKind] = [.none] + EffectKind.selectable
 
     static let quanta: [Double] = [0, 1, 2, 4, 8]
-    static let pages: [AppModel.Page] = [.clips, .pads, .scratch, .scapes, .news, .wiring, .manual]
+    static let pages: [AppModel.Page] = [.clips, .pads, .scratch, .scapes, .library, .news, .wiring, .manual]
 
     func perform(_ action: Action, model: AppModel) {
         let session = model.session

@@ -13,6 +13,9 @@
 - **Moves by scale degrees.** Shift a clip up or down inside a scale (Dorian, Phrygian, flamenco…) and see how much of it stays in the scale.
 - **Sequences per column.** Type `1-1-3-4` and that track plays those clips in that order. It also suggests some.
 - **Landscapes.** Each combination that you play is saved as a “landscape”, with a score for every transition. LoopGrid also generates new ones by type and finds the smoothest routes between them.
+- **Arrange.** Build a whole song landscape by landscape: put the first one, LoopGrid proposes the next. It plays from beginning to end and is saved as audio.
+- **Library.** The sheet of each song, a map of which songs and clips sound alike, and combinations of clips from two songs, with a score and the reason. It reads the folders named `<song>_v1` in `~/Music/LoopGrid/Canciones`; the separate program that splits a recording into loops is not in this repository.
+- **Sample.** Record the microphone while the music plays; the take goes into a cell, cut to the bar.
 - **Morphing.** Real crossfades between two clips or two whole landscapes; if they are too different, it goes through others in between.
 - **AUTO.** It plays the session by itself, in phrases. You guide it (more, less, drop, break) and rate it with stars.
 - **Finger drumming.** 16 pads, recording with quantize and swing, note repeat, lessons, and any clip sliced into pads.
@@ -67,7 +70,7 @@ With the packaged app open, start Claude Code in this folder: `.mcp.json` alread
 | `ipad` | iPad and iPhone apps |
 | `hub` | Optional server to sync songs and share links |
 
-Code comments are in Spanish.
+Code comments are in English. The files that LoopGrid writes keep some field and folder names in Spanish.
 
 The tests render audio and measure it: that clips start on the beat, that crossfades keep their power, that nothing clicks or clips. The main ones:
 

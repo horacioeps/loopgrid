@@ -276,6 +276,8 @@ public enum SelfTest {
         out += SimilarTest.quick(outDir: outDir)
         // LANDSCAPES: save, no duplicates, launch, the score, the splice, the disk and the protocol.
         out += LandscapeTest.run(outDir: outDir)
+        // Arrangement, song map, combinations, song sheet, microphone and open music.
+        out += CreateTest.run(outDir: outDir.appendingPathComponent("create"))
         // Search with normal phrases: the interpreter alone (no index; the rest in `search-test`).
         out += SearchTest.parserChecks()
         return out

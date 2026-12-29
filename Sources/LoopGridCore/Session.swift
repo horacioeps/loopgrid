@@ -227,6 +227,10 @@ public final class SessionController: ObservableObject {
     public private(set) lazy var scapes = LandscapeRecorder(session: self)
     /// Landscapes invented with the session clips and paths between them.
     public private(set) lazy var generator = LandscapeGenerator(session: self)
+    /// ARRANGE: the song put together landscape by landscape (`Arranger`).
+    public private(set) lazy var arranger = Arranger(session: self)
+    /// SAMPLE: the microphone, into a cell (`MicSampler`).
+    public private(set) lazy var mic = MicSampler(session: self)
     /// Clip sequences per column (1-1-3-4).
     public private(set) lazy var sequences = ColumnSequencer(session: self)
     /// Crossfade between two clips of the same column.
@@ -879,6 +883,8 @@ public final class SessionController: ObservableObject {
         auto.tick(now: live.beat, playing: transportPlaying)
         scapes.tick(now: live.beat, playing: transportPlaying)
         sequences.tick(now: live.beat, playing: transportPlaying)
+        arranger.tick(now: live.beat, playing: transportPlaying)
+        mic.tick()
         mixer.drainRetired()
     }
 

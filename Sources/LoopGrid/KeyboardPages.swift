@@ -62,9 +62,11 @@ extension KeyboardMap {
             scapes.append((.shift, block[0][i], "scapes.nextTravel.\(i)"))
         }
         scapes.append((.none, 0, "gen.open"))
+        scapes.append((.shift, 0, "arr.open"))
         let news: [UIKey] = [(.none, 126, "news.up"), (.none, 125, "news.down"), (.none, 7, "news.tick"), (.none, 3, "news.filter")] // X F
         let manual: [UIKey] = [(.none, 126, "manual.up"), (.none, 125, "manual.down"), (.none, 3, "manual.find"), (.none, 5, "manual.file"), (.none, escape, "manual.back")] // F G esc
-        return [.pads: pads, .scratch: scratch, .scapes: scapes, .news: news, .manual: manual]
+        let library: [UIKey] = [(.none, 9, "lib.view")] // V
+        return [.library: library, .pads: pads, .scratch: scratch, .scapes: scapes, .news: news, .manual: manual]
     }()
 
     /// LANDSCAPES › Generate: A back · 1-6 type · J K min score · ↑ ↓ mark · L launch · S save ·
@@ -75,6 +77,16 @@ extension KeyboardMap {
         for i in 0..<6 { g.append((.none, block[0][i], "gen.kind.\(i)")) }
         for i in 0..<3 { g.append((.none, block[1][i], "gen.route.\(i)")) }
         return g
+    }()
+
+    /// LANDSCAPES › Arrange: A back · ⇥ accept the proposed one · 1-4 accept one of them · O others · C four more · W what is
+    /// playing · G play · J K choose a block · H bars · ⇧J ⇧K move it · D duplicate · ⌫ delete · U undo · S save as audio.
+    static let uiArrangeKeys: [UIKey] = {
+        var a: [UIKey] = [(.none, 0, "arr.close"), (.none, 48, "arr.accept"), (.none, 31, "arr.more"), (.none, 8, "arr.four"), (.none, 13, "arr.now"),
+                          (.none, 5, "arr.play"), (.none, 38, "arr.prev"), (.none, 40, "arr.next"), (.none, 4, "arr.bars"), (.shift, 38, "arr.left"),
+                          (.shift, 40, "arr.right"), (.none, 2, "arr.copy"), (.none, 51, "arr.delete"), (.none, 32, "arr.undo"), (.none, 1, "arr.audio")]
+        for i in 0..<4 { a.append((.none, block[0][i], "arr.next.\(i)")) }
+        return a
     }()
 
     static let uiPanelTables: [Panel.Kind: [UIKey]] = {
@@ -120,7 +132,10 @@ extension KeyboardMap {
         var out: [UIKey] = [(.none, 12, "out.main"), (.none, 13, "out.phones"), (.none, 44, "out.vol-"), (.none, 30, "out.vol+"),
                             (.none, 0, "out.align"), (.none, 6, "out.trim-"), (.none, 7, "out.trim+"), (.none, 51, "out.none")]
         for t in 0..<8 { out.append((.none, block[0][t], "out.track.\(t)")) }
-        return [.outputs: out, .select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share,
+        // SAMPLE: ⏎ records · 1-5 bars · Q column · W plays when ready · E as a song.
+        var mic: [UIKey] = [(.none, 36, "mic.rec"), (.none, 76, "mic.rec"), (.none, 12, "mic.track"), (.none, 13, "mic.launch"), (.none, 14, "mic.song")]
+        for i in MicSampler.barChoices.indices { mic.append((.none, block[0][i], "mic.bars.\(i)")) }
+        return [.sample: mic, .outputs: out, .select: select, .clipPick: pick, .slot: slot, .list: list, .link: link, .sequence: seq, .share: share,
                 .tablet: [(.none, 18, "tablet.on"), (.none, 8, "tablet.copy"), (.none, 45, "tablet.code")],   // 1 C N
                 .settings: [(.none, 0, "set.help"), (.none, 44, "set.delay-"), (.none, 30, "set.delay+"),            // A − +
                             (.none, 18, "set.text-"), (.none, 19, "set.text+"), (.none, 17, "set.hints"), (.none, 31, "set.sort")]]   // 1 2 T O
@@ -134,7 +149,7 @@ extension KeyboardMap {
         "pads.stepLeft", "pads.stepRight", "pads.stepUp", "pads.stepDown",
         "scapes.mark-", "scapes.mark+", "travel.intensity-", "travel.intensity+", "morph.left", "morph.right",
         "list.up", "list.down", "sel.amount0-", "sel.amount0+", "sel.amount1-", "sel.amount1+", "xf.left", "xf.right",
-        "gen.mark-", "gen.mark+", "news.up", "news.down", "manual.up", "manual.down",
+        "gen.mark-", "gen.mark+", "arr.prev", "arr.next", "news.up", "news.down", "manual.up", "manual.down",
     ]
 
     // MARK: - What is visible
@@ -156,7 +171,14 @@ extension KeyboardMap {
         if let i = Self.index(id, "song.") { return model.page == .clips && i < model.visibleSession.songSections.count }
         if id.hasPrefix("news.") { return model.page == .news }
         if id.hasPrefix("manual.") { return model.page == .manual }
+        if id.hasPrefix("lib.") { return model.page == .library }
+        if id.hasPrefix("arr.") {
+            guard model.page == .scapes else { return false }
+            if let i = Self.index(id, "arr.next.") { return model.generateUI.arrange && i < session.arranger.nexts.count }
+            return (id == "arr.open") != model.generateUI.arrange
+        }
         if id.hasPrefix("gen.") {
+            if model.generateUI.arrange { return false }
             guard model.page == .scapes else { return false }
             return id == "gen.open" ? !model.generateUI.on : id == "gen.stop" ? model.generateUI.on && session.scapes.travel.playing : model.generateUI.on
         }
@@ -255,6 +277,11 @@ extension KeyboardMap {
         if id == "settings" { toggle(.settings, model: model); return }
         if id == "outputs" { toggle(.outputs, model: model); return }
         if id.hasPrefix("out.") { model.performOutputs(id); return }
+        if id == "sample" { toggle(.sample, model: model); return }
+        if id.hasPrefix("mic.") { model.performSample(id); return }
+        if id == "arr.open" || id == "arr.close" { model.generateUI.arrange = id == "arr.open"; return }
+        if id.hasPrefix("arr.") { model.performArrange(id); return }
+        if id == "lib.view" { model.library.view = Self.cycle(LibraryModel.View.allCases, current: { $0 == model.library.view }) ?? .songs; return }
         if id.hasPrefix("set.") { model.performSetting(id); return }
         if id.hasPrefix("manual.") { model.performManual(id); return }
         if id.hasPrefix("net.") {

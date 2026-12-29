@@ -13,6 +13,8 @@ public final class SampleLibrary {
     /// “2143 samples” or “indexing 120/400”.
     public private(set) var status = "no index"
     public private(set) var updating = false
+    /// Asked for while it was updating: something new may have come in after it looked, so it goes round once more.
+    private var again = false
     /// Called on the main thread when the index changes.
     /// Notices that the index has changed: one per session (with TWO DECKS, A and B share it).
     private var observers: [() -> Void] = []
@@ -60,7 +62,7 @@ public final class SampleLibrary {
 
     /// Reads the saved index and updates it in the background.
     public func start(workers: Int = 1) {
-        guard !updating else { return }
+        guard !updating else { again = true; return }
         updating = true
         let url = indexURL, dirs = sessionDirs, folders = folders
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -76,6 +78,7 @@ public final class SampleLibrary {
                 guard let self else { return }
                 self.updating = false
                 self.install(index)
+                if self.again { self.again = false; self.start(workers: workers) }
             }
         }
     }

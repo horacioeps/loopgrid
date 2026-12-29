@@ -22,6 +22,16 @@ public enum ReleaseNotes {
 
     /// What is specific to the Mac (core changes are in the iPad notes, with their Mac version).
     public static let mac: [Entry] = [
+        Entry(id: "v63", mac: "v63", date: "29-12-2026 20:40", items: [
+            "Similar clips at double or half time also say how much is left to stretch, next to the tempo.",
+        ]),
+        Entry(id: "v62", mac: "v62", date: "29-12-2026 20:34", items: [
+            "Arrange (LANDSCAPES, ⇧A): build a whole song landscape by landscape. Put the first one, LoopGrid proposes the next and ⇥ accepts it. It plays from beginning to end and is saved as audio.",
+            "LIBRARY (⌘8) › Songs: the sheet of each song, with when it was processed and from which second of the original each clip comes.",
+            "LIBRARY › Map: which songs sound alike and, for each clip, the ones most like it in other songs. It brings itself up to date.",
+            "LIBRARY › Combine: clips of two songs that go together, with a score and the reason. Listen to them there, or open the best eight as a grid.",
+            "Sample (⌃P): records the microphone while the music plays and puts it in a cell, cut to the bar.",
+        ]),
         Entry(id: "v61", mac: "v61", date: "28-12-2026 15:18", items: [
             "Deck B is saved: ⌘S saves the session of the deck you are looking at. Quitting, or loading another song into B, warns you if it has unsaved changes. Decks C and D are still not saved.",
             "If the same song is on A and B, B is saved as another version, so neither overwrites the other.",

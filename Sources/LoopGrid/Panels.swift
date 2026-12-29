@@ -65,6 +65,7 @@ struct PanelLayer: View {
         case .tablet: return "tableta"
         case .settings: return "ajustes"
         case .outputs: return "auriculares"
+        case .sample: return "samplear"
         }
     }
 
@@ -83,6 +84,7 @@ struct PanelLayer: View {
         case .tablet: TabletPanel(model: model, tablet: model.tablet)
         case .settings: SettingsPanel(model: model, session: model.visibleSession)
         case .outputs: if let r = model.outputs { OutputsPanel(model: model, session: model.visibleSession, router: r) }
+        case .sample: SamplePanel(model: model, session: model.visibleSession, mic: model.visibleSession.mic, songs: model.songs)
         case .select: EmptyView()
         }
     }

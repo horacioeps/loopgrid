@@ -94,6 +94,7 @@ enum HelpTest {
                                "LANDSCAPES:", "WHAT'S NEW:", "CONNECTIONS:", "Share what", "Voice commands", "Larger text"]),
             ("PADS", .pads, ["Sound kit", "Metronome", "Swing", "REPEAT", "LOOP", "Clears the whole", "Lessons"]),
             ("LANDSCAPES", .scapes, ["New combinations", "All the landscapes on a map", "Help is on", "Song A:"]),
+            ("LIBRARY", .library, ["The sheet of each song", "Choose this song", "Listens to this clip alone", "Which stretch of the original", "The whole original"]),
             ("WHAT'S NEW", .news, ["Mark as tried", "Ticks or unticks"]),
             ("CONNECTIONS", .wiring, ["This Mac:", "The sound comes out here", "The color of the lines"]),
             ("MANUAL", .manual, ["Goes to the section", "Searches for words", "Goes back to the page"]),
@@ -125,6 +126,7 @@ enum HelpTest {
                                     ("effects", .fx(0), ["Reverb:", "How much effect", "Removes the effect"]),
                                     ("share", .share, ["Uploads the video", "The video comes out vertical"]),
                                     ("headphones", .outputs, ["Where the main sound comes out", "Sends this column", "the speakers wait for it", "Turns the headphones up"]),
+                                    ("sample", .sample, ["Records. With the music", "How long the recording is", "Which column the recording", "What comes in through"]),
                                     ("settings", .settings, ["The bubble takes longer", "Larger text", "always goes from less to more intensity"])] {
             KeyboardMap.shared.panel = panel
             pump(0.5)
@@ -152,7 +154,28 @@ enum HelpTest {
         let want = ["The step between #", "Landscape #", "The map.", "Solid line", "The color of each frame"]
         let none = want.filter { w in !red.keys.contains { $0.contains(w) } }
         check("Net: landscapes, lines, legend and background are explained", none.isEmpty, none.isEmpty ? "\(red.count) different help texts" : "missing \(none) of \(red.count)")
+        // Arrange, with blocks, and the other two views of the LIBRARY.
         model.scapesUI.mode = mode
+        s.arranger.persist = false
+        s.arranger.use([])
+        s.arranger.suggest(); s.arranger.go(3)
+        model.generateUI.arrange = true
+        func looks(_ name: String, _ want: [String]) {
+            pump(1)
+            let f = sweep(), missing = want.filter { w in !f.keys.contains { $0.contains(w) } }
+            check("\(name): the controls have help that leads to the manual", missing.isEmpty && badTopics.isEmpty, missing.isEmpty ? "\(f.count) different help texts \(badTopics.sorted().prefix(3))" : "missing \(missing) of \(f.count)")
+        }
+        looks("Arrange", ["Plays the arrangement", "What LoopGrid would put next", "Click: choose it", "Adds it,", "Undoes the last change"])
+        model.generateUI.arrange = false
+        s.arranger.use([])
+        model.page = .library
+        model.library.view = .map
+        looks("LIBRARY · Map", ["Most alike:", "the clips of other songs that sound most like"])
+        model.library.view = .combine
+        let ready = Date().addingTimeInterval(20)
+        repeat { pump(0.2) } while (model.library.combining || model.library.combos.isEmpty) && Date() < ready
+        looks("LIBRARY · Combine", ["The song to combine it with", "Listens to four bars", "From 0 to 100", "Saves a new session"])
+        model.library.view = .songs
         model.page = .clips
         pump(0.6)
 

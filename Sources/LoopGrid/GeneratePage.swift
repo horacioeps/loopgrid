@@ -5,21 +5,26 @@ import SwiftUI
 
 /// The GENERATE screen's own: marking with the keyboard (and whether it shows instead of played).
 final class GenerateUI: ObservableObject {
-    @Published var on = false
+    @Published var on = false { didSet { if on { arrange = false } } }
+    /// Arrange in view, instead of played or generated.
+    @Published var arrange = false { didSet { if arrange { on = false } } }
     @Published var marked: Int?
     /// While they are being invented: with many clips it takes a moment.
     @Published var working = false
 }
 
-/// LANDSCAPES › Ready | Generate.
+/// LANDSCAPES › Ready | Generate | Arrange.
 struct ScapesSwitch: View {
     @ObservedObject var ui: GenerateUI
 
     var body: some View {
         HStack(spacing: 6) {
-            SegmentedLG(items: [("Ready", false), ("Generate", true)], selection: $ui.on,
-                        help: { $0 ? "New combinations made with your session's clips, with a score." : "The ones the song brings and the ones you have already played." })
-            KeyHint(.ui(ui.on ? "gen.close" : "gen.open"))
+            SegmentedLG(items: [("Ready", 0), ("Generate", 1), ("Arrange", 2)],
+                        selection: Binding(get: { ui.arrange ? 2 : ui.on ? 1 : 0 }, set: { ui.on = $0 == 1; ui.arrange = $0 == 2 }),
+                        help: { ["The ones the song brings and the ones you have already played.", "New combinations made with your session's clips, with a score.",
+                                 "The whole song, landscape by landscape: you put one and LoopGrid proposes the next."][$0] })
+            KeyHint(.ui(ui.arrange ? "arr.close" : ui.on ? "gen.close" : "gen.open"))
+            if !ui.arrange { KeyHint(.ui("arr.open")) }
         }
     }
 }
