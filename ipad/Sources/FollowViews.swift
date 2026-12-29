@@ -2,18 +2,18 @@ import LoopGridCore
 import LoopGridRemote
 import SwiftUI
 
-/// SEGUIR (modo Autónomo): LoopGrid escucha por el micro la música que suena alrededor y se pone a
-/// su tempo y a su fase, como un DJ. El motor está en `LocalEngine` (`LiveListen` + `BeatFollower`).
+/// FOLLOW (Standalone mode): LoopGrid listens through the mic to the music around and matches
+/// its tempo and phase, like a DJ. The engine is in `LocalEngine` (`LiveListen` + `BeatFollower`).
 final class FollowModel: ObservableObject {
     @Published var mode: BeatFollower.Mode = .off
-    /// «Tempo y fase» o «solo tempo»: lo que hace el botón al encenderse.
+    /// “Tempo and phase” or “tempo only”: what the button does when turned on.
     @Published var phase = UserDefaults.standard.object(forKey: "followPhase") as? Bool ?? true {
         didSet { UserDefaults.standard.set(phase, forKey: "followPhase") }
     }
     @Published var status = BeatFollower.Status()
-    /// Por qué no escucha (sin permiso, sin micro…), o nil.
+    /// Why it isn't listening (no permission, no mic…), or nil.
     @Published var problem: String?
-    /// Lo pone `PadModel` mientras suena el modo Autónomo.
+    /// Set by `PadModel` while Standalone mode is playing.
     weak var engine: LocalEngine?
 
     var available: Bool { engine != nil }
@@ -29,7 +29,7 @@ final class FollowModel: ObservableObject {
         }
         problem = nil
         if mode != .off {
-            // Ya escucha: solo cambia lo que hace con ello.
+            // Already listening: only what it does with it changes.
             engine.setFollowMode(m)
             mode = m
             return
@@ -37,7 +37,7 @@ final class FollowModel: ObservableObject {
         LiveListen.requestPermission { [weak self] ok in
             guard let self else { return }
             guard ok else {
-                problem = "Sin permiso de micro (Ajustes › LoopGrid Pad › Micrófono)"
+                problem = "No permission for the mic (Settings › LoopGrid Pad › Microphone)"
                 return
             }
             do {
@@ -50,7 +50,7 @@ final class FollowModel: ObservableObject {
         }
     }
 
-    /// Pruebas (AutoTest): audio inyectado en lugar del micro.
+    /// Tests (AutoTest): audio injected instead of the mic.
     func startInjected(_ samples: [Float], rate: Double, mode m: BeatFollower.Mode) {
         guard let engine else { return }
         do {
@@ -59,7 +59,7 @@ final class FollowModel: ObservableObject {
         } catch { problem = "\(error)" }
     }
 
-    /// Se acabó el modo Autónomo (otra sesión, Mando…).
+    /// Standalone mode is over (another session, Remote…).
     func detach() {
         mode = .off
         status = BeatFollower.Status()
@@ -67,8 +67,8 @@ final class FollowModel: ObservableObject {
     }
 }
 
-/// Botón SEGUIR de la barra: tocar enciende o apaga; la flecha elige «tempo y fase» o «solo tempo».
-/// Encendido enseña el BPM de fuera, la confianza y un punto que late con cada golpe de fuera.
+/// FOLLOW button on the bar: tap turns it on or off; the arrow picks “tempo and phase” or “tempo only”.
+/// When on it shows the outside BPM, the confidence and a dot that pulses on each outside beat.
 struct FollowButton: View {
     @ObservedObject var follow: FollowModel
     var compact = false
@@ -93,7 +93,7 @@ struct FollowButton: View {
                                 .foregroundColor(on ? .black.opacity(0.7) : PadColor.secondary)
                         }
                     } else {
-                        Text("SEGUIR").font(.lg(size: 12, weight: .heavy))
+                        Text("FOLLOW").font(.lg(size: 12, weight: .heavy))
                     }
                 }
                 .lgFit()
@@ -104,17 +104,17 @@ struct FollowButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
             Menu {
-                Picker("Qué hace", selection: Binding(get: { follow.phase }, set: { v in
+                Picker("What it does", selection: Binding(get: { follow.phase }, set: { v in
                     follow.phase = v
                     if follow.mode != .off { follow.set(v ? .phase : .tempo) }
                 })) {
-                    Text("Tempo y fase").tag(true)
-                    Text("Solo tempo").tag(false)
+                    Text("Tempo and phase").tag(true)
+                    Text("Tempo only").tag(false)
                 }
                 if let p = follow.problem { Text(p) }
                 if on {
-                    Text(String(format: "Ida y vuelta %.0f ms%@", st.roundTripMs, st.echoMeasured ? " (medida)" : " (del sistema)"))
-                    Text(String(format: "Lo de fuera: %.0f %% de lo que oye el micro", st.externalShare * 100))
+                    Text(String(format: "Round trip %.0f ms%@", st.roundTripMs, st.echoMeasured ? " (measured)" : " (from the system)"))
+                    Text(String(format: "Outside sound: %.0f%% of what the mic hears", st.externalShare * 100))
                 }
             } label: {
                 Image(systemName: follow.problem != nil ? "exclamationmark.triangle" : "chevron.down")
@@ -133,14 +133,14 @@ struct FollowButton: View {
     }
 
     private func caption(_ st: BeatFollower.Status) -> String {
-        if st.lost { return st.bpm > 0 ? "perdido · se queda" : "escuchando…" }
-        let c = "\(Int((st.confidence * 100).rounded())) %"
+        if st.lost { return st.bpm > 0 ? "lost · holding" : "listening…" }
+        let c = "\(Int((st.confidence * 100).rounded()))%"
         guard follow.mode == .phase, st.locked else { return c }
         return c + String(format: " · %+.0f ms", st.phaseErrorMs)
     }
 }
 
-/// Lo que SEGUIR añade al motor del iPad: el oído, el acople y su reloj (30 veces por segundo).
+/// What FOLLOW adds to the iPad engine: the ear, the lock and its clock (30 times a second).
 final class FollowRig {
     let listen: LiveListen
     let follower: BeatFollower
@@ -153,15 +153,15 @@ final class FollowRig {
 }
 
 extension LocalEngine {
-    /// Enciende el micro y el acople. `onStatus` recibe el estado en el hilo principal.
+    /// Turns on the mic and the lock. `onStatus` receives the state on the main thread.
     func startFollow(_ mode: BeatFollower.Mode, inject: [Float]? = nil, injectRate: Double = 48000,
                      onStatus: @escaping (BeatFollower.Status) -> Void) throws {
         stopFollow()
-        // SEGUIR mueve el plato A, que manda en el tempo y la fase (el B le sigue).
+        // FOLLOW moves deck A, which leads tempo and phase (B follows it).
         let session = deckA
         let listen = LiveListen(mixer: session.mixer)
-        // El tempo de la sesión al encender decide entre doble y mitad (y no se mueve después,
-        // para que el acople no arrastre al detector).
+        // The session tempo at switch-on decides between double and half (and doesn't move afterwards,
+        // so that the lock doesn't drag the detector).
         listen.preferredBpm = session.bpm
         try listen.start(inject: inject, injectRate: injectRate)
         let follower = BeatFollower(mixer: session.mixer, sessionBpm: { session.bpm }, setSessionBpm: { session.setBpm($0) })
@@ -174,7 +174,7 @@ extension LocalEngine {
         RunLoop.main.add(timer, forMode: .common)
         rig.timer = timer
         followRig = rig
-        trace("seguir", "encendido", ["mode": mode.rawValue, "bpm": session.bpm])
+        trace("seguir", "on", ["mode": mode.rawValue, "bpm": session.bpm])
     }
 
     func setFollowMode(_ mode: BeatFollower.Mode) { followRig?.follower.mode = mode }
@@ -185,11 +185,11 @@ extension LocalEngine {
         rig.follower.mode = .off
         rig.listen.stop()
         followRig = nil
-        trace("seguir", "apagado")
+        trace("seguir", "off")
     }
 
-    /// Antes de lanzar con el transporte parado: si fuera hay ritmo enganchado, arrancar de forma
-    /// que lo lanzado entre en el siguiente «uno» de fuera.
+    /// Before launching with the transport stopped: if there is a locked rhythm outside, start so
+    /// that what is launched comes in on the next outside “one”.
     func followBeforeLaunch(_ command: RemoteCommand) {
         guard let rig = followRig else { return }
         switch command {
@@ -200,7 +200,7 @@ extension LocalEngine {
         }
     }
 
-    /// AutoTest: compás sintético (bombo en 1 y 3, caja en 2 y 4, charles en corcheas) a `bpm`.
+    /// AutoTest: synthetic bar (kick on 1 and 3, snare on 2 and 4, hi-hat in eighths) at `bpm`.
     static func testBeat(bpm: Double, seconds: Double, rate: Double = 48000) -> [Float] {
         let spb = rate * 60 / bpm
         let n = Int(seconds * rate)

@@ -1,21 +1,21 @@
 import AVFoundation
 import Foundation
 
-/// Preescucha: un sample de la librería suena suelto, en bucle, al tempo y en la tonalidad de
-/// la sesión, sin entrar en la parrilla. Va por su propio reproductor de AVAudioEngine junto al
-/// mezclador de LoopGrid (no toca el hilo de audio del mezclador). Si el transporte suena,
-/// entra en el siguiente compás.
+/// Pre-listen: a library sample plays on its own, looped, at the tempo and in the key of
+/// the session, without entering the grid. It runs on its own AVAudioEngine player beside the
+/// LoopGrid mixer (does not touch the mixer's audio thread). If the transport is playing,
+/// it comes in on the next bar.
 public final class ClipPreview {
     private let engine: AVAudioEngine
     private let player = AVAudioPlayerNode()
     private let pitch = AVAudioUnitTimePitch()
     private var connectedFormat: AVAudioFormat?
     private var token = 0
-    /// El que suena (o está cargando).
+    /// The one playing (or loading).
     public private(set) var playingPath: String?
-    /// Se llama en el hilo principal cuando empieza o para.
+    /// Called on the main thread when it starts or stops.
     public var onChange: (() -> Void)?
-    /// Volumen de la preescucha (0...1).
+    /// Pre-listen volume (0...1).
     public var volume: Float = 0.75 { didSet { player.volume = volume } }
 
     public init(engine: AVAudioEngine) {
@@ -26,7 +26,7 @@ public final class ClipPreview {
         player.volume = volume
     }
 
-    /// Semitonos que LoopGrid movería el clip para la tonalidad de la sesión (misma escala = 0).
+    /// Semitones LoopGrid would move the clip to the session key (same scale = 0).
     public static func semitones(from: MusicalKey?, to: MusicalKey) -> Int {
         guard let from else { return 0 }
         let a = from.mode == .minor ? from.tonic + 3 : from.tonic
@@ -34,8 +34,8 @@ public final class ClipPreview {
         return shortestShift(b - a)
     }
 
-    /// Lee hasta 30 s del fichero fuera del hilo principal y lo pone en bucle.
-    /// `beat`: posición del transporte en tiempos (nil si está parado), para entrar a compás.
+    /// Reads up to 30 s of the file off the main thread and loops it.
+    /// `beat`: transport position in beats (nil if stopped), to come in on the bar.
     public func play(_ f: SampleFeatures, url: URL, bpm: Double, key: MusicalKey, beat: Double?) {
         token += 1
         let mine = token
@@ -57,7 +57,7 @@ public final class ClipPreview {
             }
             let fmt = file.processingFormat
             var frames = min(file.length, AVAudioFramePosition(30 * fmt.sampleRate))
-            // Un loop entero: lo que dicen sus tiempos, para que el bucle cierre.
+            // A whole loop: what its beats say, so that the loop closes.
             if let beats, let src = f.bpm, src > 0 {
                 frames = min(frames, AVAudioFramePosition((beats * 60 / src * fmt.sampleRate).rounded()))
             }
@@ -80,7 +80,7 @@ public final class ClipPreview {
                 if !self.engine.isRunning { try? self.engine.start() }
                 var when: AVAudioTime?
                 if let beat, bpm > 0 {
-                    // Al siguiente compás (de 4), contando la salida que aún no ha sonado.
+                    // To the next bar (of 4), counting the output not yet played.
                     let wait = (ceil(beat / 4 + 1e-6) * 4 - beat) * 60 / bpm
                     if wait > 0.02 {
                         when = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: wait))

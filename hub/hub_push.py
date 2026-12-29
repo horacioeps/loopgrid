@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""Sube la librería de LoopGrid del Mac al HUB (por la API, con el token del Mac).
+"""Uploads the Mac's LoopGrid library to the HUB (through the API, with the Mac's token).
 
-    LOOPGRID_HUB_TOKEN=... python3 hub_push.py                 # todo: Canciones, Sesiones, Impro
-    python3 hub_push.py --dry-run                              # qué subiría, sin subir
-    python3 hub_push.py --url http://127.0.0.1:8796 --library DIR   # pruebas
+    LOOPGRID_HUB_TOKEN=... python3 hub_push.py                 # everything: Canciones, Sesiones, Impro
+    python3 hub_push.py --dry-run                              # what it would upload, without doing it
+    python3 hub_push.py --only "sunday (v1)" "naviamente (v1)" # only those sessions and their songs
+    python3 hub_push.py --url http://127.0.0.1:8796 --library DIR   # tests
 
-El token sale de LOOPGRID_HUB_TOKEN o, si no está, de esa clave en ~/.config/loopgrid/hub.env.
+The token comes from LOOPGRID_HUB_TOKEN or, if not set, from that key in ~/.config/loopgrid/hub.env.
 
-Qué va a dónde en el hub:
+What goes where in the hub:
     ~/Music/LoopGrid/Canciones/<c>/<f>  → canciones/<c>/<f>
     ~/Music/LoopGrid/Impro/<f>          → impro/<f>
-    ~/Music/LoopGrid/<Otra>/…           → otros/<Otra>/…        (solo lo que usan las sesiones)
-    cualquier otra ruta (Ableton…)      → externos/<nombre> [<huella>].<ext>   (ídem)
-    ~/Music/LoopGrid/Sesiones/<s>.json  → sesiones/<s>.json, en una copia con las rutas cambiadas
-                                          a las del hub; los originales no se tocan
+    ~/Music/LoopGrid/<Otra>/…           → otros/<Otra>/…        (only what the sessions use)
+    any other path (Ableton…)           → externos/<nombre> [<huella>].<ext>   (same)
+    ~/Music/LoopGrid/Sesiones/<s>.json  → sesiones/<s>.json, in a copy with the paths changed
+                                          to the hub ones; the originals are not touched
 
-La huella de «externos» es la misma que usa el iPad para nombrar lo que copia del Mac
-(sha256 de la ruta del Mac, 12 bytes), y cada sesión lleva en «hub.origen» la ruta del Mac de
-cada fichero: así el iPad guarda lo del hub en el mismo sitio que lo copiado del Mac y no
-duplica nada.
+The «externos» hash is the same one the iPad uses to name what it copies from the Mac
+(sha256 of the Mac path, 12 bytes), and each session keeps in «hub.origen» the Mac path of
+each file: that way the iPad stores hub files in the same place as those copied from the Mac
+and duplicates nothing.
 
-El hub nunca sobrescribe. Si una sesión cambió en el Mac, se sube como «<nombre>_vN.json»
-(la primera N libre); si cambia un sample ya subido, se avisa y no se sube (hay que
-renombrarlo con _vN). Al final se baja el manifiesto y se comprueba la huella de todo.
+The hub never overwrites. If a session changed on the Mac, it goes up as «<nombre>_vN.json»
+(the first free N); if an already uploaded sample changes, it warns and doesn't upload it
+(rename it with _vN). At the end the manifest is downloaded and every hash is checked.
 """
 
 import argparse
@@ -32,8 +33,10 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_URL = "https://hub.example.com"
@@ -53,7 +56,7 @@ def sha256_file(path):
 
 
 def path_digest(mac_path):
-    """La misma huella que `LocalStore.localURL(forMacPath:)` en el iPad."""
+    """The same hash as `LocalStore.localURL(forMacPath:)` on the iPad."""
     return hashlib.sha256(mac_path.encode()).hexdigest()[:24]
 
 
@@ -97,10 +100,22 @@ class Hub:
     def manifest(self):
         code, body = self.request("GET", "/v1/manifest")
         if code != 200:
-            raise SystemExit(f"el hub no da el manifiesto: {code} {body[:200]!r}")
+            raise SystemExit(f"the hub does not return the manifest: {code} {body[:200]!r}")
         return {f["path"]: f for f in json.loads(body)["files"]}
 
     def put(self, rel, data=None, path=None, sha=None):
+        """Repeats a proxy error or a cut connection: the hub answers 200 if the same file already arrived."""
+        for wait in (1, 4, 15, None):
+            try:
+                code, body = self._put(rel, data, path, sha)
+                if wait is None or code not in (502, 503, 504):
+                    return code, body
+            except (OSError, http.client.HTTPException):
+                if wait is None:
+                    raise
+            time.sleep(wait)
+
+    def _put(self, rel, data, path, sha):
         url = "/v1/file/" + urllib.parse.quote(rel)
         if path is not None:
             size = os.path.getsize(path)
@@ -110,16 +125,16 @@ class Hub:
 
 
 class Plan:
-    """Lo que hay que subir: ruta del hub → (fichero del Mac | bytes, huella)."""
+    """What has to be uploaded: hub path → (Mac file | bytes, hash)."""
 
     def __init__(self, library):
         self.library = Path(library).expanduser()
         self.files = {}      # rel → Path
         self.sessions = {}   # rel → bytes
-        self.missing = []    # rutas del Mac que usan las sesiones y no están
+        self.missing = []    # Mac paths that the sessions use and are missing
 
     def hub_path(self, mac_path):
-        """Ruta del hub para un fichero del Mac (con las mismas letras, en NFC)."""
+        """Hub path for a Mac file (with the same letters, in NFC)."""
         p = Path(mac_path)
         lib = str(self.library)
         s = nfc(str(p))
@@ -160,11 +175,12 @@ class Plan:
             try:
                 session = json.loads(s.read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
-                print(f"  ⚠ {s.name}: no se puede leer ({e})")
+                print(f"  ⚠ {s.name}: cannot be read ({e})")
                 continue
             origin = {}
-            for slot in session.get("slots", []):
-                mac = slot.get("path", "")
+            # The slot's sound and its clones ("variants"), which are other files of the same slot.
+            for owner in [x for slot in session.get("slots", []) for x in [slot, *(slot.get("variants") or [])]]:
+                mac = owner.get("path", "")
                 rel = self.hub_path(mac)
                 src = Path(mac)
                 if src.is_file():
@@ -173,14 +189,28 @@ class Plan:
                     self.files.setdefault(rel, src)
                 else:
                     self.missing.append(mac)
-                slot["path"] = rel
+                owner["path"] = rel
             session["hub"] = {"version": 1, "origen": origin}
             data = json.dumps(session, ensure_ascii=False, sort_keys=True, indent=1).encode()
             self.sessions[nfc("sesiones/" + s.name)] = data
 
+    def keep(self, names):
+        """Keeps only these sessions, the samples they use and their song's whole folder («x (v1)» → canciones/x_v1)."""
+        wanted = {nfc(f"sesiones/{n}.json"): n for n in names}
+        lost = sorted(set(wanted) - set(self.sessions))
+        if lost:
+            raise SystemExit(f"no session for {lost}")
+        self.sessions = {r: d for r, d in self.sessions.items() if r in wanted}
+        used = {x["path"] for d in self.sessions.values() for slot in json.loads(d).get("slots", [])
+                for x in [slot, *(slot.get("variants") or [])]}
+        folders = tuple(nfc("canciones/" + re.sub(r" \((v\d+)\)$", r"_\1", n)) + "/" for n in names)
+        self.files = {r: p for r, p in self.files.items() if r in used or r.startswith(folders)}
+        absent = {self.hub_path(m): m for m in self.missing}
+        self.missing = [m for r, m in absent.items() if r in used]
+
 
 def next_version(rel, taken):
-    """sesiones/X.json → sesiones/X_vN.json con la primera N libre (X_v3 → X_v4…)."""
+    """sesiones/X.json → sesiones/X_vN.json with the first free N (X_v3 → X_v4…)."""
     folder, _, name = rel.rpartition("/")
     stem, ext = os.path.splitext(name)
     m = re.match(r"^(.*)_v(\d+)$", stem)
@@ -197,57 +227,71 @@ def main():
     ap.add_argument("--url", default=os.environ.get("LOOPGRID_HUB_URL", DEFAULT_URL))
     ap.add_argument("--library", default=str(Path.home() / "Music/LoopGrid"))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--jobs", type=int, default=4, help="files uploaded at once (4)")
+    ap.add_argument("--only", nargs="+", metavar="SESION", help="only these sessions (without .json), their samples and their song's folder")
     args = ap.parse_args()
 
     token = load_token()
     if not token:
-        raise SystemExit("falta el token: LOOPGRID_HUB_TOKEN o esa clave en ~/.config/loopgrid/hub.env")
+        raise SystemExit("the token is missing: LOOPGRID_HUB_TOKEN or that key in ~/.config/loopgrid/hub.env")
     hub = Hub(args.url, token)
 
     plan = Plan(args.library)
     plan.add_tree("Canciones", "canciones")
     plan.add_tree("Impro", "impro")
     plan.add_sessions()
+    if args.only:
+        plan.keep(args.only)
     total = sum(p.stat().st_size for p in plan.files.values())
-    print(f"Librería: {len(plan.files)} ficheros ({total / 1e9:.2f} GB) y {len(plan.sessions)} sesiones")
+    print(f"Library: {len(plan.files)} files ({total / 1e9:.2f} GB) and {len(plan.sessions)} sessions")
     if plan.missing:
-        print(f"  ⚠ {len(set(plan.missing))} samples de las sesiones no están en el Mac (p. ej. {plan.missing[0]})")
+        print(f"  ⚠ {len(set(plan.missing))} session samples are not on the Mac (e.g. {plan.missing[0]})")
 
     remote = hub.manifest()
-    expected = {}        # rel en el hub → sha
+    expected = {}        # rel in the hub → sha
     conflicts = []
     sent, skipped, sent_bytes = 0, 0, 0
 
-    for i, (rel, src) in enumerate(sorted(plan.files.items()), 1):
+    todo = []
+    for rel, src in sorted(plan.files.items()):
         sha = sha256_file(src)
         expected[rel] = sha
         have = remote.get(rel)
         if have and have["sha256"] == sha:
             skipped += 1
-            continue
-        if have:
+        elif have:
             conflicts.append(rel)
-            print(f"  ✗ {rel}: en el hub hay otro contenido (no se pisa; renómbralo con _vN)")
-            continue
-        if args.dry_run:
-            print(f"  · subiría {rel}")
-            continue
-        code, body = hub.put(rel, path=src, sha=sha)
-        if code == 409:
-            conflicts.append(rel)
-            print(f"  ✗ {rel}: 409 {body[:120]!r}")
-            continue
-        if code not in (200, 201):
-            raise SystemExit(f"{rel}: {code} {body[:200]!r}")
-        sent += 1
-        sent_bytes += src.stat().st_size
-        if sent % 50 == 0:
-            print(f"  … {i}/{len(plan.files)} ({sent_bytes / 1e6:.0f} MB subidos)")
+            print(f"  ✗ {rel}: the hub has other content (never overwritten; rename it with _vN)")
+        elif args.dry_run:
+            print(f"  · would upload {rel}")
+        else:
+            todo.append((rel, src, sha))
+
+    # Files are independent of each other: several uploads at once. Sessions go after them.
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        running = {pool.submit(hub.put, rel, path=src, sha=sha): (rel, src) for rel, src, sha in todo}
+        try:
+            for f in as_completed(running):
+                rel, src = running[f]
+                code, body = f.result()
+                if code == 409:
+                    conflicts.append(rel)
+                    print(f"  ✗ {rel}: 409 {body[:120]!r}")
+                    continue
+                if code not in (200, 201):
+                    raise SystemExit(f"{rel}: {code} {body[:200]!r}")
+                sent += 1
+                sent_bytes += src.stat().st_size
+                if sent % 50 == 0:
+                    print(f"  … {sent}/{len(todo)} ({sent_bytes / 1e6:.0f} MB uploaded)", flush=True)
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
     versions = []
     for rel, data in sorted(plan.sessions.items()):
         sha = hashlib.sha256(data).hexdigest()
-        # ¿Ya está esta misma sesión, con su nombre o con algún _vN?
+        # Is this same session already there, under its name or some _vN?
         stem = rel[:-len(".json")]
         same = [r for r, f in remote.items() if f["sha256"] == sha
                 and (r == rel or re.fullmatch(re.escape(stem) + r"(_v\d+)?\.json", r))]
@@ -257,7 +301,7 @@ def main():
             continue
         target = rel if rel not in remote else next_version(rel, set(remote) | set(expected))
         if args.dry_run:
-            print(f"  · subiría {target}")
+            print(f"  · would upload {target}")
             continue
         code, body = hub.put(target, data=data, sha=sha)
         if code == 409:
@@ -271,19 +315,19 @@ def main():
         sent += 1
 
     if args.dry_run:
-        print("Prueba en seco: no se ha subido nada.")
+        print("Dry run: nothing was uploaded.")
         return 0
 
-    # Comprobación: todo lo esperado está en el hub con la misma huella.
+    # Check: everything expected is in the hub with the same hash.
     after = hub.manifest()
     bad = [r for r, s in expected.items() if r not in conflicts and after.get(r, {}).get("sha256") != s]
-    print(f"Subidos {sent} ({sent_bytes / 1e6:.0f} MB), ya estaban {skipped}, conflictos {len(conflicts)}")
+    print(f"Uploaded {sent} ({sent_bytes / 1e6:.0f} MB), already there {skipped}, conflicts {len(conflicts)}")
     for v in versions:
-        print(f"  sesión cambiada, subida como {v}")
+        print(f"  changed session, uploaded as {v}")
     if bad:
-        print(f"✗ {len(bad)} ficheros no cuadran en el hub: {bad[:3]}")
+        print(f"✗ {len(bad)} files do not match on the hub: {bad[:3]}")
         return 1
-    print(f"HUB ✓ {len(expected) - len(conflicts)} ficheros comprobados por sha256")
+    print(f"HUB ✓ {len(expected) - len(conflicts)} files checked by sha256")
     return 1 if conflicts else 0
 
 

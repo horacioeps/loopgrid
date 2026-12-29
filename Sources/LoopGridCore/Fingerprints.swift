@@ -1,17 +1,17 @@
 import Foundation
 
-/// Huellas de un sample, como las de las moléculas (ECFP, MACCS): cinco vectores pequeños, cada
-/// uno mira una cosa, y se comparan por separado. Todo va a tempo: la rejilla son semicorcheas
-/// del BPM del análisis (120 si no tiene) contadas desde el principio del fichero.
+/// Fingerprints of a sample, like those of molecules (ECFP, MACCS): five small vectors, each
+/// looks at one thing, and they are compared separately. All runs to tempo: the grid is sixteenths
+/// of the analysis BPM (120 if it has none) counted from the start of the file.
 ///
-/// - Rítmica: fuerza de ataque en 16 semicorcheas (1 compás plegado) en 3 bandas → bits y conteos, Tanimoto.
-/// - Tímbrica: MFCC 1–12, media y desviación → coseno.
-/// - Armónica: croma medio y por compás (hasta 4) → correlación con la mejor rotación (transponible).
-/// - Dinámica: nivel por semicorchea (hasta 4 compases), normalizado → correlación.
-/// - Exacta: 16 bits por semicorchea al estilo Chromaprint (signo de las diferencias de energía entre
-///   bandas vecinas y tramos seguidos) → bits iguales con el mejor desfase. Ni el volumen ni una EQ fija la cambian.
+/// - Rhythmic: attack strength in 16 sixteenths (1 folded bar) in 3 bands → bits and counts, Tanimoto.
+/// - Timbral: MFCC 1–12, mean and deviation → cosine.
+/// - Harmonic: mean chroma and per bar (up to 4) → correlation with the best rotation (transposable).
+/// - Dynamic: level per sixteenth (up to 4 bars), normalized → correlation.
+/// - Exact: 16 bits per sixteenth Chromaprint-style (sign of the energy differences between
+///   neighboring bands and consecutive frames) → equal bits at best offset. Volume or fixed EQ don't alter it.
 public struct Fingerprints: Codable, Sendable, Equatable {
-    /// Sube si cambia cómo se calcula (va dentro de la versión del índice).
+    /// Bump it if the computation changes (it goes inside the index version).
     public static let version = 1
     public static let rhythmBands = 3
     public static let rhythmSteps = 16
@@ -19,33 +19,33 @@ public struct Fingerprints: Codable, Sendable, Equatable {
     public static let exactSteps = 64
     public static let maxBars = 4
 
-    /// 3 bandas (graves < 150 Hz, medios, agudos > 2,5 kHz) × 16 semicorcheas, 0…255.
+    /// 3 bands (lows < 150 Hz, mids, highs > 2.5 kHz) × 16 sixteenths, 0…255.
     public var rhythm: Data
-    /// 12 medias y 12 desviaciones de los MFCC 1–12 (Int8; medias ×2, desviaciones ×4).
+    /// 12 means and 12 deviations of MFCC 1–12 (Int8; means ×2, deviations ×4).
     public var timbre: Data
-    /// 12 de croma medio y 12 por cada compás (1–4), 0…255 (C, C#, D…).
+    /// 12 of mean chroma and 12 for each bar (1–4), 0…255 (C, C#, D…).
     public var chroma: Data
-    /// 64 semicorcheas de nivel normalizado (128 = la media; todo 128 = plano).
+    /// 64 sixteenths of normalized level (128 = the mean; all 128 = flat).
     public var dynamics: Data
-    /// Un UInt16 por semicorchea (hasta 64).
+    /// One UInt16 per sixteenth (up to 64).
     public var exact: Data
 
     enum CodingKeys: String, CodingKey { case rhythm = "r", timbre = "t", chroma = "h", dynamics = "d", exact = "x" }
 
     public var bytes: Int { rhythm.count + timbre.count + chroma.count + dynamics.count + exact.count }
 
-    // MARK: - Tipos de huella y pesos
+    // MARK: - Fingerprint types and weights
 
     public enum Kind: String, CaseIterable, Codable, Sendable {
         case ritmo, timbre, armonia, dinamica, exacto
 
         public var title: String {
             switch self {
-            case .ritmo: return "Ritmo"
+            case .ritmo: return "Rhythm"
             case .timbre: return "Timbre"
-            case .armonia: return "Armonía"
-            case .dinamica: return "Dinámica"
-            case .exacto: return "Exacto"
+            case .armonia: return "Harmony"
+            case .dinamica: return "Dynamics"
+            case .exacto: return "Exact"
             }
         }
 
@@ -61,8 +61,8 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         }
     }
 
-    /// Peso de cada huella, de −1 a 1. Positivo: que se parezca. Negativo: que sea distinto.
-    /// 0: da igual.
+    /// Weight of each fingerprint, from −1 to 1. Positive: be similar. Negative: be different.
+    /// 0: doesn't matter.
     public struct Weights: Sendable, Equatable, Codable {
         public var rhythm: Double
         public var timbre: Double
@@ -78,13 +78,13 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             self.exact = exact
         }
 
-        /// La mezcla de siempre (la de `Similarity`, que mira sobre todo el timbre y la densidad).
+        /// The usual mix (that of `Similarity`, which looks mostly at timbre and density).
         public static let standard = Weights(rhythm: 0.35, timbre: 0.45, harmony: 0.1, dynamics: 0.1, exact: 0)
-        /// «Mismo ritmo, otro timbre».
+        /// “Same rhythm, other timbre”.
         public static let sameRhythmOtherTimbre = Weights(rhythm: 1, timbre: -0.5)
-        /// «Misma armonía en cualquier tono».
+        /// “Same harmony in any key”.
         public static let sameHarmony = Weights(harmony: 1)
-        /// «Copias casi iguales».
+        /// “Near duplicates”.
         public static let copies = Weights(exact: 1)
 
         public static func only(_ k: Kind) -> Weights {
@@ -116,7 +116,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
 
         public var isZero: Bool { Kind.allCases.allSatisfy { self[$0] == 0 } }
 
-        /// «ritmo=0.7,timbre=0.3» (también «ritmo:0.7 timbre:-0.3»). Lo que no se dice vale 0.
+        /// «ritmo=0.7,timbre=0.3» (also «ritmo:0.7 timbre:-0.3»). Whatever isn't said is worth 0.
         public static func parse(_ text: String) -> Weights? {
             var w = Weights()
             var any = false
@@ -136,30 +136,30 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         }
     }
 
-    // MARK: - Comparación
+    // MARK: - Comparison
 
-    /// Cuánto se parecen, por huella (0…1) y en total con unos pesos.
+    /// How similar they are, per fingerprint (0…1) and in total with given weights.
     public struct Match: Sendable, Equatable {
-        /// Media de Tanimoto en bits y en conteos.
+        /// Average of Tanimoto on bits and on counts.
         public var rhythm = 0.0
         public var rhythmBits = 0.0
         public var rhythmCounts = 0.0
         public var timbre = 0.0
-        /// Con la mejor rotación del croma.
+        /// With the best chroma rotation.
         public var harmony = 0.0
-        /// Sin transponer.
+        /// Without transposing.
         public var harmonySameKey = 0.0
-        /// Semitonos que está `b` por encima de `a` (−5…+6): «igual armonía +3 semitonos».
+        /// Semitones `b` is above `a` (−5…+6): “same harmony +3 semitones”.
         public var shift = 0
-        /// Los dos tienen armonía clara (no batería ni ruido).
+        /// Both have clear harmony (not drums or noise).
         public var tonal = false
         public var dynamics = 0.0
         public var exact = 0.0
-        /// Proporción de bits iguales con el mejor desfase (0,5 es azar).
+        /// Proportion of equal bits at the best offset (0.5 is chance).
         public var exactBits = 0.0
-        /// Desfase de ese mejor caso, en semicorcheas.
+        /// Offset of that best case, in sixteenths.
         public var exactOffset = 0
-        /// Mezcla según los pesos, 0…1.
+        /// Mix according to the weights, 0…1.
         public var total = 0.0
 
         public subscript(_ k: Kind) -> Double {
@@ -172,43 +172,43 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             }
         }
 
-        static func pct(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+        static func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
 
-        /// Frases cortas para la interfaz: primero lo que pesa, «igual armonía +3 semitonos».
+        /// Short phrases for the UI: what weighs most first, “same harmony +3 semitones”.
         public func reasons(_ w: Weights = .standard) -> [String] {
             var out: [String] = []
             let order = Kind.allCases.sorted { abs(w[$0]) > abs(w[$1]) }
             for k in order {
                 let s = self[k]
-                let level = s >= 0.8 ? "casi igual" : s >= 0.6 ? "parecido" : s >= 0.4 ? "algo parecido" : "distinto"
+                let level = s >= 0.8 ? "almost the same" : s >= 0.6 ? "similar" : s >= 0.4 ? "somewhat similar" : "different"
                 switch k {
                 case .ritmo:
-                    out.append("ritmo \(level) (\(Self.pct(rhythm)))")
+                    out.append("rhythm \(level) (\(Self.pct(rhythm)))")
                 case .timbre:
                     out.append("timbre \(level) (\(Self.pct(timbre)))")
                 case .armonia:
-                    if !tonal { if w.harmony != 0 { out.append("armonía poco clara") }; continue }
+                    if !tonal { if w.harmony != 0 { out.append("unclear harmony") }; continue }
                     if harmony >= 0.6 {
-                        out.append(shift == 0 ? "igual armonía, mismo tono (\(Self.pct(harmony)))"
-                                              : "igual armonía \(shift > 0 ? "+" : "")\(shift) semitonos (\(Self.pct(harmony)))")
+                        out.append(shift == 0 ? "same harmony, same key (\(Self.pct(harmony)))"
+                                              : "same harmony \(shift > 0 ? "+" : "")\(shift) semitones (\(Self.pct(harmony)))")
                     } else {
-                        out.append("armonía \(level) (\(Self.pct(harmony)))")
+                        out.append("harmony \(level) (\(Self.pct(harmony)))")
                     }
                 case .dinamica:
-                    out.append("dinámica \(level) (\(Self.pct(dynamics)))")
+                    out.append("dynamics \(level) (\(Self.pct(dynamics)))")
                 case .exacto:
-                    if exact >= 0.8 { out.append("copia casi exacta (\(Self.pct(exactBits)) bits)") }
-                    else if w.exact != 0 { out.append("audio \(exact >= 0.4 ? "algo parecido" : "distinto") (\(Self.pct(exactBits)) bits)") }
+                    if exact >= 0.8 { out.append("almost exact copy (\(Self.pct(exactBits)) bits)") }
+                    else if w.exact != 0 { out.append("audio \(exact >= 0.4 ? "somewhat similar" : "different") (\(Self.pct(exactBits)) bits)") }
                 }
             }
             return out
         }
     }
 
-    /// La función que usan la búsqueda, la CLI y el detector de clips casi iguales.
+    /// The function used by search, the CLI and the near-duplicate clip detector.
     public static func similarity(_ a: Fingerprints, _ b: Fingerprints, weights: Weights = .standard) -> Match {
         var m = Match()
-        // Ritmo.
+        // Rhythm.
         let (bits, counts) = rhythmTanimoto(a.rhythm, b.rhythm)
         m.rhythmBits = bits
         m.rhythmCounts = counts
@@ -228,19 +228,19 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return m
     }
 
-    /// Con las medidas del índice: nil si a alguno le faltan las huellas.
+    /// With the index measures: nil if either lacks fingerprints.
     public static func similarity(_ a: SampleFeatures, _ b: SampleFeatures, weights: Weights = .standard) -> Match? {
         guard let fa = a.fp, let fb = b.fp else { return nil }
         return similarity(fa, fb, weights: weights)
     }
 
-    /// Media ponderada: los pesos negativos premian lo distinto (1 − s).
+    /// Weighted average: negative weights reward what is different (1 − s).
     public static func total(_ m: Match, _ w: Weights) -> Double {
         var sum = 0.0, norm = 0.0
         for k in Kind.allCases {
             let wk = w[k]
             guard wk != 0 else { continue }
-            // Sin armonía clara la armonía no dice nada: cuenta a medias.
+            // Without clear harmony, harmony says nothing: it counts by half.
             let s = k == .armonia && !m.tonal ? 0.5 * m[k] : m[k]
             sum += wk > 0 ? wk * s : -wk * (1 - s)
             norm += abs(wk)
@@ -253,7 +253,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         public var match: Match
     }
 
-    /// Los `count` más parecidos según los pesos (los que no tienen huellas no entran).
+    /// The `count` most similar by the weights (those without fingerprints don't enter).
     public static func nearest(to q: SampleFeatures, in entries: [SampleFeatures], weights: Weights, count: Int,
                                where keep: (SampleFeatures) -> Bool = { _ in true }) -> [Neighbor] {
         guard let fq = q.fp else { return [] }
@@ -267,10 +267,10 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return scored.prefix(count).map { Neighbor(entry: entries[$0.1], match: $0.2) }
     }
 
-    // MARK: Comparaciones de cada huella
+    // MARK: Comparisons for each fingerprint
 
-    /// Media de las bandas por separado y de todas juntas (el máximo de las tres en cada
-    /// semicorchea): con otro kit la caja puede caer en otra banda, pero el patrón es el mismo.
+    /// Average of the bands separately and of all together (the max of the three in each
+    /// sixteenth): with another kit the snare may fall in another band, but the pattern is the same.
     static func rhythmTanimoto(_ a: Data, _ b: Data) -> (bits: Double, counts: Double) {
         guard a.count == b.count, a.count == rhythmBands * rhythmSteps else { return (0, 0) }
         func combined(_ d: Data) -> Data {
@@ -292,14 +292,14 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             mn += Double(min(x, y))
             mx += Double(max(x, y))
         }
-        // Dos sin ningún ataque (un pad y otro pad): iguales en ritmo.
+        // Two with no attacks at all (a pad and another pad): equal in rhythm.
         return (union == 0 ? 1 : Double(inter) / Double(union), mx == 0 ? 1 : mn / mx)
     }
 
-    /// Un ataque cuenta como bit si llega al 45 % del más fuerte de su banda.
+    /// An attack counts as a bit if it reaches 45 % of the strongest of its band.
     static let bitThreshold: UInt8 = 115
 
-    /// Bits de la huella rítmica (`bandas × 16`), para enseñarla.
+    /// Bits of the rhythmic fingerprint (`bandas × 16`), to show it.
     public var rhythmBits: [Bool] { rhythm.map { $0 >= Self.bitThreshold } }
 
     static func int8s(_ d: Data) -> [Double] { d.map { Double(Int8(bitPattern: $0)) } }
@@ -320,12 +320,12 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return ab / (aa * bb).squareRoot()
     }
 
-    /// Ponderación de cada MFCC: los altos varían menos, así que pesan más (como el «liftering»).
+    /// Weighting of each MFCC: high ones vary less, so they weigh more (like “liftering”).
     static let lifter: [Double] = (1...12).map { pow(Double($0), 0.6) }
 
-    /// Coseno de las medias (con lifter), distancia entre las medias y parecido de las
-    /// desviaciones, llevado a 0…1. El coseno solo mira la forma del espectro (casi todas las
-    /// baterías caen hacia los agudos igual): la distancia separa un kit de otro.
+    /// Cosine of the means (with lifter), distance between the means and similarity of the
+    /// deviations, mapped to 0…1. The cosine only looks at the spectrum shape (almost all
+    /// drums fall off toward the highs alike): the distance separates one kit from another.
     static func timbreSimilarity(_ a: Data, _ b: Data) -> Double {
         guard a.count == 24, b.count == 24 else { return 0 }
         let x = int8s(a), y = int8s(b)
@@ -336,7 +336,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         var diff = 0.0, sum = 0.0
         for i in 12..<24 { diff += abs(x[i] - y[i]); sum += x[i] + y[i] }
         let std = sum > 0 ? 1 - diff / sum : 1
-        // Coseno de 0,5 o menos ya es otro timbre; 3 unidades de MFCC de distancia, bastante distinto.
+        // A cosine of 0.5 or less is already another timbre; 3 MFCC units of distance, quite different.
         let c = max(0, (cos - 0.5) / 0.5)
         let e = exp(-d2 / 9)
         return max(0, min(1, 0.25 * c + 0.6 * e + 0.15 * std))
@@ -347,7 +347,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return stride(from: 0, to: v.count - 11, by: 12).map { Array(v[$0..<($0 + 12)]) }
     }
 
-    /// El croma tiene notas que destacan (si es plano, la armonía no dice nada).
+    /// The chroma has notes that stand out (if flat, harmony says nothing).
     static func isTonal(_ d: Data) -> Bool {
         guard d.count >= 12 else { return false }
         let v = d.prefix(12).map(Double.init)
@@ -357,7 +357,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return sd / mean > 0.35
     }
 
-    /// Correlación del croma con la mejor rotación: media (60 %) y por compás (40 %).
+    /// Chroma correlation with the best rotation: mean (60 %) and per bar (40 %).
     static func harmony(_ a: Data, _ b: Data) -> (score: Double, sameKey: Double, shift: Int) {
         let va = chromaVectors(a), vb = chromaVectors(b)
         guard let ma = va.first, let mb = vb.first else { return (0, 0, 0) }
@@ -393,7 +393,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         stride(from: 0, to: d.count - 1, by: 2).map { UInt16(d[$0]) | UInt16(d[$0 + 1]) << 8 }
     }
 
-    /// Bits iguales con el mejor desfase cíclico (los loops dan la vuelta).
+    /// Equal bits at the best circular offset (loops wrap around).
     static func exactMatch(_ a: Data, _ b: Data) -> (fraction: Double, offset: Int) {
         let wa = words(a), wb = words(b)
         let n = min(wa.count, wb.count)
@@ -408,9 +408,9 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return (Double(best.0) / Double(16 * n), off)
     }
 
-    // MARK: - Cálculo
+    // MARK: - Computation
 
-    /// Desde audio mono. `bpm` y `beats` del análisis; sin tempo, rejilla a 120.
+    /// From mono audio. `bpm` and `beats` from the analysis; without tempo, grid at 120.
     public static func compute(_ mono: [Float], sampleRate sr: Double, bpm: Double?, beats: Double?) -> Fingerprints {
         let tempo = (bpm ?? 0) > 20 ? bpm! : 120
         let stepSec = 60 / tempo / 4
@@ -418,7 +418,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         let totalSteps = max(1, Int(((beats.map { $0 * 4 }) ?? duration / stepSec).rounded()))
         let stepFrames = stepSec * sr
 
-        // Pasada corta (≈23 ms, salto ≈12 ms): ataques, bandas para la huella exacta y MFCC.
+        // Short pass (≈23 ms, hop ≈12 ms): attacks, bands for the exact fingerprint and MFCC.
         let size = sr > 30_000 ? 1024 : 512
         let hop = size / 2
         let half = size / 2
@@ -427,20 +427,20 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         var mags = [Float](repeating: 0, count: half)
         let nFrames = max(1, (mono.count - half + hop - 1) / hop)
 
-        // Bandas rítmicas.
+        // Rhythm bands.
         let rLimits = [0.0, 150, 2500, sr / 2]
         func bandOf(_ f: Double) -> Int { f < rLimits[1] ? 0 : f < rLimits[2] ? 1 : 2 }
         let rBin = (0..<half).map { bandOf(Double($0) * binHz) }
         var rCount = [Double](repeating: 0, count: 3)
         for i in 1..<half { rCount[rBin[i]] += 1 }
-        // Bandas de la huella exacta: 17 logarítmicas de 250 Hz a 8 kHz.
+        // Bands of the exact fingerprint: 17 logarithmic from 250 Hz to 8 kHz.
         let xEdges = (0...17).map { 250 * pow(8000 / 250, Double($0) / 17) }
         let xBin: [Int] = (0..<half).map { i in
             let f = Double(i) * binHz
             guard f >= xEdges[0], f < min(xEdges[17], sr / 2) else { return -1 }
             return min(16, Int(log(f / 250) / log(8000.0 / 250) * 17))
         }
-        // Mel de 26 bandas para los MFCC.
+        // 26-band mel for the MFCCs.
         let melN = 26
         let melLo = FeatureExtractor.mel(60), melHi = FeatureExtractor.mel(min(11_000, sr / 2 * 0.95))
         let melEdges = (0..<(melN + 2)).map { FeatureExtractor.hz(melLo + (melHi - melLo) * Double($0) / Double(melN + 1)) }
@@ -493,14 +493,14 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             }
             mfcc.append(c)
         }
-        // Centro de la trama t: t·hop + size/2.
+        // Center of frame t: t·hop + size/2.
         func frames(inStep k: Int) -> Range<Int> {
             let a = Int((((Double(k) - 0.5) * stepFrames - Double(half)) / Double(hop)).rounded(.up))
             let b = Int((((Double(k) + 0.5) * stepFrames - Double(half)) / Double(hop)).rounded(.up))
             return max(0, a)..<min(nFrames, max(a + 1, b))
         }
 
-        // Rítmica: máximo del flujo en cada semicorchea, plegado a un compás.
+        // Rhythmic: maximum of the flux in each sixteenth, folded to one bar.
         let period = min(rhythmSteps, totalSteps)
         var fold = [[Double]](repeating: [Double](repeating: 0, count: period), count: 3)
         var foldN = [Double](repeating: 0, count: period)
@@ -521,7 +521,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             }
         }
 
-        // Tímbrica: MFCC de las tramas con señal.
+        // Timbral: MFCC of the frames with signal.
         let eMax = frameEnergy.max() ?? 0
         let live = (0..<nFrames).filter { frameEnergy[$0] > eMax * 1e-5 && frameEnergy[$0] > 0 }
         var timbre = Data(count: 24)
@@ -535,7 +535,7 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             }
         }
 
-        // Dinámica: nivel de cada semicorchea (hasta 4 compases, repetido si el loop es más corto).
+        // Dynamic: level of each sixteenth (up to 4 bars, repeated if the loop is shorter).
         let dPeriod = min(dynamicSteps, totalSteps)
         var dSum = [Double](repeating: 0, count: dPeriod), dN = [Double](repeating: 0, count: dPeriod)
         for k in 0..<totalSteps {
@@ -557,8 +557,8 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             }
         }
 
-        // Exacta: energía por semicorchea en 17 bandas; bit = signo de la diferencia entre bandas
-        // vecinas menos la de la semicorchea anterior (la del final para la primera: el loop da la vuelta).
+        // Exact: energy per sixteenth in 17 bands; bit = sign of the difference between neighboring
+        // bands minus that of the previous sixteenth (the last one for the first: the loop wraps).
         let xn = min(exactSteps, totalSteps)
         var xe = [[Double]](repeating: [Double](repeating: 0, count: 17), count: xn)
         for k in 0..<xn {
@@ -582,8 +582,8 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return Fingerprints(rhythm: rhythm, timbre: timbre, chroma: chroma, dynamics: dynamics, exact: exact)
     }
 
-    /// Croma con ventana larga (≈186 ms, bins de 5 Hz: separa los semitonos desde ~90 Hz): media y
-    /// por compás, hasta 4 compases. Cada bin pesa según lo cerca que cae del centro de su semitono.
+    /// Chroma with a long window (≈186 ms, 5 Hz bins: separates semitones from ~90 Hz): mean and
+    /// per bar, up to 4 bars. Each bin weighs by how close it falls to the center of its semitone.
     static func chromaPrint(_ mono: [Float], sampleRate sr: Double, barSec: Double, totalSteps: Int) -> Data {
         let size = sr > 30_000 ? 8192 : 4096
         let hop = size / 2
@@ -627,15 +627,15 @@ public struct Fingerprints: Codable, Sendable, Equatable {
         return Data(q(mean) + perBar.flatMap(q))
     }
 
-    // MARK: - Para leerlas
+    // MARK: - To read them
 
     static let noteNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]
 
-    /// Texto de varias líneas con las cinco huellas.
+    /// Multi-line text with the five fingerprints.
     public func describe() -> String {
         var out: [String] = []
-        let bands = ["graves", "medios", "agudos"]
-        out.append("rítmica (\(rhythm.count) B; 1 compás en semicorcheas, x = ataque, número = fuerza 0-9):")
+        let bands = ["low", "mid", "high"]
+        out.append("rhythm (\(rhythm.count) B; 1 bar in sixteenths, x = attack, number = strength 0-9):")
         for b in 0..<Self.rhythmBands {
             let row = (0..<Self.rhythmSteps).map { s -> String in
                 let v = rhythm[b * Self.rhythmSteps + s]
@@ -645,33 +645,33 @@ public struct Fingerprints: Codable, Sendable, Equatable {
             out.append("  \(bands[b].padding(toLength: 7, withPad: " ", startingAt: 0)) \(beats)")
         }
         let x = Self.int8s(timbre)
-        out.append("tímbrica (\(timbre.count) B; MFCC 1-12):")
-        out.append("  media " + (0..<12).map { String(format: "%5.1f", x[$0] / 2) }.joined())
-        out.append("  desv. " + (12..<24).map { String(format: "%5.1f", x[$0] / 4) }.joined())
+        out.append("timbre (\(timbre.count) B; MFCC 1-12):")
+        out.append("  mean  " + (0..<12).map { String(format: "%5.1f", x[$0] / 2) }.joined())
+        out.append("  dev.  " + (12..<24).map { String(format: "%5.1f", x[$0] / 4) }.joined())
         let cv = Self.chromaVectors(chroma)
-        out.append("armónica (\(chroma.count) B; croma medio y por compás, «#» fuerte):")
+        out.append("harmony (\(chroma.count) B; average chroma and per bar, “#” strong):")
         out.append("        " + Self.noteNames.map { $0.padding(toLength: 3, withPad: " ", startingAt: 0) }.joined())
         for (i, v) in cv.enumerated() {
-            let label = i == 0 ? "media " : "comp \(i)"
+            let label = i == 0 ? "mean  " : "bar  \(i)"
             out.append("  \(label)" + v.map { $0 >= 200 ? "#  " : $0 >= 120 ? "+  " : $0 >= 60 ? ".  " : "   " }.joined())
         }
         if let top = cv.first {
             let order = (0..<12).sorted { top[$0] > top[$1] }.prefix(4).map { Self.noteNames[$0] }
-            out.append("  notas que más suenan: \(order.joined(separator: " ")) · \(Self.isTonal(chroma) ? "tonal" : "poco tonal")")
+            out.append("  loudest notes: \(order.joined(separator: " ")) · \(Self.isTonal(chroma) ? "tonal" : "not very tonal")")
         }
         let ramp = Array(" ▁▂▃▄▅▆▇█")
         let flat = dynamics.allSatisfy { $0 == 128 }
-        out.append("dinámica (\(dynamics.count) B; 4 compases en semicorcheas)\(flat ? ": plana" : ":")")
+        out.append("dynamics (\(dynamics.count) B; 4 bars in sixteenths)\(flat ? ": flat" : ":")")
         if !flat {
             for bar in 0..<4 {
                 let s = (0..<16).map { i -> Character in
                     let v = Int(dynamics[bar * 16 + i])
                     return ramp[max(0, min(8, (v - 48) * 8 / 160))]
                 }
-                out.append("  comp \(bar + 1) \(String(s))")
+                out.append("  bar  \(bar + 1) \(String(s))")
             }
         }
-        out.append("exacta (\(exact.count) B; 16 bits por semicorchea):")
+        out.append("exact (\(exact.count) B; 16 bits per sixteenth):")
         let hex = Self.words(exact).map { String(format: "%04x", $0) }
         for i in stride(from: 0, to: hex.count, by: 16) { out.append("  " + hex[i..<min(hex.count, i + 16)].joined(separator: " ")) }
         out.append("total: \(bytes) bytes")
@@ -679,10 +679,10 @@ public struct Fingerprints: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - En el buscador
+// MARK: - In the search box
 
 public extension LibrarySearcher {
-    /// Los más parecidos a `reference` por huellas, como resultados de búsqueda (para la misma lista).
+    /// The most similar to `reference` by fingerprints, as search results (for the same list).
     func similarByPrints(to reference: SampleFeatures, weights: Fingerprints.Weights, count: Int = 12,
                          exclude: Set<String> = []) -> [SearchResult] {
         let entries = items.map(\.features)

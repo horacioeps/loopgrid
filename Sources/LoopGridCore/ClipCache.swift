@@ -1,11 +1,11 @@
 import CryptoKit
 import Foundation
 
-/// Caché en disco de análisis y clips warpeados: el segundo arranque no recalcula nada.
+/// Disk cache of analyses and warped clips: the second launch recomputes nothing.
 ///
-/// La clave lleva el fichero (ruta, tamaño, fecha) y el propio ejecutable (tamaño y
-/// fecha). Cualquier build nueva invalida todo sola: una caché que sobrevive a un
-/// cambio de algoritmo enseña resultados viejos como si fueran nuevos.
+/// The key carries the file (path, size, date) and the executable itself (size and
+/// date). Any new build invalidates everything by itself: a cache that survives an
+/// algorithm change shows old results as if they were new.
 public enum ClipCache {
     public static var directory: URL {
         #if os(macOS)
@@ -27,7 +27,7 @@ public enum ClipCache {
         SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Identifica el fichero de audio tal como está ahora, a una frecuencia de trabajo.
+    /// Identifies the audio file as it is now, at a working rate.
     public static func fileKey(_ url: URL, sampleRate: Double) -> String? {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
@@ -55,14 +55,14 @@ public enum ClipCache {
     }
 
     static func clipURL(_ fileKey: String, plan: WarpPlan) -> URL {
-        // Claves ordenadas: sin esto el orden cambia entre ejecuciones y la caché nunca acierta.
+        // Sorted keys: without this the order changes between runs and the cache never hits.
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys]
         let planText = (try? enc.encode(plan)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         return directory.appendingPathComponent(hash("c|\(fileKey)|\(planText)") + ".f32")
     }
 
-    /// Canal izquierdo y luego el derecho, Float32 crudo.
+    /// Left channel then the right, raw Float32.
     public static func clip(_ fileKey: String, plan: WarpPlan, sampleRate: Double) -> StereoBuffer? {
         let url = clipURL(fileKey, plan: plan)
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped),
@@ -92,7 +92,7 @@ public enum ClipCache {
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
     }
 
-    /// Tope de la caché: el Mac tiene disco de sobra; el iPad no.
+    /// Cache cap: the Mac has disk to spare; the iPad doesn't.
     public static var defaultLimit: Int64 {
         #if os(macOS)
         2_000_000_000
@@ -101,12 +101,12 @@ public enum ClipCache {
         #endif
     }
 
-    /// Fichero con la build que escribió la caché. Las claves llevan la build, así que lo de
-    /// otra build no se vuelve a leer nunca: se borra entero en vez de esperar al tope.
+    /// File with the build that wrote the cache. Keys carry the build, so another
+    /// build's data is never read again: it is wiped whole instead of waiting for the cap.
     static var stampURL: URL { directory.appendingPathComponent("build.txt") }
 
-    /// Borra lo de builds anteriores y deja el resto por debajo de `maxBytes`, quitando primero
-    /// lo que lleva más tiempo sin usarse.
+    /// Deletes data from earlier builds and keeps the rest below `maxBytes`, removing first
+    /// what has gone unused the longest.
     public static func prune(maxBytes: Int64 = defaultLimit) {
         let fm = FileManager.default
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -120,7 +120,7 @@ public enum ClipCache {
                 try? fm.removeItem(at: url)
             }
             try? buildStamp.write(to: stampURL, atomically: true, encoding: .utf8)
-            if !cached.isEmpty { trace("cache", "caché de otra build borrada", ["removed": cached.count, "bytes": bytes]) }
+            if !cached.isEmpty { trace("cache", "cache from another build deleted", ["removed": cached.count, "bytes": bytes]) }
             return
         }
         var entries = cached.compactMap { url -> (URL, Int64, Date)? in
@@ -136,6 +136,6 @@ public enum ClipCache {
             total -= size
             removed += 1
         }
-        trace("cache", "caché recortada", ["removed": removed, "bytes": total])
+        trace("cache", "cache trimmed", ["removed": removed, "bytes": total])
     }
 }

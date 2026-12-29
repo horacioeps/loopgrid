@@ -1,23 +1,23 @@
 import Foundation
 
-/// Trozos por ataques (v33): el clip armado en la parrilla, el que está troceado en los pads,
-/// dónde empieza cada trozo y su forma de onda. Órdenes: `param("drums/arm/<pista>/<escena>")`
-/// (1 arma, 0 desarma), `param("drums/slicearmed")` (lleva el armado a los pads) y
-/// `param("drums/slice/<pista>/<escena>")` (1 por ataques, 2 en 16 partes iguales).
+/// Slicing by attacks (v33): the clip armed in the grid, the one sliced onto the pads,
+/// where each slice starts and its waveform. Commands: `param("drums/arm/<pista>/<escena>")`
+/// (1 arms, 0 disarms), `param("drums/slicearmed")` (takes the armed one to the pads) and
+/// `param("drums/slice/<pista>/<escena>")` (1 by attacks, 2 into 16 equal parts).
 public struct RemoteSlices: Codable, Sendable, Equatable {
-    /// [pista, escena] del clip armado.
+    /// [track, scene] of the armed clip.
     public var armed: [Int]?
     public var armedName: String?
-    /// [pista, escena] del clip troceado ahora en los pads.
+    /// [track, scene] of the clip currently sliced onto the pads.
     public var source: [Int]?
     public var name: String?
-    /// En partes iguales (pedido, o el clip no tiene ataques claros).
+    /// In equal parts (requested, or the clip has no clear attacks).
     public var even: Bool
-    /// Por pad: tiempo del clip donde empieza su trozo (-1 = pad vacío).
+    /// Per pad: time in the clip where its slice starts (-1 = empty pad).
     public var starts: [Double]
-    /// Largo del clip, en tiempos.
+    /// Length of the clip, in beats.
     public var length: Double
-    /// Por pad: forma de onda del trozo, 24 picos de 0 a 255 en base64 ("" = vacío).
+    /// Per pad: waveform of the slice, 24 peaks from 0 to 255 in base64 ("" = empty).
     public var waves: [String]
 
     public init(armed: [Int]?, armedName: String?, source: [Int]?, name: String?, even: Bool, starts: [Double],
@@ -38,14 +38,14 @@ public struct RemoteSlices: Codable, Sendable, Equatable {
     }
 }
 
-/// Un golpe juzgado, para pintarlo en la lluvia.
+/// A judged hit, to draw it in the rain.
 public struct LessonMark: Codable, Sendable, Equatable {
     public enum Kind: Int, Codable, Sendable { case perfect = 0, early, late, missed, extra }
-    /// Tiempo absoluto: el de la nota (acierto o sin tocar) o el del golpe (de más).
+    /// Absolute time: that of the note (hit or not played) or that of the (extra) hit.
     public var beat: Double
     public var pad: Int
     public var kind: Kind
-    /// Desfase del golpe en ms (negativo = pronto).
+    /// Hit offset in ms (negative = early).
     public var ms: Int
 
     public init(beat: Double, pad: Int, kind: Kind, ms: Int = 0) {
@@ -56,16 +56,16 @@ public struct LessonMark: Codable, Sendable, Equatable {
     }
 }
 
-/// Mejor resultado de una lección en un día.
+/// Best result of a lesson in one day.
 public struct LessonDay: Codable, Sendable, Equatable {
     public var lesson: Int
     /// "2026-11-14"
     public var day: String
-    /// Mejor nota del intento (0...100), tras al menos dos vueltas.
+    /// Best score of the attempt (0...100), after at least two passes.
     public var score: Int
-    /// Tempo más alto con una vuelta al 90 % o más (0 = ninguna).
+    /// Highest tempo with a pass at 90 % or more (0 = none).
     public var bpm: Double
-    /// Vueltas tocadas ese día.
+    /// Passes played that day.
     public var passes: Int
 
     public init(lesson: Int, day: String, score: Int, bpm: Double, passes: Int) {
@@ -77,26 +77,26 @@ public struct LessonDay: Codable, Sendable, Equatable {
     }
 }
 
-/// Lo que acompaña a la lección: tempo (empieza lento y sube solo), lo juzgado para la lluvia y
-/// el progreso por días. Órdenes: `param("drums/tempo")` (0 el de la sesión, 1 el de la lección)
-/// y `param("drums/ramp")` (1 sube solo, 0 fijo).
+/// What goes with the lesson: tempo (starts slow and rises by itself), what was judged for the rain and
+/// the progress by day. Commands: `param("drums/tempo")` (0 the session's, 1 the lesson's)
+/// and `param("drums/ramp")` (1 rises by itself, 0 fixed).
 public struct RemoteCoach: Codable, Sendable, Equatable {
-    /// Tempo al que va ahora la lección.
+    /// Tempo the lesson is going at now.
     public var bpm: Double
-    /// Tempo al que quiere llegar.
+    /// Tempo it wants to reach.
     public var target: Double
-    /// Desde dónde sube (65 % del objetivo).
+    /// Where it rises from (65 % of the target).
     public var floor: Double
-    /// Primer tiempo (absoluto) que cuenta: la vuelta 0 empieza ahí.
+    /// First (absolute) beat that counts: pass 0 starts there.
     public var start: Double
-    /// 0: el tempo de la sesión; 1: el de la lección.
+    /// 0: the session's tempo; 1: the lesson's.
     public var tempoMode: Int
     public var ramp: Bool
-    /// Vueltas completas y nota de la última.
+    /// Complete passes and score of the last one.
     public var passes: Int
     public var lastPass: Int?
     public var marks: [LessonMark]
-    /// Últimos días con práctica (todas las lecciones).
+    /// Last days with practice (all lessons).
     public var progress: [LessonDay]
 
     public init(bpm: Double, target: Double, floor: Double, start: Double, tempoMode: Int, ramp: Bool, passes: Int,
@@ -115,7 +115,7 @@ public struct RemoteCoach: Codable, Sendable, Equatable {
 }
 
 extension RemoteDrums {
-    /// La lección en marcha, también la de reconstruir un clip troceado.
+    /// The lesson in progress, also that of rebuilding a sliced clip.
     public var currentLesson: DrumCatalog.Lesson? {
         if lesson == DrumCatalog.sliceLessonID, let s = slices {
             return DrumCatalog.sliceLesson(starts: s.starts, length: s.length, name: s.name ?? "clip", bpm: coach?.target ?? 120)

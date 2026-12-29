@@ -3,13 +3,13 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// Página SCRATCH del Mac (⌘3): la superficie compartida con el iPad, con el ratón o el
-/// trackpad. El motor está aquí mismo: las órdenes van directas y el cabezal se lee del audio.
+/// SCRATCH page on the Mac (⌘3): the surface shared with the iPad, with the mouse or the
+/// trackpad. The engine is right here: commands go direct and the playhead is read from the audio.
 struct ScratchPage: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
     @ObservedObject var scratch: ScratchController
-    /// Del modelo (no de la vista): el teclado agarra el disco y corta con él.
+    /// From the model (not the view): the keyboard grabs the record and cuts with it.
     @ObservedObject var pad: ScratchPad
 
     init(model: AppModel) {
@@ -20,7 +20,7 @@ struct ScratchPage: View {
     }
 
     var body: some View {
-        ScratchSurface(pad: pad, info: scratch.remoteState(), trackNames: session.mix.map(\.name),
+        ScratchSurface(pad: pad, info: scratch.remoteState(), trackNames: session.mix.map(\.title),
                        playingTracks: Set((0..<SessionController.tracks).filter { session.playingSlot[$0] != nil }),
                        bpm: session.bpm,
                        pick: { scratch.armPlaying($0) },
@@ -31,7 +31,7 @@ struct ScratchPage: View {
                 pad.send = { [weak model] in model?.applyVisible($0) }
                 pad.localHead = { [weak s] in s?.scratch.head ?? 0 }
                 pad.delay = 0.012
-                // Sin clip elegido: el de la primera pista que suene.
+                // No clip chosen: the one on the first track that is playing.
                 if scratch.armed == nil, let t = (0..<SessionController.tracks).first(where: { session.playingSlot[$0] != nil }) {
                     scratch.armPlaying(t)
                 }
@@ -44,7 +44,7 @@ struct ScratchPage: View {
 }
 
 extension AppModel {
-    /// Clic derecho en una casilla → «Scratch»: la página SCRATCH con ese clip.
+    /// Right-click on a cell → "Scratch": the SCRATCH page with that clip.
     func openScratch(_ id: SlotID) {
         visibleSession.scratch.arm(id)
         page = .scratch

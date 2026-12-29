@@ -1,7 +1,7 @@
 import Foundation
 
-/// `play-test`: tono por grados, secuencias por columna, fundido entre dos clips, paisajes generados,
-/// partes de la canción, AUTO más despacio y PROBAR. Lo que suena se mide en el render en diferido.
+/// `play-test`: pitch by degrees, sequences per column, fade between two clips, generated landscapes,
+/// song parts, slower AUTO and TRY. What plays is measured in the offline render.
 public enum PlayTest {
     public static func run(outDir: URL, sampleRate sr: Double = 48000) -> [CheckResult] {
         var out: [CheckResult] = []
@@ -15,16 +15,16 @@ public enum PlayTest {
         ImproMemory.directory = dir.appendingPathComponent("impro-\(UUID().uuidString)", isDirectory: true)
         defer { LandscapeRecorder.directory = savedDir; ImproMemory.directory = savedImpro }
 
-        // 1. Escalas: semitonos de cada grado.
+        // 1. Scales: semitones of each degree.
         let am = MusicalKey.parse("Am")!, c = MusicalKey.parse("C")!
         let cases: [(ScaleKind, MusicalKey, Int, Int)] = [
             (.natural, am, 2, 3), (.natural, c, 2, 4), (.phrygian, am, 1, 1), (.dorian, am, 5, 9), (.natural, am, 7, 12),
             (.natural, am, -1, -2), (.phrygian, am, -7, -12), (.minorPenta, am, 6, 15), (.minorPenta, am, -5, -12), (.chromatic, c, -3, -3), (.lydian, c, 3, 6),
         ]
         let bad = cases.filter { $0.0.semitones(degree: $0.2, key: $0.1) != $0.3 }
-        check("grados → semitonos", bad.isEmpty, bad.isEmpty ? "\(cases.count) casos" : "\(bad.map { "\($0.0) \($0.2)" })")
+        check("degrees → semitones", bad.isEmpty, bad.isEmpty ? "\(cases.count) cases" : "\(bad.map { "\($0.0) \($0.2)" })")
 
-        // Sesión: pista 0, cuatro senos; 1 batería; 2 bajo; 3 acordes.
+        // Session: track 0, four sines; 1 drums; 2 bass; 3 chords.
         let hz = [220.0, 330.0, 440.0, 554.0]
         var files: [(String, StereoBuffer, Int)] = hz.enumerated().map { ("seno \($0.offset + 1) 120 bpm 1c", TravelTest.pad([$0.element], seconds: 2, sampleRate: sr), 0) }
         files.append(("Batería 1 120 bpm 1c", Synth.drums(bpm: 120, bars: 1, sampleRate: sr), 1))
@@ -46,7 +46,7 @@ public enum PlayTest {
         try? JSONEncoder().encode(structure).write(to: dir.appendingPathComponent(SongStructure.fileName))
         SongStructure.forget()
         let names = ["Lead", "Batería", "Bajo", "Teclas"].map { TrackMix(name: $0) } + (4..<8).map { TrackMix(name: "\($0 + 1)") }
-        // Cuantización de 1/4: las secuencias no pueden depender de ella.
+        // 1/4 quantization: the sequences must not depend on it.
         let file = SessionController.File(bpm: 120, key: "Am", quantum: 1, masterDb: 0, tracks: names, slots: slots)
         func make(_ f: SessionController.File) -> SessionController {
             let s = SessionController(mixer: Mixer(sampleRate: sr, bpm: 120), synchronous: true)
@@ -57,7 +57,7 @@ public enum PlayTest {
             s.scapes.open("tocar")
             return s
         }
-        /// Toca y devuelve lo que sale (izquierda).
+        /// Plays and returns the output (left).
         func play(_ s: SessionController, beats: Double, each: (() -> Void)? = nil) -> [Float] {
             var x: [Float] = []
             var l = [Float](repeating: 0, count: 480), r = l
@@ -72,7 +72,7 @@ public enum PlayTest {
         let beat = Int(sr / 2)
         func id(_ t: Int, _ s: Int) -> SlotID { SlotID(track: t, scene: s) }
 
-        // 2. El grado se oye: el seno de 220 Hz subido 1 grado en frigia suena a 233,1.
+        // 2. The degree is heard: the 220 Hz sine raised 1 degree in Phrygian sounds at 233.1.
         do {
             let s = make(file)
             s.setScale(.phrygian)
@@ -81,38 +81,38 @@ public enum PlayTest {
             let x = play(s, beats: 8)
             let r = 2 * beat..<6 * beat
             let up = MorphTest.amp(x, r, 220 * pow(2, 1.0 / 12)), old = MorphTest.amp(x, r, 220)
-            check("+1 grado en frigia suena un semitono arriba", up > 0.03 && up > 20 * old, "233 Hz \(MorphTest.db(up)) dB, 220 Hz \(MorphTest.db(old)) dB")
+            check("+1 degree in Phrygian sounds a semitone higher", up > 0.03 && up > 20 * old, "233 Hz \(MorphTest.db(up)) dB, 220 Hz \(MorphTest.db(old)) dB")
             s.setScale(.natural)
             let y = play(s, beats: 8)
             let two = MorphTest.amp(y, r, 220 * pow(2, 2.0 / 12))
-            check("al cambiar la escala, el mismo grado se recoloca sonando", two > 0.03, "247 Hz \(MorphTest.db(two)) dB")
+            check("on changing the scale, the same degree moves into place while playing", two > 0.03, "247 Hz \(MorphTest.db(two)) dB")
             s.setDegree(0, for: id(0, 0))
-            check("grado 0: el plan de siempre", s.slot(id(0, 0)).plan?.shift == nil && s.slot(id(0, 0)).plan?.semitones == 0)
+            check("degree 0: the usual plan", s.slot(id(0, 0)).plan?.shift == nil && s.slot(id(0, 0)).plan?.semitones == 0)
             s.setDegree(99, for: id(0, 0))
-            check("como mucho, una octava", s.slot(id(0, 0)).degree == 7, "\(s.slot(id(0, 0)).degree)")
+            check("one octave at most", s.slot(id(0, 0)).degree == 7, "\(s.slot(id(0, 0)).degree)")
             s.setDegree(3, for: id(3, 0))
-            check("con el ajuste automático encendido se suman los dos", {
+            check("with automatic adjustment on, the two add up", {
                 s.setAutoPitch(true, for: id(3, 1))
                 let base = s.slot(id(3, 1)).plan!.semitones
                 s.setDegree(2, for: id(3, 1))
                 return s.slot(id(3, 1)).plan!.semitones == base + 3
             }())
             let fits = (0...6).map { s.degreeFit(id(3, 0), degree: $0) ?? 0 }
-            check("acordes: se dice cuánto queda en la escala, y en su sitio es donde más", fits[0] > 75 && fits[0] == fits.max(), "grados 0-6: \(fits)")
-            // Guardar y abrir.
+            check("chords: it says how much stays in the scale, and most of it does in its own place", fits[0] > 75 && fits[0] == fits.max(), "degrees 0-6: \(fits)")
+            // Save and open.
             s.setScale(.dorian)
             s.sequences.add(ColumnSequence(steps: [0, 0, 2, 3], bars: 2), track: 0)
             let f = s.snapshot()
-            check("grados, escala y secuencias se guardan con la sesión", SessionController.roundTrip(f, sampleRate: sr).normalized() == f.normalized()
+            check("degrees, scale and sequences are saved with the session", SessionController.roundTrip(f, sampleRate: sr).normalized() == f.normalized()
                   && f.scale == .dorian && f.slots.contains { $0.degree == 3 } && f.sequences?[0].first?.label == "1-1-3-4")
             let plain = make(file).snapshot()
-            check("sin usar nada de esto, la sesión se guarda como antes", plain.scale == nil && plain.sequences == nil && plain.slots.allSatisfy { $0.degree == nil })
+            check("without using any of this, the session is saved as before", plain.scale == nil && plain.sequences == nil && plain.slots.allSatisfy { $0.degree == nil })
         }
 
-        // 3. Secuencias: 1-1-3-4 con loops de un compás, medida en el sonido compás a compás.
+        // 3. Sequences: 1-1-3-4 with one-bar loops, measured in the sound bar by bar.
         do {
             let s = make(file)
-            check("«1134» y «1-1-3-4» son la misma", ColumnSequence(text: "1134") == ColumnSequence(text: "1-1-3-4") && ColumnSequence(text: "9") == nil)
+            check("“1134” and “1-1-3-4” are the same", ColumnSequence(text: "1134") == ColumnSequence(text: "1-1-3-4") && ColumnSequence(text: "9") == nil)
             var starts: [(Int, Double)] = []
             s.onEvent = { if case .clipStarted(0, let sl, let b, _) = $0 { starts.append((sl, b)) } }
             s.sequences.start(ColumnSequence(text: "1134")!, track: 0)
@@ -121,32 +121,32 @@ public enum PlayTest {
                 let r = (bar * 4 * beat + beat)..<(bar * 4 * beat + 3 * beat)
                 return hz.indices.max { MorphTest.amp(x, r, hz[$0]) < MorphTest.amp(x, r, hz[$1]) }! + 1
             }
-            check("la secuencia 1-1-3-4 suena en orden y da la vuelta", heard == [1, 1, 3, 4, 1, 1, 3, 4], "\(heard)")
+            check("the sequence 1-1-3-4 plays in order and wraps around", heard == [1, 1, 3, 4, 1, 1, 3, 4], "\(heard)")
             let off = starts.map { abs($0.1 / 4 - ($0.1 / 4).rounded()) }.max() ?? 1
-            check("cada paso cae en su compás, con cuantización de 1/4", off < 1e-6, "\(starts.map { "\($0.0 + 1)@\($0.1)" })", value: off, limit: "0")
+            check("each step lands on its bar, with 1/4 quantize", off < 1e-6, "\(starts.map { "\($0.0 + 1)@\($0.1)" })", value: off, limit: "0")
             s.launch(id(0, 1))
             _ = play(s, beats: 8)
-            check("lanzar otro clip a mano quita la secuencia", s.sequences.running[0] == nil && s.playingSlot[0] == 1)
+            check("launching another clip by hand removes the sequence", s.sequences.running[0] == nil && s.playingSlot[0] == 1)
             s.sequences.start(ColumnSequence(text: "13", bars: 2)!, track: 0)
             starts = []
             _ = play(s, beats: 24)
             let gaps = zip(starts, starts.dropFirst()).map { $1.1 - $0.1 }
-            check("a 2 compases por paso", gaps.count >= 2 && gaps.allSatisfy { abs($0 - 8) < 1e-6 }, "\(gaps)")
+            check("at 2 bars per step", gaps.count >= 2 && gaps.allSatisfy { abs($0 - 8) < 1e-6 }, "\(gaps)")
             s.sequences.add(ColumnSequence(text: "14")!, track: 0)
             s.stopAll()
             _ = play(s, beats: 1)
-            check("parar todo la quita", s.sequences.running.allSatisfy { $0 == nil })
+            check("stopping everything removes it", s.sequences.running.allSatisfy { $0 == nil })
             let before = s.slot(id(0, 3)).path
             _ = s.sortByDensity(tracks: [0])
             let q = s.sequences.favorites[0][0]
-            check("al ordenar la columna, las favoritas siguen a sus clips", s.slot(id(0, q.steps[1])).path == before, q.label)
+            check("when the column is sorted, the favorites follow their clips", s.slot(id(0, q.steps[1])).path == before, q.label)
             s.suggest.refresh()
             let sg = s.sequences.suggestions(0)
-            check("sugiere secuencias con clips que existen", (1...3).contains(sg.count) && sg.allSatisfy { $0.steps.allSatisfy { s.slot(id(0, $0)).status == .ready } },
+            check("suggests sequences with clips that exist", (1...3).contains(sg.count) && sg.allSatisfy { $0.steps.allSatisfy { s.slot(id(0, $0)).status == .ready } },
                   sg.map(\.label).joined(separator: ", "))
         }
 
-        // 4. Fundido entre dos clips de una columna.
+        // 4. Fade between two clips of a column.
         do {
             let s = make(file)
             s.launch(id(0, 0))
@@ -157,56 +157,56 @@ public enum PlayTest {
             let ok = s.clipMorph.morph(to: id(0, 2), bars: 4)
             let path = s.clipMorph.state?.path ?? []
             let y = play(s, beats: 20) { if let v = s.clipMorph.state?.x { xs.append(v) } }
-            check("el fundido arranca y avanza", ok && xs.count > 10 && zip(xs, xs.dropFirst()).allSatisfy { $1 >= $0 - 1e-9 }, "camino \(path.map { $0 + 1 })")
-            // Empieza en el tiempo 8 (1 después de `y`), dura 16.
+            check("the crossfade starts and moves forward", ok && xs.count > 10 && zip(xs, xs.dropFirst()).allSatisfy { $1 >= $0 - 1e-9 }, "route \(path.map { $0 + 1 })")
+            // Starts at beat 8 (1 after `y`), lasts 16.
             let mid = 1 * beat + 8 * beat
             if path.count == 2 {
                 let r = mid - beat / 2..<mid + beat / 2
                 let a = MorphTest.amp(y, r, 220), b = MorphTest.amp(y, r, 440)
-                check("a la mitad suenan los dos por igual", a > 0.02 && abs(MorphTest.db(a / b)) < 1.5, "\(MorphTest.db(a)) y \(MorphTest.db(b)) dB")
+                check("halfway, both sound equally loud", a > 0.02 && abs(MorphTest.db(a / b)) < 1.5, "\(MorphTest.db(a)) and \(MorphTest.db(b)) dB")
             }
             let e = 18 * beat..<20 * beat
-            check("al final, solo el destino", MorphTest.amp(y, e, 440) > 0.03 && MorphTest.amp(y, e, 220) < 1e-3 && s.playingSlot[0] == 2 && s.clipMorph.state == nil,
+            check("at the end, only the destination", MorphTest.amp(y, e, 440) > 0.03 && MorphTest.amp(y, e, 220) < 1e-3 && s.playingSlot[0] == 2 && s.clipMorph.state == nil,
                   "440 Hz \(MorphTest.db(MorphTest.amp(y, e, 440))) dB, 220 Hz \(MorphTest.db(MorphTest.amp(y, e, 220))) dB")
             let clicks = Checks.clicks(StereoBuffer(left: y, right: y, sampleRate: sr)).count
-            check("sin chasquidos", clicks == 0, value: Double(clicks), limit: "0")
-            check("las demás pistas ni se enteran", s.playingSlot[1] == 0)
-            // A mano: a la mitad se queda, y al soltar llega.
+            check("no clicks", clicks == 0, value: Double(clicks), limit: "0")
+            check("the other tracks don't notice", s.playingSlot[1] == 0)
+            // By hand: halfway it stays, and on release it arrives.
             s.clipMorph.morph(to: id(0, 1), bars: 4)
             s.clipMorph.setPosition(0.5)
             _ = play(s, beats: 24)
-            check("a mano se queda donde se deja", s.clipMorph.state.map { $0.manual && abs($0.x - 0.5) < 0.02 } ?? false, "\(String(describing: s.clipMorph.state?.x))")
+            check("by hand it stays where you leave it", s.clipMorph.state.map { $0.manual && abs($0.x - 0.5) < 0.02 } ?? false, "\(String(describing: s.clipMorph.state?.x))")
             s.clipMorph.release()
             _ = play(s, beats: 24)
-            check("al soltar, llega al destino", s.clipMorph.state == nil && s.playingSlot[0] == 1)
+            check("on release, it reaches the destination", s.clipMorph.state == nil && s.playingSlot[0] == 1)
         }
 
-        // 5. Generar paisajes y caminos.
+        // 5. Generate landscapes and paths.
         do {
             let s = make(file)
             let g = s.generator
             g.seed = 7
             g.generate(.all)
             let first = g.items
-            check("genera paisajes de varios tipos", first.count >= 5 && Set(first.map(\.kind)).count >= 3, "\(first.map { "\($0.kind.title) \($0.score)" })")
-            check("todos sus clips están en la parrilla", first.allSatisfy { !s.scapes.scenes($0.scape).contains(-2) })
-            check("de mejor a peor y sin repetir", zip(first, first.dropFirst()).allSatisfy { $0.score >= $1.score }
+            check("generates landscapes of several types", first.count >= 5 && Set(first.map(\.kind)).count >= 3, "\(first.map { "\($0.kind.title) \($0.score)" })")
+            check("all their clips are in the grid", first.allSatisfy { !s.scapes.scenes($0.scape).contains(-2) })
+            check("from best to worst and without repeats", zip(first, first.dropFirst()).allSatisfy { $0.score >= $1.score }
                   && Set(first.map { $0.scape.parts.map { $0?.path ?? "" }.joined() }).count == first.count)
             g.generate(.all)
-            check("misma semilla, mismos paisajes", g.items.map(\.score) == first.map(\.score))
+            check("same seed, same landscapes", g.items.map(\.score) == first.map(\.score))
             g.generate(.groove)
-            check("«Groove» lleva siempre batería", !g.items.isEmpty && g.items.allSatisfy { $0.scape.parts[1] != nil })
+            check("“Groove” always has drums", !g.items.isEmpty && g.items.allSatisfy { $0.scape.parts[1] != nil })
             g.generate(.calm)
-            check("«Calma» no lleva batería", !g.items.isEmpty && g.items.allSatisfy { $0.scape.parts[1] == nil })
+            check("“Calm” has no drums", !g.items.isEmpty && g.items.allSatisfy { $0.scape.parts[1] == nil })
             g.generate(.all)
             g.minScore = first[2].score
-            check("el filtro por nota quita los de menos", g.visible.allSatisfy { $0.score >= g.minScore } && g.visible.count < g.items.count)
+            check("the score filter removes the lower ones", g.visible.allSatisfy { $0.score >= g.minScore } && g.visible.count < g.items.count)
             g.minScore = 0
             g.findRoutes()
-            check("propone caminos", !g.routes.isEmpty, g.routes.map { "\($0.title) \($0.path.count) pasos, peor \($0.worst)" }.joined(separator: "; "))
-            if let up = g.routes.first(where: { $0.title == "Subida" }) {
+            check("proposes routes", !g.routes.isEmpty, g.routes.map { "\($0.title) \($0.path.count) steps, worst \($0.worst)" }.joined(separator: "; "))
+            if let up = g.routes.first(where: { $0.title == "Build" }) {
                 let e = up.path.map { LandscapeScore.level($0) }
-                check("«Subida» sube de energía en cada paso", zip(e, e.dropFirst()).allSatisfy { $1 > $0 }, "\(e.map { MorphTest.f1($0) })")
+                check("“Build” gains energy on every step", zip(e, e.dropFirst()).allSatisfy { $1 > $0 }, "\(e.map { MorphTest.f1($0) })")
             }
             if let r = g.routes.first {
                 g.routeBars = 2
@@ -215,28 +215,28 @@ public enum PlayTest {
                 let ok = g.play(r)
                 _ = play(s, beats: Double(r.path.count * 8 + 24))
                 let want = s.scapes.scenes(r.path[r.path.count - 1]).map { $0 >= 0 ? $0 : nil }
-                check("el camino se toca entero y acaba en el último", ok && s.playingSlot == want && !s.scapes.travel.playing, "\(s.playingSlot.map { $0 ?? -1 })")
+                check("the whole route plays and ends on the last one", ok && s.playingSlot == want && !s.scapes.travel.playing, "\(s.playingSlot.map { $0 ?? -1 })")
             }
             let n = s.scapes.scapes.count, item = g.items[0]
             let saved = g.save(item)
-            check("guardar uno lo pasa a PAISAJES", s.scapes.scapes.contains { $0.id == saved } && s.scapes.scapes.count <= n + 1 && !g.items.contains(item))
+            check("saving one moves it to LANDSCAPES", s.scapes.scapes.contains { $0.id == saved } && s.scapes.scapes.count <= n + 1 && !g.items.contains(item))
         }
 
-        // 6. Partes de la canción.
+        // 6. Song parts.
         do {
             let s = make(file)
-            check("partes que hay en la parrilla", s.songSections == ["intro", "estribillo"], "\(s.songSections)")
+            check("parts in the grid", s.songSections == ["intro", "estribillo"], "\(s.songSections)")
             s.launch(id(3, 0))
             _ = play(s, beats: 2)
             s.launchSection("estribillo")
             _ = play(s, beats: 6)
-            check("lanzar el estribillo: sus clips y nada más", s.playingSlot[0] == 1 && s.playingSlot[1] == 0 && s.playingSlot[3] == nil, "\(s.playingSlot.map { $0 ?? -1 })")
+            check("launching the chorus: its clips and nothing else", s.playingSlot[0] == 1 && s.playingSlot[1] == 0 && s.playingSlot[3] == nil, "\(s.playingSlot.map { $0 ?? -1 })")
             s.launchSection("estribillo")
             _ = play(s, beats: 4)
-            check("otra vez: el siguiente clip del estribillo", s.playingSlot[0] == 2 && s.playingSlot[1] == 0)
+            check("again: the next clip of the chorus", s.playingSlot[0] == 2 && s.playingSlot[1] == 0)
         }
 
-        // 7. AUTO más despacio y PROBAR.
+        // 7. Slower AUTO and TRY.
         do {
             var changes: [Int: Int] = [:]
             for bars in [8, 32] {
@@ -249,7 +249,7 @@ public enum PlayTest {
                 _ = play(s, beats: 256)
                 changes[bars] = n
             }
-            check("más despacio: menos cambios en 64 compases", changes[32]! * 2 < changes[8]!, "\(changes[8]!) con frases de 8, \(changes[32]!) con frases de 32")
+            check("slower: fewer changes in 64 bars", changes[32]! * 2 < changes[8]!, "\(changes[8]!) with 8-bar phrases, \(changes[32]!) with 32-bar phrases")
             let s = make(file)
             var m = ImproMemory()
             for k in ["seno 1 120 bpm 1c", "seno 4 120 bpm 1c"] { m.rate(5, keys: [k]) }
@@ -257,13 +257,13 @@ public enum PlayTest {
             im.setExploring(true)
             var heard = Set<Int>()
             for b in 0..<512 { im.tick(beat: b); if let x = im.sounding[0] { heard.insert(x) } }
-            check("PROBAR: solo los clips con buenas estrellas, donde los hay", heard == [0, 3], "\(heard.sorted().map { $0 + 1 })")
+            check("TRY: only the clips with good stars, where there are any", heard == [0, 3], "\(heard.sorted().map { $0 + 1 })")
             im.rate(5)
             var mv = ImproMemory()
             mv.rate(5, moves: [("a", "b")])
-            check("las estrellas también puntúan el cambio", mv.moveWeight("a", "b") > 1 && mv.moveWeight("b", "a") == 1 && mv.tried("a", "b"))
+            check("the stars also rate the change", mv.moveWeight("a", "b") > 1 && mv.moveWeight("b", "a") == 1 && mv.tried("a", "b"))
             let old = try? JSONDecoder().decode(ImproMemory.self, from: Data(#"{"clips":{"x":{"sum":5,"count":1}},"pairs":{}}"#.utf8))
-            check("lo aprendido antes se sigue leyendo", old?.clips["x"]?.count == 1)
+            check("what was learned before can still be read", old?.clips["x"]?.count == 1)
         }
         return out
     }

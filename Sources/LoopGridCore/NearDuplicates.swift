@@ -1,32 +1,32 @@
 import Foundation
 
-/// Huella corta de un loop para saber si dos clips de una columna suenan casi igual.
+/// Short fingerprint of a loop to tell whether two clips in a column sound almost the same.
 ///
-/// Por cada semicorchea: energía en 8 bandas (timbre en el tiempo), ataques en graves, medios y
-/// agudos (ritmo) y, por tiempo, el croma (armonía). Se agrupa por compases de 16 semicorcheas:
-/// así un loop de 1 compás se compara con cada compás de uno de 4. Cuesta unos milisegundos por
-/// loop y no depende del tempo (se mide por semicorcheas del propio loop).
+/// Per sixteenth: energy in 8 bands (timbre over time), onsets in lows, mids and
+/// highs (rhythm) and, per beat, the chroma (harmony). Grouped by bars of 16 sixteenths:
+/// so a 1-bar loop is compared with each bar of a 4-bar one. It costs a few milliseconds per
+/// loop and does not depend on tempo (measured in sixteenths of the loop itself).
 public struct LoopPrint: Sendable, Equatable {
     public static let bands = 8
     public static let steps = 16
-    /// Bordes de las bandas, en Hz.
+    /// Band edges, in Hz.
     static let edges: [Double] = [30, 120, 250, 500, 1000, 2000, 4000, 8000, 11_000]
 
-    /// Por compás: dB por semicorchea y banda (`paso * bands + banda`).
+    /// Per bar: dB per sixteenth and band (`paso * bands + banda`).
     public var energy: [[Float]]
-    /// Por compás: ataques por semicorchea en graves, medios y agudos (`paso * 3 + zona`).
+    /// Per bar: onsets per sixteenth in lows, mids and highs (`paso * 3 + zona`).
     public var flux: [[Float]]
-    /// Por compás: croma de cada tiempo (`tiempo * 12 + nota`), cada tiempo normalizado a 1.
+    /// Per bar: chroma of each beat (`tiempo * 12 + nota`), each beat normalized to 1.
     public var chroma: [[Float]]
-    /// Por compás: nivel medio en dB.
+    /// Per bar: mean level in dB.
     public var levelDb: [Float]
 
     public var bars: Int { energy.count }
 
-    /// `framesPerBeat` y `beats` dicen dónde caen las semicorcheas (del propio audio).
+    /// `framesPerBeat` and `beats` say where the sixteenths fall (from the audio itself).
     public static func make(_ mono: [Float], sampleRate: Double, framesPerBeat: Double, beats: Double) -> LoopPrint? {
         guard beats >= 1, framesPerBeat > 100, mono.count > 2048 else { return nil }
-        // A ~24 kHz basta: la mitad de trabajo.
+        // ~24 kHz is enough: half the work.
         let dec = sampleRate > 30_000 ? 2 : 1
         var x: [Float]
         if dec == 2 {
@@ -41,7 +41,7 @@ public struct LoopPrint: Sendable, Equatable {
         let size = 2048, hop = 512, half = size / 2
         let fft = RealFFT(size: size)
         let binHz = sr / Double(size)
-        // Banda y nota de cada bin.
+        // Band and note of each bin.
         var bandOf = [Int](repeating: -1, count: half)
         var noteOf = [Int](repeating: -1, count: half)
         for i in 1..<half {
@@ -70,7 +70,7 @@ public struct LoopPrint: Sendable, Equatable {
             }
             offset += hop
         }
-        // Pasos sin trama (loops muy rápidos): copian el anterior.
+        // Steps with no frame (very fast loops): they copy the previous one.
         for s in 0..<totalSteps where counts[s] == 0 {
             let p = s > 0 ? s - 1 : (1..<totalSteps).first { counts[$0] > 0 } ?? 0
             for b in 0..<bands { power[s * bands + b] = power[p * bands + b] }
@@ -86,7 +86,7 @@ public struct LoopPrint: Sendable, Equatable {
                 db[s * bands + b] = Float(10 * log10(p + 1e-10))
             }
         }
-        // Compases de 16 semicorcheas; si el loop no llega o no cuadra, se repite (es un loop).
+        // Bars of 16 sixteenths; if the loop is short or does not fit, it repeats (it is a loop).
         let barCount = max(1, Int((Double(totalSteps) / Double(steps)).rounded(.down)))
         var out = LoopPrint(energy: [], flux: [], chroma: [], levelDb: [])
         for bar in 0..<barCount {
@@ -119,7 +119,7 @@ public struct LoopPrint: Sendable, Equatable {
         return out
     }
 
-    /// Desde un clip ya estirado al tempo de la sesión (lo que suena).
+    /// From a clip already stretched to the session tempo (what plays).
     public static func make(_ clip: ClipBuffer, sampleRate: Double) -> LoopPrint? {
         guard clip.isLoop, clip.beats >= 1, clip.frames > 0 else { return nil }
         var mono = [Float](repeating: 0, count: clip.frames)
@@ -127,7 +127,7 @@ public struct LoopPrint: Sendable, Equatable {
         return make(mono, sampleRate: sampleRate, framesPerBeat: Double(clip.frames) / clip.beats, beats: clip.beats)
     }
 
-    /// Desde el audio original con su análisis (el tempo y los compases que usa LoopGrid).
+    /// From the original audio with its analysis (the tempo and bars LoopGrid uses).
     public static func make(_ buffer: StereoBuffer, analysis: SampleAnalysis) -> LoopPrint? {
         guard analysis.kind == .loop, let t = analysis.tempo, t.bpm > 0 else { return nil }
         let beats = Double(t.beats ?? max(1, Int((buffer.duration * t.bpm / 60).rounded())))
@@ -135,11 +135,11 @@ public struct LoopPrint: Sendable, Equatable {
     }
 }
 
-/// Clips casi iguales dentro de una columna.
+/// Near duplicate clips within a column.
 public enum NearDuplicates {
-    /// Por encima de esto, «casi igual». Calibrado con las sesiones de canciones (`LoopGrid dupes --todas`):
-    /// contra la medida fina, ~80 % de lo marcado es casi igual de verdad y se encuentra ~85 % de lo
-    /// que lo es; en las v3 (hechas para ser diversas) sale ~1,5 % de los pares, en las v1 ~12 %.
+    /// Above this, “near duplicate”. Calibrated with the song sessions (`LoopGrid dupes --todas`):
+    /// against the fine measure, ~80 % of what is flagged really is a near duplicate and ~85 % of the
+    /// real ones are found; in v3 (made to be diverse) it flags ~1.5 % of pairs, in v1 ~12 %.
     public static var threshold = 0.85
 
     public struct Parts: Sendable, Equatable {
@@ -157,11 +157,11 @@ public enum NearDuplicates {
         return aa > 0 && bb > 0 ? ab / (aa * bb).squareRoot() : (aa == 0 && bb == 0 ? 1 : 0)
     }
 
-    /// Un compás contra otro (0...1 cada parte).
+    /// One bar against another (each part 0...1).
     static func bar(_ a: LoopPrint, _ i: Int, _ b: LoopPrint, _ j: Int, tonal: Bool) -> Parts {
         let nb = LoopPrint.bands, ns = LoopPrint.steps
         let ea = a.energy[i], eb = b.energy[j]
-        // Timbre: dB medio por banda, sin el nivel.
+        // Timbre: mean dB per band, without the level.
         var ma = [Double](repeating: 0, count: nb), mb = [Double](repeating: 0, count: nb)
         for k in 0..<ns { for x in 0..<nb { ma[x] += Double(ea[k * nb + x]); mb[x] += Double(eb[k * nb + x]) } }
         for x in 0..<nb { ma[x] /= Double(ns); mb[x] /= Double(ns) }
@@ -170,11 +170,11 @@ public enum NearDuplicates {
         for x in 0..<nb { let d = (ma[x] - la) - (mb[x] - lb); d2 += d * d }
         var p = Parts()
         p.timbre = clamp(1 - (d2 / Double(nb)).squareRoot() / 8)
-        // Envolvente: cómo se mueve cada banda dentro del compás (correlación de lo que se aparta de su media).
+        // Envelope: how each band moves within the bar (correlation of its departure from its mean).
         var ra = [Float](repeating: 0, count: ns * nb), rb = ra
         for k in 0..<ns {
             for x in 0..<nb {
-                // Las bandas casi vacías no cuentan (ruido).
+                // Almost empty bands do not count (noise).
                 let wa: Float = ma[x] > la - 25 ? 1 : 0, wb: Float = mb[x] > lb - 25 ? 1 : 0
                 let w = min(wa, wb)
                 ra[k * nb + x] = w * (ea[k * nb + x] - Float(ma[x]))
@@ -185,16 +185,16 @@ public enum NearDuplicates {
         p.rhythm = clamp((cosine(a.flux[i], b.flux[j]) - 0.3) / 0.7)
         p.harmony = tonal ? clamp((cosine(a.chroma[i], b.chroma[j]) - 0.6) / 0.4) : 0
         p.level = clamp(1 - Double(abs(a.levelDb[i] - b.levelDb[j])) / 10)
-        // Pesos ajustados contra una medida fina (espectrograma de 48 bandas a 10 ms) en 12 sesiones:
-        // lo que más dice es la envolvente; la armonía separa riffs con el mismo ritmo y otras notas.
+        // Weights fitted against a fine measure (48-band spectrogram at 10 ms) on 12 sessions:
+        // the envelope says the most; harmony separates riffs with the same rhythm and other notes.
         p.total = tonal
             ? 0.15 * p.rhythm + 0.5 * p.envelope + 0.1 * p.timbre + 0.2 * p.harmony + 0.05 * p.level
             : 0.3 * p.rhythm + 0.5 * p.envelope + 0.15 * p.timbre + 0.05 * p.level
         return p
     }
 
-    /// Parecido entre dos loops: cada compás de uno contra el que más se le parece del otro, en
-    /// las dos direcciones (un loop de 1 compás dentro de otro de 4 sale alto, no 1).
+    /// Similarity between two loops: each bar of one against the most similar bar of the other, in
+    /// both directions (a 1-bar loop inside another of 4 scores high, not 1).
     public static func similarity(_ a: LoopPrint, _ b: LoopPrint, tonal: Bool) -> Parts {
         guard a.bars > 0, b.bars > 0 else { return Parts() }
         var S = [[Parts]](repeating: [Parts](repeating: Parts(), count: b.bars), count: a.bars)
@@ -210,15 +210,15 @@ public enum NearDuplicates {
         return out
     }
 
-    /// El clip de antes al que más se parece uno de una columna.
+    /// The earlier clip that one in a column resembles most.
     public struct Mark: Sendable, Equatable {
         public var of: Int
         public var similarity: Double
         public var pct: Int { Int((similarity * 100).rounded()) }
     }
 
-    /// Para cada escena, el clip de una escena anterior al que se parece por encima del umbral
-    /// (el primero de cada grupo se queda sin marca).
+    /// For each scene, the clip of an earlier scene that it resembles above the threshold
+    /// (the first of each group stays unflagged).
     public static func marks(_ column: [LoopPrint?], tonal: Bool, threshold: Double = NearDuplicates.threshold) -> [Mark?] {
         var out = [Mark?](repeating: nil, count: column.count)
         for s in column.indices {
@@ -234,7 +234,7 @@ public enum NearDuplicates {
         return out
     }
 
-    /// El parecido más alto de un clip con cualquiera de los otros de la lista.
+    /// The highest similarity of a clip with any of the others in the list.
     public static func maxSimilarity(_ p: LoopPrint, to others: [LoopPrint], tonal: Bool) -> Double {
         others.map { similarity(p, $0, tonal: tonal).total }.max() ?? 0
     }

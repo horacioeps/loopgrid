@@ -5,8 +5,8 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// El Mac y el iPad en Autónomo, conectados (cable o wifi): a quién maneja el Launch Control
-/// (`LaunchControlHub`) y JUNTOS, los dos con el mismo tema (`SessionMirror`).
+/// The Mac and the iPad in Standalone, connected (cable or wifi): whom the Launch Control controls
+/// (`LaunchControlHub`) and TOGETHER, both with the same song (`SessionMirror`).
 extension AppModel {
     func setUpLink() {
         let pair = deckPair
@@ -21,9 +21,9 @@ extension AppModel {
         controller.title = { [weak self] in self?.deckATitle ?? "LoopGrid" }
         controller.hasB = { pair.b != nil }
         controller.onPeersChanged = { [weak self] in
-            // El iPad se fue o cerró el tema: el Mac deja JUNTOS.
+            // The iPad left or closed the song: the Mac leaves TOGETHER.
             guard let self, mirror.phase != .off else { return }
-            if !controller.peers.contains(where: { $0.id == self.mirrorPeer }) { mirror.stop("se ha perdido la conexión con el iPad", tell: false) }
+            if !controller.peers.contains(where: { $0.id == self.mirrorPeer }) { mirror.stop("the connection with the iPad was lost", tell: false) }
         }
         mirror.session = { [weak self] in self?.session }
         mirror.title = { [weak self] in self?.deckATitle ?? "" }
@@ -36,7 +36,7 @@ extension AppModel {
         mirror.locate = { SampleIndexByID.shared.path($0) }
         mirror.open = { [weak self] start, done in
             guard let self, let raw = try? JSONDecoder().decode(SessionController.File.self, from: Data(start.json.utf8)) else {
-                done(.failure(.init("el Mac no entiende el tema del iPad")))
+                done(.failure(.init("the Mac doesn't understand the iPad's song")))
                 return
             }
             SampleIndexByID.shared.refresh()
@@ -52,23 +52,23 @@ extension AppModel {
                 return e
             }
             guard !file.slots.isEmpty || raw.slots.isEmpty else {
-                done(.failure(.init("el Mac no tiene los samples de «\(start.title)»")))
+                done(.failure(.init("the Mac doesn't have the samples of “\(start.title)”")))
                 return
             }
-            // Cambios sin guardar en el Mac: pregunta antes de quitar lo que hay.
-            guard confirmDiscard() else { done(.failure(.init("cancelado en el Mac"))); return }
+            // Unsaved changes on the Mac: asks before removing what is there.
+            guard confirmDiscard() else { done(.failure(.init("canceled on the Mac"))); return }
             adopt(file, title: start.title)
             done(.success(missing))
         }
     }
 
-    /// Lo que manda un iPad: si ya se va con uno, lo de otro no cuenta.
+    /// What an iPad sends: if already going with one, another's doesn't count.
     func receiveMirror(_ m: MirrorMessage, from link: RemoteLink) {
         let id = ObjectIdentifier(link)
         if mirror.phase == .off { mirrorPeer = id }
         guard id == mirrorPeer else {
             switch m {
-            case .start, .ask: link.send(.mirror(.refused("el Mac ya va junto con otro aparato")))
+            case .start, .ask: link.send(.mirror(.refused("the Mac is already playing together with another device")))
             default: break
             }
             return
@@ -76,7 +76,7 @@ extension AppModel {
         mirror.receive(m)
     }
 
-    /// Tecla o botón del panel «Mac + iPad».
+    /// Key or button of the “Mac + iPad” panel.
     func performLink(_ id: String) {
         if mirror.phase == .off, id == "link.theirs" || id == "link.mine" { mirrorPeer = controller.bestPeer?.id }
         switch id {
@@ -88,7 +88,7 @@ extension AppModel {
         case "link.b": controller.choose(deck: .b)
         case "link.theirs": mirror.startWithTheirs()
         case "link.mine": mirror.startWithMine()
-        case "link.stop": mirror.stop("Juntos terminado desde el Mac")
+        case "link.stop": mirror.stop("Together ended from the Mac")
         case "link.soundPad": mirror.setSounds(.pad)
         case "link.soundMac": mirror.setSounds(.mac)
         default: break
@@ -108,8 +108,8 @@ extension AppModel {
     }
 }
 
-/// Dónde está en el Mac cada sample del iPad: por la huella de su ruta, mirando los de todas las
-/// sesiones guardadas.
+/// Where each iPad sample is on the Mac: by its path hash, looking at those of all the
+/// saved sessions.
 final class SampleIndexByID {
     static let shared = SampleIndexByID()
     private var byID: [String: String] = [:]
@@ -126,7 +126,7 @@ final class SampleIndexByID {
     }
 
     func path(_ foreign: String) -> String? {
-        // El mismo Mac (o una ruta que aquí existe tal cual).
+        // The same Mac (or a path that exists as is here).
         if FileManager.default.fileExists(atPath: foreign) { return foreign }
         let id = SampleIdentity.id(foreign)
         if byID[id] == nil { refresh() }
@@ -134,9 +134,9 @@ final class SampleIndexByID {
     }
 }
 
-// MARK: - En pantalla
+// MARK: - On screen
 
-/// Botón «Mac + iPad» de la barra de PLATOS: qué maneja el Launch Control, y si van juntos.
+/// “Mac + iPad” button of the DECKS bar: what the Launch Control controls, and if they are together.
 struct LinkButton: View {
     @ObservedObject var hub: LaunchControlHub
     @ObservedObject var mirror: SessionMirror
@@ -158,14 +158,14 @@ struct LinkButton: View {
         .buttonStyle(.plain)
         .fixedSize()
         .panelAnchor(.link)
-        .lgHelp("Elige si el Launch Control maneja este Mac o el iPad, y pon los dos a tocar el mismo tema.")
+        .lgHelp("Choose whether the Launch Control controls this Mac or the iPad, and set both to play the same song.")
     }
 
     private var title: String {
-        if mirror.isOn { return "JUNTOS · suena el \(mirror.sounds == .mac ? "Mac" : "iPad")" }
-        if mirror.phase == .waiting { return "JUNTOS…" }
+        if mirror.isOn { return "TOGETHER · sound from the \(mirror.sounds == .mac ? "Mac" : "iPad")" }
+        if mirror.phase == .waiting { return "TOGETHER…" }
         if hub.deviceSide == nil { return "Mac + iPad" }
-        return hub.controlled == .pad ? "Mando → iPad" : hub.controlled == .mac ? "Mando → Mac" : "Mando → nadie"
+        return hub.controlled == .pad ? "Controller → iPad" : hub.controlled == .mac ? "Controller → Mac" : "Controller → nobody"
     }
 }
 
@@ -178,39 +178,39 @@ struct LinkPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             PanelHeader(title: "Mac + iPad")
             Text(padLine).font(.lg(size: 11)).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-            section("EL LAUNCH CONTROL MANEJA")
+            section("THE LAUNCH CONTROL CONTROLS")
             HStack(spacing: 6) {
-                chip("link.auto", "Automático", on: hub.shownTarget == .auto)
-                chip("link.mac", "Este Mac", on: hub.shownTarget == .mac)
-                chip("link.pad", "El iPad", on: hub.shownTarget == .pad)
+                chip("link.auto", "Automatic", on: hub.shownTarget == .auto)
+                chip("link.mac", "This Mac", on: hub.shownTarget == .mac)
+                chip("link.pad", "The iPad", on: hub.shownTarget == .pad)
             }
-            Text(hub.summary + (hub.shownTarget == .auto ? ". Automático: el iPad, si llega por cable con un tema abierto y el Mac no está sonando." : "."))
+            Text(hub.summary + (hub.shownTarget == .auto ? ". Automatic: the iPad, if it is connected by cable with a song open and the Mac isn't playing." : "."))
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                chip("link.visible", "El plato que se ve", on: hub.shownDeck == .visible)
-                chip("link.a", "Plato A", on: hub.shownDeck == .a)
-                chip("link.b", "Plato B", on: hub.shownDeck == .b)
+                chip("link.visible", "The deck in view", on: hub.shownDeck == .visible)
+                chip("link.a", "Deck A", on: hub.shownDeck == .a)
+                chip("link.b", "Deck B", on: hub.shownDeck == .b)
             }
-            Text("En el aparato: Shift + Mute/Select cambia entre Mac e iPad; Shift + Track ‹ ›, plato A o B.")
+            Text("On the device: Shift + Mute/Select switches between Mac and iPad; Shift + Track ‹ ›, deck A or B.")
                 .font(.lg(size: 10)).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
-            section("JUNTOS: EL MISMO TEMA EN LOS DOS")
+            section("TOGETHER: THE SAME SONG ON BOTH")
             if mirror.phase == .off {
                 HStack(spacing: 6) {
-                    chip("link.theirs", "Con el tema del iPad", on: false)
-                    chip("link.mine", "Con el tema del Mac", on: false)
+                    chip("link.theirs", "With the iPad's song", on: false)
+                    chip("link.mine", "With the Mac's song", on: false)
                 }
             } else {
                 HStack(spacing: 6) {
-                    Text("Suena").font(.lg(size: 12))
-                    chip("link.soundPad", "El iPad", on: mirror.isOn && mirror.sounds == .pad)
-                    chip("link.soundMac", "El Mac", on: mirror.isOn && mirror.sounds == .mac)
+                    Text("Sound from").font(.lg(size: 12))
+                    chip("link.soundPad", "The iPad", on: mirror.isOn && mirror.sounds == .pad)
+                    chip("link.soundMac", "The Mac", on: mirror.isOn && mirror.sounds == .mac)
                     Spacer(minLength: 8)
-                    chip("link.stop", "Dejar de ir juntos", on: false)
+                    chip("link.stop", "Stop playing together", on: false)
                 }
             }
-            Text(mirror.message ?? (mirror.isOn ? "Lo que tocas en uno pasa en los dos." + (mirror.errorMs.map { String(format: " Desfase: %.0f ms.", abs($0)) } ?? "")
-                                    : "Abre el mismo tema en los dos: suena uno y se toca desde cualquiera."))
+            Text(mirror.message ?? (mirror.isOn ? "What you play on one happens on both." + (mirror.errorMs.map { String(format: " Offset: %.0f ms.", abs($0)) } ?? "")
+                                    : "Opens the same song on both: one makes the sound and you play from either."))
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -221,10 +221,10 @@ struct LinkPanel: View {
 
     private var padLine: String {
         guard let p = hub.bestPeer, let s = p.status else {
-            return "iPad: sin conexión. Ábrelo en Autónomo, por cable o en la misma wifi."
+            return "iPad: not connected. Open it in Standalone, by cable or on the same Wi-Fi."
         }
-        let way = p.cabled ? "por cable" : "por wifi"
-        return s.ready ? "\(s.name), \(way): «\(s.title)»" : "\(s.name), \(way): en Autónomo sin tema abierto, o en Mando (entonces maneja este Mac)."
+        let way = p.cabled ? "by cable" : "by Wi-Fi"
+        return s.ready ? "\(s.name), \(way): “\(s.title)”" : "\(s.name), \(way): in Standalone with no song open, or in Remote (then it controls this Mac)."
     }
 
     private func section(_ t: String) -> some View {

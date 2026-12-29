@@ -1,23 +1,23 @@
 import Foundation
 import os
 
-/// Trazas en JSONL: una línea por evento, legibles por máquina.
+/// JSONL traces: one line per event, machine readable.
 ///
-/// Es la pieza que permite depurar sin quien toca delante: cada carga, análisis,
-/// warp, lanzamiento y estadística del hilo de audio queda escrita con sus
-/// números, y luego se filtra con `jq` o se compara entre ejecuciones.
-/// Ficheros en ~/Library/Logs/LoopGrid/<tag>-<fecha>.jsonl y un enlace
-/// `latest-<tag>.jsonl` al último.
+/// It is the piece that allows debugging without the player around: each load, analysis,
+/// warp, launch and audio thread statistic is written with its
+/// numbers, and later filtered with `jq` or compared between runs.
+/// Files in ~/Library/Logs/LoopGrid/<tag>-<fecha>.jsonl and a link
+/// `latest-<tag>.jsonl` to the last one.
 ///
-/// Nunca se llama desde el hilo de audio: el mezclador manda eventos por una
-/// cola sin bloqueo y es el hilo principal quien los traza.
+/// Never called from the audio thread: the mixer sends events through a
+/// lock-free queue and the main thread is the one that traces them.
 public final class Trace: @unchecked Sendable {
     public static let shared = Trace()
 
     private let queue = DispatchQueue(label: "loopgrid.trace")
     private var handle: FileHandle?
     public private(set) var fileURL: URL?
-    /// Repite cada línea por stderr (lo activan los subcomandos de CLI con --verbose).
+    /// Repeats each line on stderr (enabled by the CLI subcommands with --verbose).
     public var echoToStderr = false
     private let start = Date()
     private let osLog = Logger(subsystem: "io.github.horacioeps.loopgrid", category: "trace")
@@ -74,7 +74,7 @@ public final class Trace: @unchecked Sendable {
         queue.sync { try? handle?.synchronize() }
     }
 
-    /// JSONSerialization revienta con NaN, infinitos y tipos propios: todo pasa por aquí.
+    /// JSONSerialization blows up on NaN, infinities and custom types: everything goes through here.
     static func sanitize(_ value: Any) -> Any {
         switch value {
         case let v as Double: return v.isFinite ? (v * 1e6).rounded() / 1e6 : String(describing: v)
@@ -116,7 +116,7 @@ public func trace(_ category: String, _ message: String, _ fields: [String: Any]
     Trace.shared.log(category, message, fields)
 }
 
-/// Mide lo que tarda un bloque y lo devuelve en milisegundos.
+/// Measures how long a block takes and returns it in milliseconds.
 public func measureMs<T>(_ body: () throws -> T) rethrows -> (T, Double) {
     let t0 = DispatchTime.now().uptimeNanoseconds
     let result = try body()

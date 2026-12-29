@@ -1,11 +1,11 @@
 import LoopGridRemote
 import SwiftUI
 
-// Clips casi iguales en una columna: «≈» en la esquina del clip y su menú.
+// Near-duplicate clips in a column: “≈” in the corner of the clip and its menu.
 
-/// «≈» arriba a la derecha de un clip marcado. Tocarlo o mantenerlo abre el menú: a qué escena se
-/// parece y «Cambiar por uno distinto». Va encima del pad (no dentro de su gesto): tocar el «≈» no
-/// lanza el clip ni deja el stutter enganchado.
+/// “≈” at the top right of a marked clip. Tapping or holding it opens the menu: which scene it
+/// resembles and “Swap for a different one”. It sits on the pad (not inside its gesture): tapping
+/// the “≈” doesn't launch the clip or leave the stutter stuck.
 struct NearDuplicateMenu: ViewModifier {
     let slot: RemoteState.Slot
     let compact: Bool
@@ -22,15 +22,15 @@ struct NearDuplicateMenu: ViewModifier {
                 }
                 .contextMenu { items(of: of, pct: pct) }
                 .accessibilityIdentifier("casi-igual")
-                .accessibilityLabel("Casi igual a la escena \(of + 1), \(pct) %")
+                .accessibilityLabel("Near duplicate of scene \(of + 1), \(pct)%")
             }
         }
     }
 
     @ViewBuilder private func items(of: Int, pct: Int) -> some View {
-        Text("Se parece a la escena \(of + 1) (\(pct) %)")
+        Text("Similar to scene \(of + 1) (\(pct)%)")
         if let replace {
-            Button { replace() } label: { Label("Cambiar por uno distinto", systemImage: "arrow.triangle.2.circlepath") }
+            Button { replace() } label: { Label("Swap for a different one", systemImage: "arrow.triangle.2.circlepath") }
         }
     }
 
@@ -40,13 +40,13 @@ struct NearDuplicateMenu: ViewModifier {
             .foregroundColor(.black)
             .frame(width: compact ? 15 : 20, height: compact ? 13 : 17)
             .background(RoundedRectangle(cornerRadius: 4).fill(PadColor.queued))
-            // Zona de toque mayor que el dibujo.
+            // Touch area larger than the drawing.
             .padding(compact ? 2 : 5)
             .contentShape(Rectangle())
     }
 }
 
-/// Lo que dice «Cambiar por uno distinto» (qué ha puesto o por qué no), abajo y unos segundos.
+/// What “Swap for a different one” says (what it put or why not), at the bottom for a few seconds.
 struct DupesNoticeBanner: View {
     let text: String?
 

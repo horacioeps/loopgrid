@@ -4,33 +4,35 @@ import Foundation
 import LoopGridRemote
 import Speech
 
-/// El oído de las órdenes por voz: micrófono → texto en español → `VoiceCommands`. Todo en el propio
-/// aparato: si el reconocimiento sin conexión no está instalado, avisa y no manda nada fuera.
-/// Encendido, escucha seguido; cada frase se ejecuta en cuanto se calla un momento.
+/// The ear for voice commands: microphone → text in Spanish → `VoiceCommands`. All on the device
+/// itself: if offline recognition is not installed, it says so and sends nothing outside.
+/// When on, it listens continuously; each phrase runs as soon as there's a short silence.
 public final class VoiceListener: ObservableObject {
     @Published public private(set) var on = false
-    /// Lo que va oyendo.
+    /// What it is hearing.
     @Published public private(set) var heard = ""
-    /// Lo último que ha hecho, o por qué no puede.
+    /// The last thing it did, or why it can't.
     @Published public private(set) var said = ""
     @Published public private(set) var failed = false
 
-    /// El estado del momento (el de aquí o el del Mac, en Mando) y a quién van las órdenes.
+    /// The current state (this device's or the Mac's, in Remote) and who the commands go to.
     public var state: () -> RemoteState? = { nil }
     public var send: (RemoteCommand) -> Void = { _ in }
-    /// En el iPad y el iPhone, para poner la sesión de audio en modo de grabar y reproducir.
+    /// On the iPad and iPhone, to put the audio session in record-and-playback mode.
     public var willStart: () throws -> Void = {}
     public var didStop: () -> Void = {}
 
     private let engine = AVAudioEngine()
-    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: "es-ES"))
+    /// It listens in Spanish if that is the language of the device; if not, in English. The orders are understood in both.
+    public static let english = Locale.preferredLanguages.first?.hasPrefix("es") != true
+    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: Self.english ? "en-US" : "es-ES"))
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var silence: DispatchWorkItem?
     private var restart: DispatchWorkItem?
-    /// Sube con cada escucha nueva: lo que llega tarde de la anterior no cuenta.
+    /// Goes up with each new listen: whatever arrives late from the previous one doesn't count.
     private var round = 0
-    /// Segundos callado para dar la frase por terminada.
+    /// Seconds of silence to consider the phrase finished.
     static let pause = 0.7
 
     public init() {}
@@ -39,14 +41,14 @@ public final class VoiceListener: ObservableObject {
 
     public func start() {
         guard !on else { return }
-        // Sin estos textos en la app (desde la terminal), macOS la cierra al pedir permiso.
-        guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil else { return fail("La voz solo va en la app instalada") }
+        // Without these texts in the app (from the terminal), macOS kills it when asking for permission.
+        guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil else { return fail("Voice only works in the installed app") }
         SFSpeechRecognizer.requestAuthorization { [weak self] s in
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard s == .authorized else { return self.fail("Falta el permiso de reconocimiento de voz (Ajustes › Privacidad)") }
+                guard s == .authorized else { return self.fail("Speech recognition permission is missing (Settings › Privacy)") }
                 AVCaptureDevice.requestAccess(for: .audio) { ok in
-                    DispatchQueue.main.async { ok ? self.begin() : self.fail("Falta el permiso del micrófono (Ajustes › Privacidad)") }
+                    DispatchQueue.main.async { ok ? self.begin() : self.fail("Microphone permission is missing (Settings › Privacy)") }
                 }
             }
         }
@@ -60,17 +62,17 @@ public final class VoiceListener: ObservableObject {
 
     private func begin() {
         guard !on else { return }
-        guard let r = recognizer, r.isAvailable else { return fail("El reconocimiento de voz en español no está disponible") }
-        guard r.supportsOnDeviceRecognition else { return fail("Falta el dictado en español sin conexión: actívalo en Ajustes › Teclado › Dictado") }
+        guard let r = recognizer, r.isAvailable else { return fail("Speech recognition in \(Self.english ? "English" : "Spanish") is not available") }
+        guard r.supportsOnDeviceRecognition else { return fail("Offline dictation in \(Self.english ? "English" : "Spanish") is missing: turn it on in Settings › Keyboard › Dictation") }
         do {
             try willStart()
             let input = engine.inputNode, format = input.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else { return fail("No hay micrófono") }
+            guard format.sampleRate > 0, format.channelCount > 0 else { return fail("No microphone") }
             input.removeTap(onBus: 0)
             input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] b, _ in self?.request?.append(b) }
             engine.prepare()
             try engine.start()
-        } catch { return fail("No se pudo abrir el micrófono: \(error.localizedDescription)") }
+        } catch { return fail("Could not open the microphone: \(error.localizedDescription)") }
         on = true
         failed = false
         said = ""
@@ -101,7 +103,7 @@ public final class VoiceListener: ObservableObject {
         r.shouldReportPartialResults = true
         r.requiresOnDeviceRecognition = true
         r.taskHint = .search
-        r.contextualStrings = VoiceCommands.hints(state())
+        r.contextualStrings = VoiceCommands.hints(state(), english: Self.english)
         request = r
         heard = ""
         task = recognizer.recognitionTask(with: r) { [weak self] result, error in
@@ -109,7 +111,7 @@ public final class VoiceListener: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.on, self.round == mine else { return }
                 if let text, !text.isEmpty { self.heard(text, final: final) } else if bad || final {
-                    // Un rato sin que nadie hable: se cierra solo; se vuelve a abrir, sin prisa.
+                    // A while with nobody talking: it closes by itself; it reopens, no rush.
                     let w = DispatchWorkItem { [weak self] in self?.listen() }
                     self.restart = w
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
@@ -131,7 +133,7 @@ public final class VoiceListener: ObservableObject {
         listen()
     }
 
-    /// Una frase terminada (también para probar sin micrófono).
+    /// A finished phrase (also for testing without a microphone).
     public func run(_ text: String) {
         guard let s = state() else { return }
         if let r = VoiceCommands.parse(text, state: s) {
@@ -139,7 +141,7 @@ public final class VoiceListener: ObservableObject {
             said = r.said
             failed = false
         } else {
-            said = "«\(text)»: no lo entiendo"
+            said = "“\(text)”: I don't understand"
             failed = true
         }
     }

@@ -1,11 +1,11 @@
 import Foundation
 
-/// Lo fuerte que se oye un clip, como lo mide la radio (ITU-R BS.1770: filtro K y energía media), y la
-/// «intensidad» con la que se ordenan las columnas.
+/// How loud a clip sounds, as radio measures it (ITU-R BS.1770: K filter and mean energy), and the
+/// "intensity" the columns are sorted by.
 public enum Loudness {
-    /// Golpes o notas del clip: cada subida de 5 dB o más en 30 ms en cualquiera de cuatro bandas (de bombo a
-    /// platos). Va en decibelios por banda para que un bombo fuerte no tape los platos flojos: con
-    /// `Checks.onsets`, que compara con el golpe mayor, a una batería llena le salían uno o dos por compás.
+    /// Clip hits or notes: each rise of 5 dB or more in 30 ms in any of four bands (from kick to
+    /// cymbals). Done in decibels per band so a loud kick doesn't hide soft cymbals: with
+    /// `Checks.onsets`, which compares with the biggest hit, full drums came out with one or two per bar.
     public static func notes(_ mono: [Float], sampleRate sr: Double) -> Int {
         let hop = Int(0.005 * sr), n = mono.count / max(1, hop), back = 6
         guard n > 2 * back else { return 0 }
@@ -18,7 +18,7 @@ public enum Loudness {
                 for i in f * hop..<(f + 1) * hop { let v = l.run(h.run(Double(mono[i]))); sum += v * v }
                 e[f] = sum / Double(hop)
             }
-            // Los graves, más alisados: su propia onda sube y baja en 10 ms.
+            // The lows, smoothed more: their own wave goes up and down within 10 ms.
             let w = lo > 100 ? 1 : 3
             return (0..<n).map { f in
                 let r = max(0, f - w)...min(n - 1, f + w)
@@ -29,7 +29,7 @@ public enum Loudness {
         guard loud > -80 else { return 0 }
         var rise = [Double](repeating: 0, count: n)
         for (l, top) in zip(levels, tops) where top >= loud - 30 {
-            // Es un loop: antes del principio va el final.
+            // It's a loop: the end comes before the start.
             for f in 0..<n { rise[f] = max(rise[f], max(l[f], top - 30) - max(l[(f - back + n) % n], top - 30)) }
         }
         var count = 0, last = -back - 1
@@ -58,7 +58,7 @@ public enum Loudness {
         }
     }
 
-    /// Sin puertas: un loop con silencios es, a propósito, menos intenso que uno lleno. nil: silencio.
+    /// No gates: a loop with silences is, on purpose, less intense than a full one. nil: silence.
     public static func lufs(_ b: StereoBuffer) -> Double? {
         guard b.frames > 0 else { return nil }
         let sr = b.sampleRate
@@ -67,8 +67,8 @@ public enum Loudness {
         return -0.691 + 10 * log10(power)
     }
 
-    /// El doble de notas cuenta como unos 2 dB más. Los golpes solos no bastan: unos platos flojos dan muchos
-    /// y suenan menos intensos que un bombo y una caja.
+    /// Twice the notes counts as about 2 dB more. Hits alone aren't enough: soft cymbals give many
+    /// and sound less intense than a kick and a snare.
     public static func intensity(lufs: Double, notesPerBeat: Double?) -> Double {
         lufs + 2 * log2(1 + max(0, notesPerBeat ?? 0))
     }

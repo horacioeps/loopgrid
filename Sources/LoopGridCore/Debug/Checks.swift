@@ -16,10 +16,10 @@ public struct CheckResult: Codable, Sendable {
     }
 }
 
-/// Medidas sobre el audio. Cada una debe cazar su fallo sobre un archivo roto,
-/// no solo decir "bien" sobre uno bueno.
+/// Measurements on the audio. Each must catch its fault on a broken file,
+/// not just say "fine" on a good one.
 public enum Checks {
-    /// Salto en el punto de empalme del loop frente a los saltos normales de la señal.
+    /// Jump at the loop's splice point versus the signal's normal jumps.
     public static func seamJump(_ clip: StereoBuffer) -> (ratio: Double, jump: Double) {
         let x = clip.left
         guard x.count > 4 else { return (0, 0) }
@@ -33,16 +33,16 @@ public enum Checks {
         diffs.sort()
         let p99 = diffs[min(diffs.count - 1, Int(Double(diffs.count) * 0.99))]
         let jump = Double(abs(x[0] - x[x.count - 1]))
-        // Si el loop arranca con un golpe, las primeras muestras ya saltan mucho por sí
-        // solas: el corte se compara también con eso, si no cada bombo en la muestra 0
-        // parecería un chasquido.
+        // If the loop starts with a hit, the first samples already jump a lot on their
+        // own: the cut is compared with that too, otherwise every kick at sample 0
+        // would look like a click.
         var local = 0.0
         for i in 1..<min(x.count, 49) { local = max(local, Double(abs(x[i] - x[i - 1]))) }
         let reference = max(p99, local)
         return (reference > 0 ? jump / reference : (jump > 1e-4 ? 99 : 0), jump)
     }
 
-    /// Ataques: picos de la envolvente de flujo espectral a resolución fina (1.3 ms a 48 kHz).
+    /// Onsets: peaks of the fine-resolution spectral flux envelope (1.3 ms at 48 kHz).
     public static func onsets(_ mono: [Float], sampleRate sr: Double) -> [Double] {
         let hop = 64
         let (env, fr) = TempoDetector.onsetEnvelope(mono, sampleRate: sr, fftSize: 512, hop: hop)
@@ -63,11 +63,11 @@ public enum Checks {
         return out
     }
 
-    /// Mediana del error de los ataques del clip warpeado frente a donde deberían caer
-    /// según los del original, en ms. Positivo: llegan tarde.
+    /// Median error of the warped clip's onsets against where they should fall
+    /// according to the original's, in ms. Positive: they arrive late.
     public static func onsetAlignmentMs(source: StereoBuffer, warped: StereoBuffer, sourceBpm: Double,
                                         targetBpm: Double) -> (ms: Double, matched: Int, total: Int, spreadMs: Double) {
-        // Sesgo fijo del detector (media ventana): se descuenta antes de escalar.
+        // Fixed bias of the detector (half a window): subtracted before scaling.
         let bias = 256.0 / source.sampleRate
         let k = sourceBpm / targetBpm
         let src = onsets(source.mono, sampleRate: source.sampleRate)
@@ -81,12 +81,12 @@ public enum Checks {
         }
         guard !diffs.isEmpty else { return (.nan, 0, src.count, .nan) }
         let med = DSP.median(diffs)
-        // Dispersión (mediana de desviaciones absolutas): si es grande, los ataques no se
-        // emparejan de forma coherente y la mediana no significa nada.
+        // Spread (median of absolute deviations): if large, the onsets are not
+        // paired consistently and the median means nothing.
         return (med, diffs.count, src.count, DSP.median(diffs.map { abs($0 - med) }))
     }
 
-    /// Desfase de los ataques respecto a la rejilla de tiempos, en ms (mediana).
+    /// Offset of the onsets from the beat grid, in ms (median).
     public static func gridOffsetMs(_ buffer: StereoBuffer, bpm: Double, range: Range<Int>? = nil) -> Double {
         let b = range.map { buffer.slice($0) } ?? buffer
         let sixteenth = 60 / bpm / 4
@@ -97,8 +97,8 @@ public enum Checks {
         return devs.isEmpty ? .nan : DSP.median(devs)
     }
 
-    /// Cuánto se ha movido el tono, en cents: correlación cruzada de los espectros medios
-    /// en escala logarítmica de frecuencia. No depende de detectar tonalidad ni notas.
+    /// How much the pitch has moved, in cents: cross-correlation of the average spectra
+    /// on a log frequency scale. Does not depend on detecting key or notes.
     public static func pitchShiftCents(_ a: StereoBuffer, _ b: StereoBuffer, maxCents: Double = 900) -> (cents: Double, correlation: Double) {
         let n = 16384
         func meanSpectrum(_ x: [Float]) -> [Double] {
@@ -114,8 +114,8 @@ public enum Checks {
             }
             return acc.map { $0 / Double(max(frames, 1)) }
         }
-        let step = 5.0 // cents por casilla
-        // Por debajo de ~120 Hz cada casilla de la FFT abarca casi un semitono: ahí no se mide.
+        let step = 5.0 // cents per bin
+        // Below ~120 Hz each FFT bin spans almost a semitone: nothing is measured there.
         let fLo = 120.0, fHi = 6000.0
         let count = Int(1200 * log2(fHi / fLo) / step)
         func logSpectrum(_ spec: [Double], sr: Double) -> [Double] {
@@ -156,9 +156,9 @@ public enum Checks {
         public var timesSec: [Double]
     }
 
-    /// Chasquidos: picos de la segunda diferencia muy por encima de su nivel local y,
-    /// además, aislados. Un ataque de batería también da segunda diferencia alta, pero
-    /// repartida en muchas muestras; una discontinuidad son dos o tres muestras sueltas.
+    /// Clicks: peaks of the second difference far above their local level and,
+    /// also, isolated. A drum onset gives a high second difference too, but
+    /// spread over many samples; a discontinuity is two or three lone samples.
     public static func clicks(_ buffer: StereoBuffer, threshold: Double = 14, minAbs: Double = 0.03) -> ClickReport {
         let x = buffer.left
         guard x.count > 3 else { return ClickReport(count: 0, timesSec: []) }
@@ -206,20 +206,20 @@ public enum Checks {
         return (Double(peak), nan, clipped)
     }
 
-    /// Todas las comprobaciones de un clip warpeado frente a su original.
+    /// All the checks of a warped clip against its original.
     public static func warpedClip(source: StereoBuffer, warped: StereoBuffer, plan: WarpPlan,
                                   sourceAnalysis: SampleAnalysis, label: String) -> [CheckResult] {
         var out: [CheckResult] = []
-        out.append(CheckResult("\(label): longitud", pass: abs(warped.frames - plan.outFrames) <= 1,
-                               value: Double(warped.frames - plan.outFrames), limit: "±1 fotograma",
-                               "\(warped.frames) fotogramas, esperados \(plan.outFrames)"))
+        out.append(CheckResult("\(label): length", pass: abs(warped.frames - plan.outFrames) <= 1,
+                               value: Double(warped.frames - plan.outFrames), limit: "±1 frame",
+                               "\(warped.frames) frames, expected \(plan.outFrames)"))
         let lv = levels(warped)
-        out.append(CheckResult("\(label): NaN", pass: lv.nan == 0, value: Double(lv.nan), limit: "0", "muestras no finitas"))
+        out.append(CheckResult("\(label): NaN", pass: lv.nan == 0, value: Double(lv.nan), limit: "0", "non-finite samples"))
 
         if plan.kind == .loop {
             let seam = seamJump(warped)
-            out.append(CheckResult("\(label): empalme", pass: seam.ratio < 1.5, value: seam.ratio, limit: "< 1.5",
-                                   "salto en el corte / p99 de saltos normales (salto \(String(format: "%.4f", seam.jump)))"))
+            out.append(CheckResult("\(label): splice", pass: seam.ratio < 1.5, value: seam.ratio, limit: "< 1.5",
+                                   "jump at the cut / p99 of normal jumps (jump \(String(format: "%.4f", seam.jump)))"))
 
             let srcOnsets = onsets(source.slice(0..<plan.sourceFrames).mono, sampleRate: source.sampleRate)
             if let srcBpm = plan.sourceBpm, srcOnsets.count >= 4 {
@@ -227,20 +227,20 @@ public enum Checks {
                                           sourceBpm: srcBpm, targetBpm: plan.targetBpm)
                 let conclusive = al.matched >= 8 && Double(al.matched) >= 0.6 * Double(al.total) && al.spreadMs < 3
                 if conclusive {
-                    out.append(CheckResult("\(label): rejilla", pass: abs(al.ms) < 3, value: al.ms, limit: "< 3 ms",
-                                           "mediana del error de los ataques tras el warp (\(al.matched)/\(al.total) emparejados, "
-                                               + "dispersión \(String(format: "%.1f", al.spreadMs)) ms)"))
+                    out.append(CheckResult("\(label): grid", pass: abs(al.ms) < 3, value: al.ms, limit: "< 3 ms",
+                                           "median error of the attacks after the warp (\(al.matched)/\(al.total) matched, "
+                                               + "spread \(String(format: "%.1f", al.spreadMs)) ms)"))
                 } else {
-                    trace("check", "rejilla no concluyente", ["clip": label, "ms": al.ms, "matched": al.matched,
+                    trace("check", "inconclusive grid", ["clip": label, "ms": al.ms, "matched": al.matched,
                                                                "total": al.total, "spreadMs": al.spreadMs])
                 }
             }
 
-            // Tempo libre del clip repetido, sin la pista de la duración. Solo tiene sentido
-            // si el original tiene ritmo claro: en un pad la autocorrelación no dice nada.
+            // Free tempo of the repeated clip, without the duration hint. Only makes sense
+            // if the original has a clear rhythm: on a pad the autocorrelation says nothing.
             let srcRatio = (sourceAnalysis.tempo?.freeBpm ?? 0) / (plan.sourceBpm ?? 1)
-            // Y si el original no es ambiguo: con un 3 contra 4 los dos primeros candidatos casi
-            // empatan y cualquier cambio mínimo hace saltar el primero, sin que nada esté mal.
+            // And if the original is not ambiguous: with 3 against 4 the top two candidates nearly
+            // tie and any tiny change flips the first one, with nothing being wrong.
             let cands = sourceAnalysis.tempo?.candidates ?? []
             let clear = (cands.first?.score ?? 0) >= 0.3 && (cands.count < 2 || cands[1].score < 0.8 * cands[0].score)
             let rhythmic = Double(srcOnsets.count) / max(plan.beats, 1) >= 1.5
@@ -253,36 +253,36 @@ public enum Checks {
             let free = TempoDetector.detect(tiled.mono, sampleRate: warped.sampleRate, isLoop: false).freeBpm
             let ratio = free / plan.targetBpm
             let octaveOk = [0.5, 1, 2].contains { abs(ratio / $0 - 1) < 0.015 }
-            if rhythmic { out.append(CheckResult("\(label): tempo tras warp", pass: octaveOk, value: free, limit: "≈\(plan.targetBpm) (o ×2, ÷2)",
-                                   "autocorrelación sin mirar la duración")) }
+            if rhythmic { out.append(CheckResult("\(label): tempo after warp", pass: octaveOk, value: free, limit: "≈\(plan.targetBpm) (or ×2, ÷2)",
+                                   "autocorrelation, without looking at the duration")) }
 
             if plan.semitones != 0 {
                 let original = source.slice(0..<plan.sourceFrames)
                 let shift = pitchShiftCents(original, warped)
                 var value = shift.cents
-                var how = "desplazamiento del espectro medio (correlación \(String(format: "%.2f", shift.correlation)))"
-                // En un sub-bajo casi toda la energía cae donde la FFT no resuelve semitonos y
-                // el espectro medio se queda corto. Segunda opinión: la nota con YIN, si es clara.
+                var how = "shift of the average spectrum (correlation \(String(format: "%.2f", shift.correlation)))"
+                // In a sub-bass almost all the energy falls where the FFT can't resolve semitones and
+                // the average spectrum falls short. Second opinion: the note with YIN, if clear.
                 if abs(value - plan.cents) >= 25, let p0 = PitchDetector.detect(original.mono, sampleRate: original.sampleRate),
                    let p1 = PitchDetector.detect(warped.mono, sampleRate: warped.sampleRate),
                    p0.confidence >= 0.5, p1.confidence >= 0.5 {
                     var yin = (p1.midi - p0.midi) * 100
-                    while yin - plan.cents > 600 { yin -= 1200 } // errores de octava de YIN
+                    while yin - plan.cents > 600 { yin -= 1200 } // YIN octave errors
                     while plan.cents - yin > 600 { yin += 1200 }
                     how += "; YIN \(p0.note)→\(p1.note): \(String(format: "%+.0f", yin)) cents"
                     if abs(yin - plan.cents) < abs(value - plan.cents) { value = yin }
                 }
-                out.append(CheckResult("\(label): transposición", pass: abs(value - plan.cents) < 25,
+                out.append(CheckResult("\(label): transposition", pass: abs(value - plan.cents) < 25,
                                        value: value, limit: "\(Int(plan.cents)) ± 25 cents", how))
             }
         } else if let p = sourceAnalysis.pitch, p.confidence >= 0.5, plan.cents != 0 {
             if let after = PitchDetector.detect(warped.mono, sampleRate: warped.sampleRate) {
                 let expected = p.midi + plan.cents / 100
                 let errCents = (after.midi - expected) * 100
-                out.append(CheckResult("\(label): afinación tras warp", pass: abs(errCents) < 8, value: errCents,
-                                       limit: "±8 cents", "detectada \(after.note) \(after.cents)c, esperada MIDI \(String(format: "%.2f", expected))"))
+                out.append(CheckResult("\(label): tuning after warp", pass: abs(errCents) < 8, value: errCents,
+                                       limit: "±8 cents", "detected \(after.note) \(after.cents)c, expected MIDI \(String(format: "%.2f", expected))"))
             } else {
-                out.append(CheckResult("\(label): afinación tras warp", pass: false, "no se detecta altura en el resultado"))
+                out.append(CheckResult("\(label): tuning after warp", pass: false, "no pitch detected in the result"))
             }
         }
         return out

@@ -2,19 +2,19 @@ import Foundation
 
 public struct KeyEstimate: Codable, Sendable {
     public var key: MusicalKey
-    /// Correlación de Pearson con el perfil ganador, -1...1.
+    /// Pearson correlation with the winning profile, -1...1.
     public var score: Double
-    /// Diferencia con la segunda tonalidad.
+    /// Difference from the second key.
     public var margin: Double
     /// "alta" | "media" | "baja"
     public var confidence: String
     public var profile: String
-    /// Croma medio normalizado (máximo 1), índice 0 = Do.
+    /// Normalized mean chroma (maximum 1), index 0 = C.
     public var chroma: [Double]
     public var top: [Ranked]
-    /// Fracción armónica de la energía, 0...1 (ver `KeyDetector.analyzeChroma`).
+    /// Harmonic fraction of the energy, 0...1 (see `KeyDetector.analyzeChroma`).
     public var tonalness: Double
-    /// Si se desempató relativa mayor/menor por el bajo, por qué.
+    /// If the relative major/minor tie was broken by the bass, why.
     public var tieBreak: String?
 
     public struct Ranked: Codable, Sendable {
@@ -25,11 +25,11 @@ public struct KeyEstimate: Codable, Sendable {
     public var isReliable: Bool { confidence != "baja" }
 }
 
-/// Tonalidad por croma + perfiles de Krumhansl-Kessler o Temperley.
+/// Key from chroma + Krumhansl-Kessler or Temperley profiles.
 ///
-/// Portado de extensions/clip-key (chroma.ts y theory.ts), donde ya se ajustó
-/// con loops de bajo reales: ventana larga para resolver el grave, banda desde
-/// A1 y suma subarmónica para que los armónicos 3.º y 5.º no inventen notas.
+/// Ported from extensions/clip-key (chroma.ts and theory.ts), where it was tuned
+/// with real bass loops: long window to resolve the low end, band from
+/// A1 and subharmonic summation so the 3rd and 5th harmonics don't invent notes.
 public enum KeyDetector {
     public static let chromaVersion = 2
 
@@ -51,7 +51,7 @@ public enum KeyDetector {
     )
     public static func profile(_ id: String) -> Profile { id == "temperley" ? temperley : krumhansl }
 
-    /// Ajustes por defecto; la CLI los cambia para probar variantes contra el corpus.
+    /// Default settings; the CLI changes them to test variants against the corpus.
     nonisolated(unsafe) public static var defaultParams = ChromaParams()
     nonisolated(unsafe) public static var defaultProfile = krumhansl
 
@@ -66,19 +66,19 @@ public enum KeyDetector {
     }
 
     public struct ChromaResult: Sendable {
-        /// Croma de la parte armónica, máximo 1.
+        /// Chroma of the harmonic part, maximum 1.
         public var chroma: [Double]
-        /// Croma solo del grave (55-220 Hz, sin suma subarmónica), máximo 1.
+        /// Chroma of the low end only (55-220 Hz, no subharmonic summation), maximum 1.
         public var bass: [Double]
-        /// Fracción de la energía que es armónica (líneas estables en el tiempo), 0...1.
-        /// Una batería da poco; un pad o un bajo, mucho.
+        /// Fraction of the energy that is harmonic (lines stable over time), 0...1.
+        /// Drums give little; a pad or a bass, a lot.
         public var tonalness: Double
     }
 
-    /// Croma con separación armónico/percusivo por filtros de mediana (Fitzgerald, 2010):
-    /// lo que se mantiene en el tiempo es armónico, lo que se extiende en frecuencia es
-    /// percusivo. El croma se calcula solo con lo armónico, así la batería de un loop
-    /// no ensucia la tonalidad.
+    /// Chroma with harmonic/percussive separation by median filters (Fitzgerald, 2010):
+    /// what holds over time is harmonic, what spreads across frequency is
+    /// percussive. The chroma is computed from the harmonic part only, so a loop's
+    /// drums don't muddy the key.
     public static func analyzeChroma(_ mono: [Float], sampleRate: Double, params: ChromaParams = ChromaParams()) -> ChromaResult {
         var frameSize = params.frameSize
         while frameSize > 1024 && mono.count < frameSize { frameSize /= 2 }
@@ -89,7 +89,7 @@ public enum KeyDetector {
         let frameCount = (mono.count - frameSize) / hop + 1
         let stride = max(1, Int((Double(frameCount) / Double(params.maxFrames)).rounded(.up)))
 
-        // Bins dentro de la banda y su clase de altura con peso cos².
+        // Bins inside the band and their pitch class with cos² weighting.
         let loBin = max(1, Int(params.fMin * Double(frameSize) / sampleRate))
         let hiBin = min(frameSize / 2 - 1, Int(params.fMax * Double(frameSize) / sampleRate) + 1)
         let bassHi = Int(220 * Double(frameSize) / sampleRate) + 1
@@ -106,7 +106,7 @@ public enum KeyDetector {
             binW[bin] = w
         }
 
-        // Espectrograma de la banda, saltando el silencio.
+        // Spectrogram of the band, skipping silence.
         var offsets: [Int] = []
         var energies: [Float] = []
         var f = 0
@@ -127,7 +127,7 @@ public enum KeyDetector {
         }
         guard !spec.isEmpty else { return empty }
 
-        // Medianas en tiempo (armónico) y en frecuencia (percusivo).
+        // Medians over time (harmonic) and over frequency (percussive).
         let nf = spec.count
         let kt = 4, kf = 4
         func median(_ v: inout [Float]) -> Float {
@@ -168,8 +168,8 @@ public enum KeyDetector {
                 guard pc >= 0 else { continue }
                 let v = m * mask * binW[bin]
                 frame[pc] += v
-                // Suma subarmónica: el 3.er armónico de una nota está una quinta por encima y el 5.º
-                // una tercera mayor (dos octavas) por encima; se les devuelve parte a su fundamental.
+                // Subharmonic summation: a note's 3rd harmonic is a fifth above and the 5th
+                // a major third (two octaves) above; part of them is given back to their fundamental.
                 frame[(pc + 5) % 12] += v * params.fifthWeight
                 frame[(pc + 8) % 12] += v * params.thirdWeight
                 if bin <= bassHi { bass[pc] += v }
@@ -204,7 +204,7 @@ public enum KeyDetector {
         return out.sorted { $0.1 > $1.1 }
     }
 
-    /// Hacen falta las dos cosas: margen sobre la segunda y correlación buena en absoluto.
+    /// Both are needed: margin over the second and good correlation in absolute terms.
     static func confidence(top: Double, margin: Double) -> String {
         if top < 0.55 { return "baja" }
         if margin >= 0.08 && top >= 0.72 { return "alta" }
@@ -212,7 +212,7 @@ public enum KeyDetector {
         return "baja"
     }
 
-    /// Por debajo de esto el material se trata como percusión: no se transpone.
+    /// Below this the material is treated as percussion: it isn't transposed.
     nonisolated(unsafe) public static var minTonalness = 0.35
 
     public static func detect(_ mono: [Float], sampleRate: Double, profile: Profile = defaultProfile,
@@ -225,14 +225,14 @@ public enum KeyDetector {
                                 profile: Profile = krumhansl) -> KeyEstimate {
         var ranked = rank(c, profile: profile)
         var tieBreak: String?
-        // Relativa mayor/menor: mismas notas, los perfiles apenas las separan. Decide el grave:
-        // en la práctica el bajo se apoya en la tónica.
+        // Relative major/minor: same notes, profiles barely separate them. The low end decides:
+        // in practice the bass leans on the tonic.
         if let bass, ranked.count > 1 {
             let a = ranked[0].key, b = ranked[1].key
             let relatives = a.mode != b.mode && (a.mode == .major ? (a.tonic + 9) % 12 == b.tonic : (a.tonic + 3) % 12 == b.tonic)
             if relatives, ranked[0].score - ranked[1].score < 0.2, bass[b.tonic] > bass[a.tonic] * 1.15 {
                 ranked.swapAt(0, 1)
-                tieBreak = "bajo en \(NoteName.pitchClass(b.tonic)): \(ranked[0].key.short) antes que \(ranked[1].key.short)"
+                tieBreak = "bass on \(NoteName.pitchClass(b.tonic)): \(ranked[0].key.short) rather than \(ranked[1].key.short)"
             }
         }
         let top = ranked[0].score
@@ -248,26 +248,26 @@ public enum KeyDetector {
         )
     }
 
-    // MARK: - Transposición
+    // MARK: - Transposition
 
-    /// Rota un croma como si el material subiera `semitones`.
+    /// Rotates a chroma as if the material went up `semitones`.
     static func transpose(_ chroma: [Double], _ semitones: Int) -> [Double] {
         (0..<12).map { chroma[(($0 - semitones) % 12 + 12) % 12] }
     }
 
     public struct Shift: Codable, Sendable {
         public var semitones: Int
-        /// Fracción de la energía que cae dentro de la escala, 0...1.
+        /// Fraction of the energy falling within the scale, 0...1.
         public var inScale: Double
         public var score: Double
     }
 
-    /// Desplazamiento que mete el croma del clip en la escala de `target`.
+    /// Shift that puts the clip's chroma into the scale of `target`.
     ///
-    /// NO es la diferencia de tónicas: un loop en Am contra un proyecto en C mayor
-    /// ya está en la misma escala y debe quedarse en 0. Se mide la energía dentro
-    /// de la escala (tónica y quinta desempatan) y se penaliza cada semitono, porque
-    /// mover un loop cinco semitonos suena peor que dejarlo si la mejora es marginal.
+    /// It is NOT the difference between tonics: a loop in Am against a project in C major
+    /// is already in the same scale and should stay at 0. The energy inside the
+    /// scale is measured (tonic and fifth break ties) and each semitone is penalized, because
+    /// moving a loop five semitones sounds worse than leaving it if the gain is marginal.
     public static func bestShift(chroma: [Double], target: MusicalKey, maxShift: Int = 6,
                                  penaltyPerSemitone: Double = 0.015) -> (best: Shift, table: [Shift]) {
         var mask = [Double](repeating: 0, count: 12)

@@ -2,24 +2,24 @@ import AVFoundation
 import Foundation
 import os
 
-/// El oído de SEGUIR: micro → `LiveBeatTracker`, con la salida del mezclador como referencia.
+/// FOLLOW's ear: mic → `LiveBeatTracker`, with the mixer output as reference.
 ///
-/// - El micro va en un `AVAudioEngine` aparte (el de la salida no se toca) con un `AVAudioSinkNode`:
-///   su bloque corre en el hilo de audio y solo copia a un anillo ya reservado.
-/// - Un hilo propio (cada 20 ms) vacía los dos anillos y analiza; el estado se lee con `state`.
-/// - En el iPad, la sesión de audio pasa a `.playAndRecord` con `.defaultToSpeaker` (que siga
-///   sonando por el altavoz y no por el auricular) y `.allowBluetoothA2DP`, y vuelve a `.playback`
-///   al apagar. El bloque de E/S se vuelve a pedir de 5 ms, como en `AudioHost`.
-/// - Sin permiso de micro no arranca: la app sigue igual (`start` devuelve el error).
-/// - Pruebas: `inject` mete audio en lugar del micro (AutoTest), con las mismas horas.
+/// - The mic runs on a separate `AVAudioEngine` (the output one is untouched) with an `AVAudioSinkNode`:
+///   its block runs on the audio thread and only copies into a preallocated ring.
+/// - Its own thread (every 20 ms) drains both rings and analyzes; the state is read with `state`.
+/// - On the iPad, the audio session switches to `.playAndRecord` with `.defaultToSpeaker` (so it keeps
+///   playing through the speaker and not the earpiece) and `.allowBluetoothA2DP`, and back to `.playback`
+///   when turned off. The 5 ms I/O block is requested again, as in `AudioHost`.
+/// - Without mic permission it doesn't start: the app goes on (`start` returns the error).
+/// - Tests: `inject` feeds audio instead of the mic (AutoTest), with the same times.
 public final class LiveListen {
     public enum Failure: Error, CustomStringConvertible {
         case denied, noInput, engine(String)
         public var description: String {
             switch self {
-            case .denied: return "sin permiso de micro"
-            case .noInput: return "no hay micro"
-            case .engine(let m): return "micro: \(m)"
+            case .denied: return "no microphone permission"
+            case .noInput: return "no microphone"
+            case .engine(let m): return "microphone: \(m)"
             }
         }
     }
@@ -35,10 +35,10 @@ public final class LiveListen {
     private var latest = LiveBeatTracker.State()
     private var scratch: UnsafeMutablePointer<Float>
     private let scratchSize = 1 << 15
-    /// Latencias del sistema (s): entrada, salida y bloque de E/S.
+    /// System latencies (s): input, output and I/O block.
     public private(set) var latencies = (input: 0.0, output: 0.0, io: 0.0)
     public private(set) var running = false
-    /// Tempo de la sesión, para elegir entre doble y mitad.
+    /// Session tempo, to choose between double and half.
     public var preferredBpm: Double = 120 {
         didSet { let v = preferredBpm; queue.async { [weak self] in self?.tracker?.preferredBpm = v } }
     }
@@ -53,14 +53,14 @@ public final class LiveListen {
         scratch.deallocate()
     }
 
-    /// Lo último del detector (desde cualquier hilo).
+    /// The latest from the detector (from any thread).
     public var state: LiveBeatTracker.State {
         os_unfair_lock_lock(&lock)
         defer { os_unfair_lock_unlock(&lock) }
         return latest
     }
 
-    /// Pide el permiso de micro (en el principal).
+    /// Requests mic permission (on the main thread).
     public static func requestPermission(_ done: @escaping (Bool) -> Void) {
         #if os(iOS)
         AVAudioApplication.requestRecordPermission { ok in DispatchQueue.main.async { done(ok) } }
@@ -73,8 +73,8 @@ public final class LiveListen {
         #endif
     }
 
-    /// Enciende el micro. `inject`: en vez del micro, audio de prueba (mono, a `injectRate`) que se
-    /// irá metiendo a tiempo real, como si llegara por el micro.
+    /// Turns on the mic. `inject`: instead of the mic, test audio (mono, at `injectRate`) that
+    /// will be fed in real time, as if it came through the mic.
     public func start(inject: [Float]? = nil, injectRate: Double = 48000) throws {
         guard !running else { return }
         var rate = injectRate
@@ -98,7 +98,7 @@ public final class LiveListen {
             let ring = SampleRing(seconds: 3, sampleRate: rate)
             ring.isEnabled = true
             let node = AVAudioSinkNode { timestamp, frames, list -> OSStatus in
-                // Hilo de audio: copiar el primer canal y la hora, nada más.
+                // Audio thread: copy the first channel and the time, nothing else.
                 let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
                 guard let first = abl.first, let p = first.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
                 let ts = timestamp.pointee
@@ -120,7 +120,7 @@ public final class LiveListen {
         }
 
         var p = LiveBeatTracker.Params()
-        // Ida y vuelta según el sistema; luego se mide con el eco de lo que suena.
+        // Round trip per the system; then measured from the echo of what plays.
         p.roundTrip = max(0.01, latencies.input + latencies.output + latencies.io)
         let t = LiveBeatTracker(micRate: rate, outputRate: mixer.sampleRate, params: p)
         t.preferredBpm = preferredBpm
@@ -133,13 +133,13 @@ public final class LiveListen {
         timer.resume()
         self.timer = timer
         running = true
-        trace("seguir", "micro encendido", ["rate": rate, "inputLatency": latencies.input, "outputLatency": latencies.output,
+        trace("seguir", "microphone on", ["rate": rate, "inputLatency": latencies.input, "outputLatency": latencies.output,
                                             "io": latencies.io, "injected": inject != nil])
     }
 
     private var injectTimer: DispatchSourceTimer?
 
-    /// Mete el audio de prueba a ritmo real, en bloques de 10 ms, con la hora de ahora.
+    /// Feeds the test audio at real speed, in 10 ms blocks, with the current time.
     private func startInjection(_ samples: [Float], rate: Double, ring: SampleRing) {
         let block = Int(rate * 0.01)
         var pos = 0
@@ -188,7 +188,7 @@ public final class LiveListen {
         tracker = nil
         micRing = nil
         #if os(iOS)
-        // De vuelta a solo salida, como la deja `AudioHost`.
+        // Back to output only, as `AudioHost` leaves it.
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .default)
         try? s.setPreferredIOBufferDuration(0.005)
@@ -197,6 +197,6 @@ public final class LiveListen {
         os_unfair_lock_lock(&lock)
         latest = LiveBeatTracker.State()
         os_unfair_lock_unlock(&lock)
-        trace("seguir", "micro apagado")
+        trace("seguir", "microphone off")
     }
 }

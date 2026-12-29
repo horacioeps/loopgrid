@@ -2,9 +2,9 @@ import LoopGridCore
 import LoopGridRemote
 import SwiftUI
 
-/// Pantalla de inicio (modo Autónomo): TEMAS, SESIONES y MASHUPS, con búsqueda y lo más nuevo
-/// arriba; el mismo reparto en el menú de la sesión; y el editor «Mezclar columnas de 2 temas».
-/// Qué es cada cosa y dónde se guarda: `MashupColumns.swift`.
+/// Start screen (Standalone mode): SONGS, SESSIONS and MASHUPS, with search and the newest
+/// on top; the same layout in the session menu; and the "Mix columns of 2 songs" editor.
+/// What each thing is and where it's saved: `MashupColumns.swift`.
 final class StartUI: ObservableObject {
     static let shared = StartUI()
 
@@ -16,14 +16,14 @@ final class StartUI: ObservableObject {
         didSet { UserDefaults.standard.set(tab.rawValue, forKey: "startTab") }
     }
     @Published var search = ""
-    /// Lista TEMAS: orden (se recuerda) y filtros de género y tramo de BPM (nil = todos).
+    /// SONGS list: order (remembered) and genre and BPM range filters (nil = all).
     @Published var order: TemaOrder = TemaOrder(rawValue: UserDefaults.standard.string(forKey: "temaOrder") ?? "") ?? .recientes {
         didSet { UserDefaults.standard.set(order.rawValue, forKey: "temaOrder") }
     }
     @Published var genreFilter: String?
     @Published var bpmFilter: String?
     @Published var showMixer = ProcessInfo.processInfo.arguments.contains("-mezclar-columnas")
-    /// Tema que entra como A al abrir el editor («Mezclar con otro tema…»).
+    /// Song that comes in as A when opening the editor ("Mix columns with another song…").
     var presetA: String?
     @Published var notice: String?
 
@@ -32,13 +32,13 @@ final class StartUI: ObservableObject {
         showMixer = true
     }
 
-    /// Abre una sesión (o un mashup de otro tipo, con lo que haya registrado en `MashupKinds`).
+    /// Opens a session (or a mashup of another kind, with whatever is registered in `MashupKinds`).
     static func open(_ info: SessionInfo, model: PadModel) {
-        trace("open", "inicio: tocar", ["name": info.name, "kind": info.kind.rawValue, "mashupKind": info.mashupKind ?? "",
+        trace("open", "start: tap", ["name": info.name, "kind": info.kind.rawValue, "mashupKind": info.mashupKind ?? "",
                                         "isFile": info.isSessionFile, "connected": model.connected, "mode": "\(model.mode)"])
         if info.kind == .mashup, let k = info.mashupKind, let opener = MashupKinds.openers[k] { return opener(info, model) }
         guard info.isSessionFile || model.mode == .control else {
-            shared.notice = "«\(info.name)» es un mashup «\(MashupKinds.label(info.mashupKind))»: esta versión aún no sabe abrirlo."
+            shared.notice = "“\(info.name)” is a “\(MashupKinds.label(info.mashupKind))” mashup: this version cannot open it yet."
             return
         }
         open(info.name, model: model)
@@ -46,12 +46,12 @@ final class StartUI: ObservableObject {
 
     static func open(_ name: String, model: PadModel) {
         shared.notice = nil
-        // Con una sesión abierta, por el motor (guarda antes si hay cambios); si no, se abre aquí.
+        // With a session open, via the engine (saves first if there are changes); if not, opens here.
         if model.connected { model.send(.openSession(name: name)) } else { model.playLocal(name) }
     }
 }
 
-/// Lo que se ve debajo de cada nombre: tempo, tonalidad, de dónde viene y cuándo.
+/// What shows under each name: tempo, key, where it comes from and when.
 private func detail(_ s: SessionInfo, version: Bool = false) -> String {
     var parts: [String] = []
     if version, let v = SessionCatalog.songVersion(s.name) {
@@ -65,7 +65,7 @@ private func detail(_ s: SessionInfo, version: Bool = false) -> String {
     parts.append(s.origin)
     if s.date > .distantPast {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "es_ES")
+        f.locale = Locale(identifier: "en_US")
         f.unitsStyle = .short
         f.dateTimeStyle = .named
         parts.append(f.localizedString(for: min(s.date, Date()), relativeTo: Date()))
@@ -82,7 +82,7 @@ private func matches(_ s: SessionInfo, _ q: String) -> Bool {
         || s.tracks.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
 }
 
-// MARK: - Pantalla de inicio
+// MARK: - Start screen
 
 struct SessionPicker: View {
     @ObservedObject var model: PadModel
@@ -93,12 +93,12 @@ struct SessionPicker: View {
         let all = SessionCatalog.list(model.localSessions)
         let shown = all.filter { matches($0, ui.search) }
         VStack(alignment: .leading, spacing: 12) {
-            Text(model.storeInCloud ? "Sesiones en iCloud Drive › LoopGrid" : "Sesiones en el \(Device.name)")
+            Text(model.storeInCloud ? "Sessions in iCloud Drive › LoopGrid" : "Sessions on the \(Device.name)")
                 .font(.headline).foregroundColor(PadColor.secondary)
             tabs(all)
             HStack {
                 Image(systemName: "magnifyingglass").foregroundColor(PadColor.secondary)
-                TextField("Buscar por nombre o instrumento", text: $ui.search)
+                TextField("Search by name or instrument", text: $ui.search)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !ui.search.isEmpty {
                     Button { ui.search = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundColor(PadColor.secondary)
@@ -138,7 +138,7 @@ struct SessionPicker: View {
         Button { ui.openMixer() } label: {
             HStack {
                 Image(systemName: "square.split.2x1")
-                Text("Mezclar columnas de 2 temas")
+                Text("Mix columns of 2 songs")
                 Spacer()
                 Image(systemName: "plus.circle").foregroundColor(PadColor.secondary)
             }
@@ -154,10 +154,10 @@ struct SessionPicker: View {
         if total == 0 {
             Text(empty).foregroundColor(PadColor.secondary)
         } else if items.isEmpty {
-            Text("Nada con «\(ui.search)».").foregroundColor(PadColor.secondary)
+            Text("Nothing with “\(ui.search)”.").foregroundColor(PadColor.secondary)
         } else if ui.tab == .tema {
             let songs = SessionCatalog.songs(items).filter(temaPasses)
-            if songs.isEmpty { Text("Ningún tema con esos filtros.").foregroundColor(PadColor.secondary) }
+            if songs.isEmpty { Text("No songs with those filters.").foregroundColor(PadColor.secondary) }
             ForEach(Array(ui.order.groups(songs).enumerated()), id: \.offset) { _, g in
                 if let t = g.title {
                     Text("\(t.uppercased())  ·  \(g.songs.count)")
@@ -176,16 +176,16 @@ struct SessionPicker: View {
             && (ui.bpmFilter == nil || TemaCatalog.bpmRange(s.latest.bpm) == ui.bpmFilter)
     }
 
-    /// Ordenar por… y fichas de género y BPM (solo las que tienen temas).
+    /// Sort by… and genre and BPM chips (only those that have songs).
     private func temaControls(_ temas: [SessionInfo]) -> some View {
         let songs = SessionCatalog.songs(temas)
         let genres = Dictionary(grouping: songs) { TemaCatalog.genre($0.song) }.mapValues(\.count)
-            .sorted { $0.key == "sin género" ? false : $1.key == "sin género" ? true : $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .sorted { $0.key == "no genre" ? false : $1.key == "no genre" ? true : $0.key.localizedStandardCompare($1.key) == .orderedAscending }
         let bpms = TemaCatalog.bpmRanges.map(\.label).map { r in (r, songs.filter { TemaCatalog.bpmRange($0.latest.bpm) == r }.count) }.filter { $0.1 > 0 }
         return VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    Text("Ordenar").font(.footnote).foregroundColor(PadColor.secondary)
+                    Text("Sort").font(.footnote).foregroundColor(PadColor.secondary)
                     ForEach(TemaOrder.allCases) { o in
                         chip(o.title, on: ui.order == o) { ui.order = o }.accessibilityIdentifier("orden-\(o.rawValue)")
                     }
@@ -193,7 +193,7 @@ struct SessionPicker: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    chip("Todos", on: ui.genreFilter == nil) { ui.genreFilter = nil }
+                    chip("All", on: ui.genreFilter == nil) { ui.genreFilter = nil }
                     ForEach(genres, id: \.key) { g in
                         chip("\(g.key) \(g.value)", on: ui.genreFilter == g.key) { ui.genreFilter = ui.genreFilter == g.key ? nil : g.key }
                     }
@@ -201,7 +201,7 @@ struct SessionPicker: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    chip("Cualquier BPM", on: ui.bpmFilter == nil) { ui.bpmFilter = nil }
+                    chip("Any BPM", on: ui.bpmFilter == nil) { ui.bpmFilter = nil }
                     ForEach(bpms, id: \.0) { b in
                         chip("\(b.0) · \(b.1)", on: ui.bpmFilter == b.0) { ui.bpmFilter = ui.bpmFilter == b.0 ? nil : b.0 }
                     }
@@ -227,7 +227,7 @@ struct SessionPicker: View {
                         Button {
                             if expanded.contains(song.song) { expanded.remove(song.song) } else { expanded.insert(song.song) }
                         } label: {
-                            Label(expanded.contains(song.song) ? "Ocultar versiones anteriores" : "\(song.older.count) \(song.older.count == 1 ? "versión anterior" : "versiones anteriores")",
+                            Label(expanded.contains(song.song) ? "Hide earlier versions" : "\(song.older.count) \(song.older.count == 1 ? "earlier version" : "earlier versions")",
                                   systemImage: expanded.contains(song.song) ? "chevron.down" : "chevron.right")
                                 .font(.footnote)
                         }
@@ -242,9 +242,9 @@ struct SessionPicker: View {
 
     private var empty: String {
         switch ui.tab {
-        case .tema: return "Todavía ningún tema. Sincroniza con el hub (abajo) o cópialos del Mac."
-        case .sesion: return "Lo que guardes en el \(Device.name) sale aquí (con _v2, _v3…)."
-        case .mashup: return "Todavía ningún mashup. Crea uno con «Mezclar columnas de 2 temas»."
+        case .tema: return "No songs yet. Sync with the hub (below) or copy them from the Mac."
+        case .sesion: return "What you save on the \(Device.name) shows up here (with _v2, _v3…)."
+        case .mashup: return "No mashups yet. Make one with “Mix columns of 2 songs”."
         }
     }
 
@@ -272,15 +272,15 @@ struct SessionPicker: View {
         .foregroundColor(PadColor.text)
         .contextMenu {
             if s.kind == .tema, s.isSessionFile {
-                Button { StartUI.shared.openMixer(a: s.name) } label: { Label("Mezclar columnas con otro tema…", systemImage: "square.split.2x1") }
+                Button { StartUI.shared.openMixer(a: s.name) } label: { Label("Mix columns with another song…", systemImage: "square.split.2x1") }
             }
         }
     }
 }
 
-// MARK: - Menú de la sesión
+// MARK: - Session menu
 
-/// Temas, sesiones y mashups en submenús (el menú con el nombre de la sesión, arriba).
+/// Songs, sessions and mashups in submenus (the menu with the session name, at the top).
 struct SessionMenuSections: View {
     @ObservedObject var model: PadModel
     let sessions: [String]
@@ -290,16 +290,16 @@ struct SessionMenuSections: View {
         let all = SessionCatalog.list(sessions)
         let songs = SessionCatalog.songs(all.filter { $0.kind == .tema })
         let older = songs.flatMap(\.older)
-        Menu("Temas (\(songs.count))") {
+        Menu("Songs (\(songs.count))") {
             ForEach(songs) { s in item(s.latest) }
             if !older.isEmpty {
-                Menu("Versiones anteriores") { ForEach(older) { item($0) } }
+                Menu("Earlier versions") { ForEach(older) { item($0) } }
             }
         }
-        group(all, .sesion, "Sesiones")
+        group(all, .sesion, "Sessions")
         group(all, .mashup, "Mashups")
         if model.mode == .standalone {
-            Button { StartUI.shared.openMixer() } label: { Label("Mezclar columnas de 2 temas…", systemImage: "square.split.2x1") }
+            Button { StartUI.shared.openMixer() } label: { Label("Mix columns of 2 songs…", systemImage: "square.split.2x1") }
         }
     }
 
@@ -315,20 +315,20 @@ struct SessionMenuSections: View {
     }
 }
 
-/// La hoja del editor cuelga de la raíz: se abre desde la pantalla de inicio o desde el menú.
+/// The editor sheet hangs from the root: it opens from the start screen or from the menu.
 struct MashupSheetHost: ViewModifier {
     @ObservedObject var model: PadModel
     @ObservedObject var ui = StartUI.shared
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $ui.showMixer) {
-            // Hoja grande: caben las 8 columnas sin desplazar mucho.
+            // Large sheet: the 8 columns fit without much scrolling.
             MashupColumnsSheet(model: model, presetA: ui.presetA).presentationSizing(.page)
         }
     }
 }
 
-// MARK: - Mezclar columnas de 2 temas
+// MARK: - Mix columns of 2 songs
 
 struct MashupColumnsSheet: View {
     @ObservedObject var model: PadModel
@@ -349,7 +349,7 @@ struct MashupColumnsSheet: View {
     init(model: PadModel, presetA: String?) {
         self.model = model
         let all = SessionCatalog.list(LocalStore.sessionNames).filter(\.isSessionFile)
-        // Primero las últimas versiones de cada canción (lo más nuevo arriba) y luego lo demás.
+        // First the latest versions of each song (newest on top) and then the rest.
         let songs = SessionCatalog.songs(all.filter { $0.kind == .tema })
         temas = songs.map(\.latest) + songs.flatMap(\.older)
             + all.filter { $0.kind != .tema }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -364,9 +364,9 @@ struct MashupColumnsSheet: View {
                 Section {
                     temaPicker("A", $a, 0)
                     temaPicker("B", $b, 1)
-                    Button { swap(&a, &b); reload() } label: { Label("Cambiar A por B", systemImage: "arrow.up.arrow.down") }
-                } header: { Text("Temas") } footer: {
-                    Text("Propuesta: A pone la batería y el bajo; B, la voz. Un solo bajo, para que no se amontonen los graves.")
+                    Button { swap(&a, &b); reload() } label: { Label("Swap A and B", systemImage: "arrow.up.arrow.down") }
+                } header: { Text("Songs") } footer: {
+                    Text("Proposal: A provides the drums and bass; B, the vocals. Only one bass, so the low end does not pile up.")
                 }
                 if src.count == 2 {
                     columnsSection
@@ -376,35 +376,35 @@ struct MashupColumnsSheet: View {
                         }
                         HStack(spacing: 8) {
                             chip("A \(Int(src[0].bpm.rounded()))") { bpm = src[0].bpm.rounded() }
-                            chip("Intermedio \(Int(MashupColumns.middleBpm(src[0].bpm, src[1].bpm)))") { bpm = MashupColumns.middleBpm(src[0].bpm, src[1].bpm) }
+                            chip("In between \(Int(MashupColumns.middleBpm(src[0].bpm, src[1].bpm)))") { bpm = MashupColumns.middleBpm(src[0].bpm, src[1].bpm) }
                             chip("B \(Int(src[1].bpm.rounded()))") { bpm = src[1].bpm.rounded() }
                         }
-                        Picker("Tonalidad", selection: $key) {
+                        Picker("Key", selection: $key) {
                             ForEach(MusicalKey.all, id: \.short) { k in Text(k.short).tag(k.short) }
                         }
                         HStack(spacing: 8) {
-                            chip("La de A (\(short(src[0].key)))") { key = short(src[0].key) }
-                            chip("La de la voz (\(short(MashupColumns.voiceKey(cols, src))))") { key = short(MashupColumns.voiceKey(cols, src)) }
-                            chip("La de B (\(short(src[1].key)))") { key = short(src[1].key) }
+                            chip("A’s (\(short(src[0].key)))") { key = short(src[0].key) }
+                            chip("The vocals’ (\(short(MashupColumns.voiceKey(cols, src))))") { key = short(MashupColumns.voiceKey(cols, src)) }
+                            chip("B’s (\(short(src[1].key)))") { key = short(src[1].key) }
                         }
-                    } header: { Text("Tempo y tonalidad") } footer: {
-                        Text("LoopGrid estira y transpone cada loop solo. Lo normal: el tempo intermedio y la tonalidad del tema que pone la voz.")
+                    } header: { Text("Tempo and key") } footer: {
+                        Text("LoopGrid stretches and transposes each loop by itself. The usual choice: the tempo in between and the key of the song that provides the vocals.")
                     }
                     Section {
-                        TextField("Nombre", text: $label).autocorrectionDisabled()
-                    } header: { Text("Nombre") } footer: {
-                        Text("Se guarda en el hub, en mashups/. Si el nombre ya existe sale con _v2, _v3…: nunca se pisa.")
+                        TextField("Name", text: $label).autocorrectionDisabled()
+                    } header: { Text("Name") } footer: {
+                        Text("It is saved on the hub, in mashups/. If the name already exists you get _v2, _v3…: nothing is ever overwritten.")
                     }
                 }
                 if let error { Section { Text(error).foregroundColor(PadColor.queued) } }
             }
-            .navigationTitle("Mezclar columnas de 2 temas")
+            .navigationTitle("Mix columns of 2 songs")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if busy { ProgressView() } else {
-                        Button("Crear y abrir") { create() }.disabled(src.count != 2 || a == b)
+                        Button("Create and open") { create() }.disabled(src.count != 2 || a == b)
                     }
                 }
             }
@@ -455,15 +455,15 @@ struct MashupColumnsSheet: View {
             }
         } header: {
             HStack {
-                Text("Columnas de la parrilla nueva")
+                Text("Columns of the new grid")
                 Spacer()
-                Button("Propuesta automática") { cols = MashupColumns.propose(src[0], src[1]); key = short(MashupColumns.voiceKey(cols, src)) }
+                Button("Automatic proposal") { cols = MashupColumns.propose(src[0], src[1]); key = short(MashupColumns.voiceKey(cols, src)) }
                     .font(.footnote)
             }
         } footer: {
             let n = MashupColumns.bassCount(cols, src)
-            Text(n > 1 ? "Hay \(n) bajos: suelen empastar. Mejor uno solo." : n == 0 ? "Sin bajo." :
-                    "Cada columna entra entera: sus 8 loops, su volumen y sus efectos. El número entre paréntesis son sus loops.")
+            Text(n > 1 ? "There are \(n) basses: they usually get muddy. Better just one." : n == 0 ? "No bass." :
+                    "Each column comes in whole: its 8 loops, its volume and its effects. The number in parentheses is its loops.")
                 .foregroundColor(n > 1 ? PadColor.queued : PadColor.secondary)
         }
     }
@@ -476,7 +476,7 @@ struct MashupColumnsSheet: View {
         error = nil
         guard let sa = MashupColumns.source(a), let sb = MashupColumns.source(b) else {
             src = []
-            error = a.isEmpty || b.isEmpty ? "Hacen falta dos temas en el \(Device.name)." : "No se puede leer uno de los dos temas."
+            error = a.isEmpty || b.isEmpty ? "Two songs are needed on the \(Device.name)." : "One of the two songs cannot be read."
             return
         }
         src = [sa, sb]
@@ -499,7 +499,7 @@ struct MashupColumnsSheet: View {
                 dismiss()
                 StartUI.open(made.name, model: model)
                 if !made.uploaded {
-                    HubSync.shared.message = "«\(made.name)» guardado en el \(Device.name); sube al hub (mashups/) en cuanto haya red."
+                    HubSync.shared.message = "“\(made.name)” saved on the \(Device.name); it uploads to the hub (mashups/) as soon as there is a network."
                 }
             } catch {
                 busy = false

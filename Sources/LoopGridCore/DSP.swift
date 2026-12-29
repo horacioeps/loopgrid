@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 
-/// FFT real con ventana de Hann sobre Accelerate. Una instancia por hilo: reutiliza sus buffers.
+/// Real FFT with a Hann window on Accelerate. One instance per thread: reuses its buffers.
 final class RealFFT {
     let size: Int
     private let log2n: vDSP_Length
@@ -29,8 +29,8 @@ final class RealFFT {
         imagp.deallocate()
     }
 
-    /// Magnitudes de los bins 0..<size/2 del tramo `samples[offset..<offset+size]`.
-    /// Si el tramo se sale del array, se rellena con ceros.
+    /// Magnitudes of bins 0..<size/2 of the segment `samples[offset..<offset+size]`.
+    /// If the segment runs off the array, it is filled with zeros.
     func magnitudes(_ samples: [Float], offset: Int, into out: inout [Float]) {
         let available = max(0, min(size, samples.count - offset))
         samples.withUnsafeBufferPointer { src in
@@ -50,7 +50,7 @@ final class RealFFT {
         out.withUnsafeMutableBufferPointer { dst in
             vDSP_zvabs(&split, 1, dst.baseAddress!, 1, vDSP_Length(size / 2))
         }
-        // En el formato empaquetado de zrip, imagp[0] es Nyquist: el DC queda solo con su parte real.
+        // In zrip's packed format, imagp[0] is Nyquist: DC is left with just its real part.
         out[0] = abs(realp[0])
     }
 }
@@ -72,7 +72,7 @@ enum DSP {
         return s.count % 2 == 1 ? s[s.count / 2] : 0.5 * (s[s.count / 2 - 1] + s[s.count / 2])
     }
 
-    /// Interpolación parabólica del máximo en i: devuelve el desplazamiento fraccionario (-0.5...0.5).
+    /// Parabolic interpolation of the maximum at i: returns the fractional offset (-0.5...0.5).
     static func parabolicOffset(_ a: Double, _ b: Double, _ c: Double) -> Double {
         let den = a - 2 * b + c
         guard abs(den) > 1e-12 else { return 0 }

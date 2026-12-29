@@ -1,9 +1,9 @@
 import LoopGridRemote
 import SwiftUI
 
-/// TRAVESÍA: elegir origen y destino, la velocidad (compases por paso), la intensidad (directo o
-/// subiendo de energía) y la interpolación; ver el camino con la nota de cada paso y el más duro
-/// (‡, el «estado de transición»), y tocarlo o pararlo. Habla solo el protocolo (`RemoteTravel`).
+/// JOURNEY: choose start and end, the speed (bars per step), the intensity (direct or
+/// rising in energy) and the interpolation; see the path with each step's score and the hardest one
+/// (‡, the “transition state”), and play or stop it. It speaks only the protocol (`RemoteTravel`).
 struct TravelPanel: View {
     let all: RemoteLandscapes
     let slots: [[RemoteState.Slot]]
@@ -13,7 +13,7 @@ struct TravelPanel: View {
     let close: () -> Void
     @State private var intensity: Double?
 
-    /// Color del paso más duro (‡).
+    /// Colour of the hardest step (‡).
     static let barrier = Color(red: 0.93, green: 0.22, blue: 0.3)
 
     private var travel: RemoteTravel? { all.travel }
@@ -21,36 +21,36 @@ struct TravelPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Text("TRAVESÍA").font(.lg(size: font + 1, weight: .bold))
-                    .lgHelp("Travesía: ir de un paisaje a otro poco a poco, pasando por otros intermedios que encajan.")
-                picker(title: "Desde", id: travel?.from) { send(RemoteTravel.from($0)) }
+                Text("JOURNEY").font(.lg(size: font + 1, weight: .bold))
+                    .lgHelp("Journey: go from one landscape to another little by little, passing through in-between ones that fit.")
+                picker(title: "From", id: travel?.from) { send(RemoteTravel.from($0)) }
                     .lgKey("travel.from", .bottomTrailing, below: true)
                     .lgAnchor("travel.from")
-                    .lgHelp("El paisaje del que sale la travesía.")
+                    .lgHelp("The landscape the journey starts from.")
                 Image(systemName: "arrow.right").font(.lgIcon(size: font, weight: .semibold)).foregroundColor(PadsColor.secondary)
-                picker(title: "Hasta", id: travel?.to) { send(RemoteTravel.to($0)) }
+                picker(title: "To", id: travel?.to) { send(RemoteTravel.to($0)) }
                     .lgKey("travel.to", .bottomTrailing, below: true)
                     .lgAnchor("travel.to")
-                    .lgHelp("El paisaje al que llega la travesía.")
+                    .lgHelp("The landscape the journey arrives at.")
                 summary
                 Spacer(minLength: 0)
                 playButton
                     .lgKey("travel.play", .bottomTrailing, below: true)
-                    .lgHelp("Toca la travesía: va del primer paisaje al último pasando por los intermedios.")
+                    .lgHelp("Plays the journey: it goes from the first landscape to the last through the in-between ones.")
                 Button(action: close) { Image(systemName: "xmark.circle.fill").font(.lgIcon(size: font + 4)) }
                     .buttonStyle(.plain).foregroundColor(PadsColor.secondary)
                     .lgKey("travel.panel", .bottom, below: true)
-                    .lgHelp("Cierra el panel de la travesía.")
+                    .lgHelp("Closes the journey panel.")
             }
             settings
             path
             if let t = travel, t.playing {
                 HStack(spacing: 8) {
                     ProgressView(value: t.progress).tint(PadsColor.green)
-                    Text("paso \(t.step + 1) de \(t.steps.count)").font(.lg(size: font - 1).monospacedDigit())
+                    Text("step \(t.step + 1) of \(t.steps.count)").font(.lg(size: font - 1).monospacedDigit())
                         .foregroundColor(PadsColor.secondary)
                 }
-                .lgHelp("Por dónde va la travesía.")
+                .lgHelp("Where the journey is now.")
             }
         }
         .padding(10)
@@ -58,16 +58,16 @@ struct TravelPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Partes
+    // MARK: - Parts
 
     private func picker(title: String, id: Int?, choose: @escaping (Int) -> Void) -> some View {
         Menu {
             ForEach(all.scapes.reversed()) { s in
-                Button("#\(s.number) · \(s.key) · \(s.trackCount) pistas\(s.isBest ? " ★" : "")") { choose(s.id) }
+                Button("#\(s.number) · \(s.key) · \(s.trackCount) tracks\(s.isBest ? " ★" : "")") { choose(s.id) }
             }
         } label: {
-            // Un solo texto: en el Mac el menú no pinta etiquetas compuestas.
-            Text("\(title) " + (id.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "(elige)"))
+            // A single text: on the Mac the menu does not draw composite labels.
+            Text("\(title) " + (id.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "(choose)"))
                 .font(.lg(size: font, weight: .semibold))
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Color.lgShade(0.25))
@@ -80,19 +80,19 @@ struct TravelPanel: View {
     @ViewBuilder private var summary: some View {
         if travel?.searching == true {
             ProgressView().controlSize(.small)
-            Text("buscando el camino…").font(.lg(size: font - 1)).foregroundColor(PadsColor.secondary)
+            Text("looking for the route…").font(.lg(size: font - 1)).foregroundColor(PadsColor.secondary)
         } else if let t = travel, t.steps.count > 1, let b = t.barrierScore {
-            Text("\(t.steps.count - 1) paso\(t.steps.count == 2 ? "" : "s") · barrera ‡ \(b)")
+            Text("\(t.steps.count - 1) step\(t.steps.count == 2 ? "" : "s") · barrier ‡ \(b)")
                 .font(.lg(size: font, weight: .semibold).monospacedDigit())
                 .foregroundColor(TravelPanel.barrier)
-                .lgHelp("Cuántos cambios hay hasta llegar, y la nota del más difícil (‡), de 0 a 100.")
+                .lgHelp("How many changes there are until you arrive, and the score of the hardest one (‡), from 0 to 100.")
             if let d = t.direct {
-                Text(b > d ? "(directo: \(d))" : "(el directo ya es el mejor)").font(.lg(size: font - 1).monospacedDigit())
+                Text(b > d ? "(direct: \(d))" : "(direct is already the best)").font(.lg(size: font - 1).monospacedDigit())
                     .foregroundColor(PadsColor.secondary)
-                    .lgHelp("La nota si saltaras de golpe del primero al último.")
+                    .lgHelp("The score if you jumped straight from the first to the last.")
             }
         } else if travel?.from == nil || travel?.to == nil {
-            Text("Elige origen y destino (o mantén pulsado un paisaje: «Ir hasta aquí»).").font(.lg(size: font - 1)).foregroundColor(PadsColor.secondary)
+            Text("Choose where to start and end (or press and hold a landscape: “Go here with JOURNEY”).").font(.lg(size: font - 1)).foregroundColor(PadsColor.secondary)
         }
     }
 
@@ -100,7 +100,7 @@ struct TravelPanel: View {
         let on = travel?.playing == true
         let ready = (travel?.steps.count ?? 0) > 1
         return Button { send(on ? RemoteTravel.stop : RemoteTravel.start) } label: {
-            Label(on ? "Parar" : "Tocar", systemImage: on ? "stop.fill" : "play.fill")
+            Label(on ? "Stop" : "Play", systemImage: on ? "stop.fill" : "play.fill")
                 .font(.lg(size: font, weight: .semibold))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(on ? PadsColor.rec : PadsColor.green)
@@ -116,15 +116,15 @@ struct TravelPanel: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text("Compases por paso").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
+                    Text("Bars per step").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
                     LGKeyHint("travel.bars")
                 }
                 segmented(RemoteTravel.barChoices.map { ("\($0)", $0) }, value: travel?.bars ?? 2) { send(RemoteTravel.bars($0)) }
             }
-            .lgHelp("Cuántos compases suena cada paso de la travesía.")
+            .lgHelp("How many bars each step of the journey plays.")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text("Intensidad: \(intensityText)").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
+                    Text("Intensity: \(intensityText)").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
                     LGKeyHint("travel.intensity-", suffix: "−")
                     LGKeyHint("travel.intensity+", suffix: "+")
                 }
@@ -136,24 +136,24 @@ struct TravelPanel: View {
                 }
                 .frame(minWidth: 140, maxWidth: 220)
             }
-            .lgHelp("Cuánto rodeo da el camino: a la izquierda va directo; a la derecha sube de energía antes de llegar.")
+            .lgHelp("How much of a detour the route takes: on the left it goes direct; on the right the energy rises before arriving.")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text("Interpolación").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
+                    Text("Interpolation").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
                     LGKeyHint("travel.interp")
                 }
                 segmented(RemoteTravel.Interp.allCases.map { ($0.title, $0.rawValue) }, value: travel?.interp ?? 1) {
                     send(RemoteTravel.interp(RemoteTravel.Interp(rawValue: $0) ?? .fade))
                 }
             }
-            .lgHelp("Cómo se pasa de un paisaje al siguiente: de golpe, con volumen, con filtro, pista a pista o mezclando los dos.")
+            .lgHelp("How it goes from one landscape to the next: at once, with volume, with a filter, track by track or mixing the two.")
         }
         .disabled(travel?.playing == true)
     }
 
     private var intensityText: String {
         let v = intensity ?? travel?.intensity ?? 0.3
-        return v < 0.15 ? "directo" : v < 0.6 ? "algún rodeo" : "sube de energía"
+        return v < 0.15 ? "direct" : v < 0.6 ? "some detour" : "energy rises"
     }
 
     private func segmented(_ items: [(String, Int)], value: Int, pick: @escaping (Int) -> Void) -> some View {
@@ -174,7 +174,7 @@ struct TravelPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 7))
     }
 
-    /// El camino en fichas: cada paso con su nota, el más duro con ‡ y el que suena en verde.
+    /// The path as chips: each step with its score, the hardest with ‡ and the one playing in green.
     @ViewBuilder private var path: some View {
         if let t = travel, t.steps.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -188,7 +188,7 @@ struct TravelPanel: View {
                                 .background(hard ? TravelPanel.barrier : ScoreColor.color(s.score))
                                 .foregroundColor(hard ? .white : .black)
                                 .clipShape(Capsule())
-                                .lgHelp(hard ? "El paso más difícil del camino, y su nota de 0 a 100." : "Nota de este paso, de 0 a 100.")
+                                .lgHelp(hard ? "The hardest step of the route, and its score from 0 to 100." : "Score of this step, from 0 to 100.")
                         }
                         chip(i, s, previous: i > 0 ? t.steps[i - 1] : nil, current: t.playing && t.step == i)
                     }
@@ -199,11 +199,11 @@ struct TravelPanel: View {
     }
 
     private func chip(_ i: Int, _ s: RemoteTravel.Step, previous: RemoteTravel.Step?, current: Bool) -> some View {
-        let title = s.scape.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "nuevo"
+        let title = s.scape.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "new"
         return VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.lg(size: font - 1, weight: .bold).monospacedDigit())
             Text(change(s, previous)).font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary).lgFit()
-            Text("energía \(String(format: "%.1f", Double(s.energy) / 10).replacingOccurrences(of: ".", with: ","))")
+            Text("energy \(String(format: "%.1f", Double(s.energy) / 10))")
                 .font(.lg(size: font - 4)).foregroundColor(PadsColor.secondary)
         }
         .padding(.horizontal, 7).padding(.vertical, 4)
@@ -211,12 +211,12 @@ struct TravelPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? PadsColor.green : (s.scape == nil ? PadsColor.secondary.opacity(0.6) : Color.clear),
                                                           style: StrokeStyle(lineWidth: current ? 2.5 : 1, dash: s.scape == nil && !current ? [3, 2] : [])))
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .lgHelp("Un paso de la travesía. Con borde a rayas, es una combinación nueva.", more: clips(s))
+        .lgHelp("A step of the journey. With a dashed border, it is a new combination.", more: clips(s))
     }
 
-    /// «+Bajo, −Pad, Teclas ↻»: lo que cambia respecto al paso anterior.
+    /// «+Bajo, −Pad, Teclas ↻»: what changes from the previous step.
     private func change(_ s: RemoteTravel.Step, _ p: RemoteTravel.Step?) -> String {
-        guard let p else { return "origen" }
+        guard let p else { return "start" }
         var out: [String] = []
         for t in 0..<min(s.scenes.count, p.scenes.count) where s.scenes[t] != p.scenes[t] {
             let name = trackNames.indices.contains(t) ? trackNames[t] : "\(t + 1)"

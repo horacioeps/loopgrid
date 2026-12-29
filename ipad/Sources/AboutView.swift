@@ -1,7 +1,7 @@
 import LoopGridRemote
 import SwiftUI
 
-/// ⓘ arriba a la derecha: versión, cuándo se compiló y qué trae cada versión.
+/// ⓘ top right: version, when it was built and what each version brings.
 struct AboutButton: View {
     @State private var show = false
 
@@ -21,8 +21,8 @@ enum BuildInfo {
         let i = Bundle.main.infoDictionary
         return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))"
     }
-    /// Los pone el script de compilación (`ipad/project.yml`) en el Info.plist de la app.
-    static var date: String { Bundle.main.infoDictionary?["LGBuildDate"] as? String ?? "sin fecha" }
+    /// Set by the build script (`ipad/project.yml`) in the app's Info.plist.
+    static var date: String { Bundle.main.infoDictionary?["LGBuildDate"] as? String ?? "no date" }
     static var commit: String? { Bundle.main.infoDictionary?["LGCommit"] as? String }
 }
 
@@ -33,8 +33,8 @@ struct AboutSheet: View {
         NavigationStack {
             List {
                 Section {
-                    row("Versión", BuildInfo.version)
-                    row("Compilada", BuildInfo.date)
+                    row("Version", BuildInfo.version)
+                    row("Built", BuildInfo.date)
                     if let c = BuildInfo.commit { row("Commit", c) }
                 }
                 ForEach(ReleaseNotes.pad) { e in
@@ -47,7 +47,7 @@ struct AboutSheet: View {
             }
             .navigationTitle(Device.appName)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
         }
     }
 

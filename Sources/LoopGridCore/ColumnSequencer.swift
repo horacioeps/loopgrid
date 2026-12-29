@@ -1,11 +1,11 @@
 import Combine
 import Foundation
 
-/// Una secuencia de clips de una columna: escenas en orden, que da vueltas (1-1-3-4).
+/// A sequence of a column's clips: scenes in order, going round (1-1-3-4).
 public struct ColumnSequence: Codable, Equatable, Hashable, Sendable {
-    /// Escenas, desde 0.
+    /// Scenes, from 0.
     public var steps: [Int]
-    /// Compases por paso; 0: una vuelta entera de cada clip.
+    /// Bars per step; 0: one full pass of each clip.
     public var bars: Int
 
     public init(steps: [Int], bars: Int = 0) {
@@ -13,10 +13,10 @@ public struct ColumnSequence: Codable, Equatable, Hashable, Sendable {
         self.bars = bars
     }
 
-    /// Como la escribe quien toca: «1-1-3-4».
+    /// As the player writes it: "1-1-3-4".
     public var label: String { steps.map { "\($0 + 1)" }.joined(separator: "-") }
 
-    /// «1134», «1-1-3-4» o «1 1 3 4». Lo que no sea una escena (1-8) se salta.
+    /// "1134", "1-1-3-4" or "1 1 3 4". Whatever is not a scene (1-8) is skipped.
     public init?(text: String, bars: Int = 0) {
         let s = text.compactMap(\.wholeNumberValue).filter { (1...SessionController.scenes).contains($0) }.map { $0 - 1 }
         guard s.count >= 2 else { return nil }
@@ -24,23 +24,23 @@ public struct ColumnSequence: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Secuencias por columna: las favoritas (se guardan con la sesión), las que sugiere LoopGrid por la
-/// nota de cada transición, y quien las toca.
+/// Sequences per column: the favorites (saved with the session), those LoopGrid suggests from the
+/// score of each transition, and whoever plays them.
 ///
-/// Cada paso entra en el tiempo exacto en que acaba el anterior (`SceneBatch.at`), sin depender de la
-/// cuantización de la sesión. Si alguien lanza o para otra cosa en la columna (a mano, AUTO, un
-/// paisaje), la secuencia de esa columna se quita sola y manda lo último.
+/// Each step comes in at the exact beat the previous one ends (`SceneBatch.at`), independent of the
+/// session quantization. If someone launches or stops something else in the column (by hand, AUTO, a
+/// landscape), that column's sequence removes itself and the latest command wins.
 public final class ColumnSequencer: ObservableObject {
     public static let maxSteps = 16
     public static let maxPerColumn = 6
 
     public struct Run: Equatable, Sendable {
         public var sequence: ColumnSequence
-        /// Paso que suena; -1: aún no ha entrado el primero.
+        /// Step playing; -1: the first has not come in yet.
         public var step: Int
-        /// Tiempo en que empezó el paso.
+        /// Beat at which the step began.
         var start = 0.0
-        /// Escena mandada al mezclador que aún no ha entrado, y a qué paso corresponde.
+        /// Scene sent to the mixer that has not come in yet, and which step it belongs to.
         var expected: Int?
         var next = 0
     }
@@ -57,13 +57,13 @@ public final class ColumnSequencer: ObservableObject {
         subscription = objectWillChange.sink { [unowned session] _ in session.objectWillChange.send() }
     }
 
-    // MARK: - Favoritas
+    // MARK: - Favorites
 
     public func add(_ s: ColumnSequence, track t: Int) {
         guard s.steps.count >= 2, !favorites[t].contains(s) else { return }
         favorites[t].append(s)
         if favorites[t].count > Self.maxPerColumn { favorites[t].removeFirst() }
-        trace("ui", "secuencia guardada", ["track": t, "steps": s.label, "bars": s.bars])
+        trace("ui", "sequence saved", ["track": t, "steps": s.label, "bars": s.bars])
         session.onChange?()
     }
 
@@ -84,7 +84,7 @@ public final class ColumnSequencer: ObservableObject {
         if out != favorites { favorites = out }
     }
 
-    /// La columna se ha reordenado: las secuencias siguen a sus clips.
+    /// The column has been reordered: the sequences follow their clips.
     func remap(_ t: Int, _ map: SlotMap) {
         func moved(_ s: ColumnSequence) -> ColumnSequence { ColumnSequence(steps: s.steps.map { map[$0] }, bars: s.bars) }
         if !favorites[t].isEmpty { favorites[t] = favorites[t].map(moved) }
@@ -95,10 +95,10 @@ public final class ColumnSequencer: ObservableObject {
         }
     }
 
-    // MARK: - Sugeridas
+    // MARK: - Suggested
 
-    /// Hasta tres, de las mejores transiciones entre los clips de la columna, contando la vuelta al
-    /// principio: una para subir (1-1-3-4), otra de tres (1-3-5) y otra que va y viene (1-3-1-4).
+    /// Up to three, from the best transitions among the column's clips, counting the return to the
+    /// start: one to build up (1-1-3-4), one of three (1-3-5) and one that goes back and forth (1-3-1-4).
     public func suggestions(_ t: Int) -> [ColumnSequence] {
         var missing = false
         let clips = (0..<SessionController.scenes).compactMap { s -> (Int, SampleFeatures)? in
@@ -107,7 +107,7 @@ public final class ColumnSequencer: ObservableObject {
             guard let f = session.suggest.features(p) else { missing = true; return nil }
             return (s, f)
         }
-        // Sin medir todavía: se piden (fuera de quien pinta) y, al llegar, salen.
+        // Not measured yet: they are requested (outside the drawing code) and appear when they arrive.
         if missing, !session.isBusy { DispatchQueue.main.async { [weak session] in session?.suggest.measureMissing() } }
         let key = clips.map { "\($0.0):\($0.1.path)" }
         if let c = cache[t], c.key == key { return c.list }
@@ -134,7 +134,7 @@ public final class ColumnSequencer: ObservableObject {
                     let x = steps[i], y = steps[(i + 1) % steps.count]
                     return x == y ? nil : score[x][y]
                 }
-                // La peor transición pesa tanto como la media: una mala se oye en cada vuelta.
+                // The worst transition weighs as much as the average: a bad one is heard on every pass.
                 let v = Double(marks.reduce(0, +)) / Double(marks.count) + Double(marks.min() ?? 0)
                 if v > (best?.0 ?? -1) { best = (v, pick) }
             } } }
@@ -145,9 +145,9 @@ public final class ColumnSequencer: ObservableObject {
         return out
     }
 
-    // MARK: - Tocar
+    // MARK: - Playing
 
-    /// Tocar la que ya suena la quita (el clip sigue); otra la sustituye.
+    /// Tapping the one already playing removes it (the clip goes on); another replaces it.
     public func toggle(_ s: ColumnSequence, track t: Int) {
         if running[t]?.sequence == s { stop(t) } else { start(s, track: t) }
     }
@@ -157,15 +157,15 @@ public final class ColumnSequencer: ObservableObject {
         let scene = s.steps[first]
         guard let clip = session.clipBuffer(SlotID(track: t, scene: scene)) else { return }
         running[t] = Run(sequence: s, step: -1, expected: scene, next: first)
-        trace("ui", "secuencia", ["track": t, "steps": s.label, "bars": s.bars])
+        trace("ui", "sequence", ["track": t, "steps": s.label, "bars": s.bars])
         session.mixer.send(.launch(track: t, slot: scene, clip: clip))
     }
 
-    /// Deja de avanzar; lo que suena sigue.
+    /// Stops advancing; what plays goes on.
     public func stop(_ t: Int) {
         guard running[t] != nil else { return }
         running[t] = nil
-        trace("ui", "secuencia fuera", ["track": t])
+        trace("ui", "sequence off", ["track": t])
     }
 
     private func ready(_ t: Int, _ s: Int) -> Bool { session.slot(SlotID(track: t, scene: s)).status == .ready }
@@ -173,7 +173,7 @@ public final class ColumnSequencer: ObservableObject {
     private func length(_ t: Int, _ scene: Int, bars: Int) -> Double {
         if bars > 0 { return Double(bars * 4) }
         let clip = session.clipBuffer(SlotID(track: t, scene: scene))
-        // Un golpe suelto dura un compás; un loop, una vuelta (redondeada a compases enteros).
+        // A single hit lasts one bar; a loop, one pass (rounded to whole bars).
         guard let clip, clip.isLoop, clip.beats > 0 else { return 4 }
         return max(4, (clip.beats / 4).rounded(.up) * 4)
     }
@@ -204,12 +204,12 @@ public final class ColumnSequencer: ObservableObject {
             guard var r = running[t], r.step >= 0, r.expected == nil else { continue }
             let steps = r.sequence.steps, scene = steps[r.step]
             let end = r.start + length(t, scene, bars: r.sequence.bars)
-            // Con un tiempo de margen: la orden sale antes y el mezclador la clava en `end`.
+            // With a beat of margin: the command goes out early and the mixer nails it at `end`.
             guard now >= end - 1 else { continue }
             guard let k = (1...steps.count).first(where: { ready(t, steps[(r.step + $0) % steps.count]) }) else { stop(t); continue }
             let next = (r.step + k) % steps.count, slot = steps[next]
             let clip = session.clipBuffer(SlotID(track: t, scene: slot))
-            // El mismo clip otra vez: el loop sigue dando vueltas, solo se cuenta el paso.
+            // The same clip again: the loop keeps going round, only the step is counted.
             if slot == scene, let c = clip, c.isLoop, (end - r.start).truncatingRemainder(dividingBy: c.beats) == 0 {
                 guard now >= end else { continue }
                 r.step = next
@@ -225,7 +225,7 @@ public final class ColumnSequencer: ObservableObject {
         }
     }
 
-    /// `param("seq/<pista>/<toggle|add|remove|stop>/<pasos>")`, valor: compases por paso.
+    /// `param("seq/<pista>/<toggle|add|remove|stop>/<pasos>")`, value: bars per step.
     func handle(_ p: [String], value: Double) {
         guard p.count >= 2, let t = Int(p[0]), (0..<SessionController.tracks).contains(t) else { return }
         if p[1] == "stop" { stop(t); return }

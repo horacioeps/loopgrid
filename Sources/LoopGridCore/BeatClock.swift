@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 import Synchronization
 
-/// Reloj de la máquina (`mach_absolute_time`) en segundos. Las marcas de tiempo del micro y de
-/// la salida de audio vienen en esta escala, así que se pueden comparar entre sí.
+/// Machine clock (`mach_absolute_time`) in seconds. The timestamps of the mic and of
+/// the audio output come on this scale, so they can be compared with each other.
 public enum HostTime {
     private static let factor: Double = {
         var info = mach_timebase_info_data_t()
@@ -16,20 +16,20 @@ public enum HostTime {
     public static var now: Double { seconds(mach_absolute_time()) }
 }
 
-/// Dónde va el transporte del mezclador, publicado desde el hilo de audio sin bloqueos
-/// (un «seqlock»: el lector reintenta si el escritor estaba a medias).
+/// Where the mixer transport is, published from the audio thread without locks
+/// (a "seqlock": the reader retries if the writer was halfway).
 public final class TransportClock: @unchecked Sendable {
     public struct Snapshot: Sendable, Equatable {
-        /// Fotograma del mezclador y tiempo musical (en tiempos) al final del último bloque.
+        /// Mixer frame and musical time (in beats) at the end of the last block.
         public var frame: Int64 = 0
         public var beat: Double = 0
-        /// Tempo efectivo (el de la sesión por el empujón de SEGUIR).
+        /// Effective tempo (the session's times the FOLLOW nudge).
         public var bpm: Double = 120
-        /// Hora del reloj de la máquina (s) en que ese fotograma sale por la salida de audio.
+        /// Machine clock time (s) at which that frame leaves the audio output.
         public var host: Double = 0
         public var playing = false
 
-        /// Tiempo musical en la hora `t` (misma escala que `host`), extrapolado al tempo actual.
+        /// Musical time at time `t` (same scale as `host`), extrapolated at the current tempo.
         public func beat(at t: Double) -> Double { beat + (t - host) * bpm / 60 }
     }
 
@@ -42,7 +42,7 @@ public final class TransportClock: @unchecked Sendable {
 
     public init() {}
 
-    /// Solo el hilo de audio.
+    /// Audio thread only.
     func publish(frame f: Int64, beat b: Double, bpm t: Double, host h: Double, playing p: Bool) {
         seq.add(1, ordering: .sequentiallyConsistent)
         frame.store(f, ordering: .sequentiallyConsistent)
@@ -68,9 +68,9 @@ public final class TransportClock: @unchecked Sendable {
     }
 }
 
-/// Muestras mono de un productor (hilo de audio) a un consumidor (hilo de análisis), con la
-/// hora de cada bloque. El productor solo copia en memoria ya reservada; si el consumidor se
-/// queda atrás, salta adelante y pierde lo más viejo.
+/// Mono samples from a producer (audio thread) to a consumer (analysis thread), with the
+/// time of each block. The producer only copies into already reserved memory; if the consumer
+/// falls behind, it skips ahead and loses the oldest.
 public final class SampleRing: @unchecked Sendable {
     public struct Stamp: Sendable {
         public var index: Int
@@ -83,10 +83,10 @@ public final class SampleRing: @unchecked Sendable {
     private let data: UnsafeMutablePointer<Float>
     private let written = Atomic<Int>(0)
     private let stamps = SPSCRing<Stamp>(capacity: 1024)
-    /// Encendido por el consumidor; apagado, el productor no copia nada.
+    /// Turned on by the consumer; off, the producer copies nothing.
     private let on = Atomic<Bool>(false)
 
-    // Lado del consumidor.
+    // Consumer side.
     private var readPos = 0
     private var lastStamp: Stamp?
 
@@ -107,7 +107,7 @@ public final class SampleRing: @unchecked Sendable {
         set { on.store(newValue, ordering: .relaxed) }
     }
 
-    // MARK: Productor (tiempo real: sin reservar ni bloquear)
+    // MARK: Producer (real time: no allocating or locking)
 
     @inline(__always) private func stamp(_ host: Double) -> Int {
         let w = written.load(ordering: .relaxed)
@@ -122,7 +122,7 @@ public final class SampleRing: @unchecked Sendable {
         written.store(w + n, ordering: .releasing)
     }
 
-    /// Estéreo a mono (media de los dos canales).
+    /// Stereo to mono (average of the two channels).
     public func write(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, _ n: Int, host: Double) {
         guard isEnabled, n > 0 else { return }
         let w = stamp(host)
@@ -130,9 +130,9 @@ public final class SampleRing: @unchecked Sendable {
         written.store(w + n, ordering: .releasing)
     }
 
-    // MARK: Consumidor
+    // MARK: Consumer
 
-    /// Copia lo nuevo en `out` (como mucho `max`) y dice la hora de su primera muestra.
+    /// Copies the new data into `out` (at most `max`) and gives the time of its first sample.
     public func read(into out: UnsafeMutablePointer<Float>, max: Int) -> (count: Int, host: Double)? {
         while let s = stamps.pop() { lastStamp = s }
         let w = written.load(ordering: .acquiring)
@@ -145,7 +145,7 @@ public final class SampleRing: @unchecked Sendable {
         return (n, host)
     }
 
-    /// Olvida lo pendiente (al volver a encender).
+    /// Forgets what is pending (on turning on again).
     public func reset() {
         while stamps.pop() != nil {}
         readPos = written.load(ordering: .acquiring)

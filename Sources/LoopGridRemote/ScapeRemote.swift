@@ -1,26 +1,26 @@
 import Foundation
 
-/// Mando de PAISAJES para el iPad 2 (iOS 6, app «Paisajes mini» del repo Apps Mac OS).
+/// LANDSCAPES remote for the iPad 2 (iOS 6, app «Paisajes mini» from the repo Apps Mac OS).
 ///
-/// El iPad 2 no puede con el estado completo (parrilla, formas de onda, todas las transiciones)
-/// ni con la cuenta de «Siguientes». Así que quien suena (el iPad Pro en Autónomo, o el Mac) le
-/// manda la vista ya hecha: el paisaje del centro, sus 5 mejores siguientes con nota, palabra y
-/// porqué, y el rastro. El iPad 2 solo pinta y manda órdenes `param("scape/…")`.
+/// The iPad 2 can't handle the full state (grid, waveforms, all the transitions)
+/// nor the “Next” computation. So whoever is playing (the iPad Pro in Standalone, or the Mac)
+/// sends it the view ready made: the center landscape, its 5 best next ones with score, word and
+/// reason, and the trail. The iPad 2 only draws and sends `param("scape/…")` commands.
 ///
-/// Es el mismo protocolo (JSON, un mensaje por línea, TCP), pero en otro puerto y con otro
-/// servicio Bonjour, para que los mandos de siempre no lo tomen por un Mac:
+/// It is the same protocol (JSON, one message per line, TCP), but on another port and with another
+/// Bonjour service, so that the usual remotes don't take it for a Mac:
 ///
 ///     → {"hello":{"_0":{"version":1,"role":"ipad","name":"iPad","mode":"scapes"}}}
-///     → {"scapes":{"_0":{ …RemoteScapeView… }}}        cada vez que cambia
-///     → {"meters":{"_0":{"sixteenth":12,"peaksDb":[],"masterDb":-9,"load":0}}}   cada semicorchea
+///     → {"scapes":{"_0":{ …RemoteScapeView… }}}        every time it changes
+///     → {"meters":{"_0":{"sixteenth":12,"peaksDb":[],"masterDb":-9,"load":0}}}   every sixteenth
 ///     ← {"command":{"_0":{"param":{"target":"scape/launch","value":7}}}}
-///     ← {"ping":{"_0":1764340000.5}}                    y se contesta {"pong":…}
+///     ← {"ping":{"_0":1764340000.5}}                    and the reply is {"pong":…}
 public enum ScapeRemote {
     public static let serviceType = "_loopgrid-scapes._tcp"
     public static let port: UInt16 = 47_822
     public static let mode = "scapes"
 
-    /// Lo único que el mando de paisajes puede pedir: paisajes, play y parar todo.
+    /// The only thing the landscapes remote can ask for: landscapes, play and stop all.
     public static func allowed(_ c: RemoteCommand) -> Bool {
         switch c {
         case .param(let target, _): return target.hasPrefix("scape/")
@@ -30,21 +30,21 @@ public enum ScapeRemote {
     }
 }
 
-/// La vista «Siguientes» en pequeño, lista para pintar.
+/// The “Next” view in small, ready to draw.
 public struct RemoteScapeView: Codable, Sendable, Equatable {
     public struct Item: Codable, Sendable, Equatable {
         public var id: Int
-        /// El número que se ve («#12»).
+        /// The number that is shown (“#12”).
         public var number: Int
         public var stars: Int
         public var favorite: Bool
-        /// 0...100, o nil si no se midió.
+        /// 0...100, or nil if not measured.
         public var energy: Int?
         public var tracks: Int
         public var bpm: Double
         public var key: String
-        /// Solo en los siguientes: nota de la transición (0...100), palabra corta, frase entera y
-        /// si ya se hizo alguna vez.
+        /// Only on the next ones: transition score (0...100), short word, full sentence and
+        /// whether it has ever been done.
         public var score: Int?
         public var word: String?
         public var reason: String?
@@ -56,20 +56,20 @@ public struct RemoteScapeView: Codable, Sendable, Equatable {
     public var bpm: Double
     public var key: String
     public var playing: Bool
-    /// El del centro está sonando (si no, es el último guardado).
+    /// The center one is playing (if not, it is the last one saved).
     public var sounding: Bool
-    /// Paisajes guardados en la sesión.
+    /// Landscapes saved in the session.
     public var total: Int
     public var current: Item?
     public var nexts: [Item]
-    /// Por dónde se llegó, del más antiguo al más reciente.
+    /// How we got here, from oldest to most recent.
     public var trail: [Item]
-    /// Todos los demás, de los más recientes a los más antiguos (como mucho `allLimit`), para saltar
-    /// a cualquiera aunque no sea un buen siguiente (o el del centro no tenga ninguno).
+    /// All the others, from most recent to oldest (at most `allLimit`), to jump
+    /// to any of them even if it isn't a good next one (or the center one has none).
     public var others: [Item] = []
     public static let allLimit = 40
-    /// La «Red»: todos colocados y sus 3 mejores pasos. La pone `ScapeHost` (con la disposición
-    /// guardada, que solo se rehace si cambian los paisajes o los pasos).
+    /// The “Net”: all placed and their 3 best steps. Set by `ScapeHost` (with the saved
+    /// layout, which is only redone if the landscapes or the steps change).
     public var net: RemoteScapeNet? = nil
 
     public static let keyNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
@@ -110,10 +110,10 @@ public struct RemoteScapeView: Codable, Sendable, Equatable {
     }
 }
 
-/// La «Red» de PAISAJES ya colocada, para pintarla sin hacer cuentas (como `LandscapeGraph` del
-/// iPad Pro): cada paisaje con su sitio en unidades de mundo (la caja mide `w × h`, centrada en
-/// `x, y`), color por orden (el índice en `nodes`: azul el primero, rojo el último) y de cada uno
-/// sus 3 mejores pasos.
+/// The LANDSCAPES “Net” already laid out, to draw it without any computing (like the iPad Pro's
+/// `LandscapeGraph`): each landscape with its place in world units (the box measures `w × h`,
+/// centered on `x, y`), color by order (the index in `nodes`: blue first, red last) and, for
+/// each one, its 3 best steps.
 public struct RemoteScapeNet: Codable, Sendable, Equatable {
     public struct Node: Codable, Sendable, Equatable {
         public var id: Int
@@ -129,7 +129,7 @@ public struct RemoteScapeNet: Codable, Sendable, Equatable {
         public var b: Int
         /// Nota 0...100.
         public var s: Int
-        /// Ya se hizo (línea llena); si no, posible (a rayas).
+        /// Already done (solid line); if not, possible (dashed).
         public var l: Bool
     }
 
@@ -140,7 +140,7 @@ public struct RemoteScapeNet: Codable, Sendable, Equatable {
 
     public static let nodeW = 100.0, nodeH = 78.0
 
-    /// Clave de la disposición: cambia solo si cambian los paisajes o qué pasos se dibujan.
+    /// Layout key: it only changes if the landscapes or which steps are drawn change.
     static func layoutKey(_ l: RemoteLandscapes, _ edges: [RemoteLandscapes.Link]) -> String {
         var key = ""
         for s in l.scapes { key += "\(s.id)," }
@@ -175,19 +175,19 @@ public struct RemoteScapeNet: Codable, Sendable, Equatable {
             edges: edges.map { (e: RemoteLandscapes.Link) -> Edge in Edge(a: e.a, b: e.b, s: e.score, l: e.lived > 0) })
     }
 
-    /// Sin caché (pruebas): coloca y monta.
+    /// No cache (tests): lay out and assemble.
     public static func build(_ l: RemoteLandscapes) -> RemoteScapeNet {
         let e = l.netLinks(perNode: 3)
         return make(l, edges: e, positions: layout(l, e))
     }
 }
 
-/// El lado de quien suena: abre el puerto del mando de paisajes, le manda la vista cuando cambia
-/// y le pasa sus órdenes a `onCommand` (en el hilo principal). Lo usan el iPad Pro y el Mac.
+/// The side that plays: opens the landscapes remote port, sends it the view when it changes
+/// and passes its commands to `onCommand` (on the main thread). Used by the iPad Pro and the Mac.
 public final class ScapeHost: @unchecked Sendable {
     public let server = RemoteServer()
     public var onCommand: ((RemoteCommand) -> Void)?
-    /// El estado de ahora, para el mando que se acaba de conectar.
+    /// The current state, for the remote that has just connected.
     public var current: (() -> RemoteState?)?
     public var onLog: ((String, [String: Any]) -> Void)? {
         didSet { server.onLog = onLog }
@@ -200,7 +200,7 @@ public final class ScapeHost: @unchecked Sendable {
 
     public init() {}
 
-    /// `port` 0: cualquiera libre (pruebas). `advertise`: anunciarse por Bonjour con ese nombre.
+    /// `port` 0: any free one (tests). `advertise`: announce itself over Bonjour with that name.
     public func start(name: String, port: UInt16 = ScapeRemote.port, advertise: Bool = true) throws {
         hostName = name
         server.onConnect = { [weak self] link in
@@ -211,7 +211,7 @@ public final class ScapeHost: @unchecked Sendable {
         }
         server.onCommand = { [weak self] c, _ in
             guard ScapeRemote.allowed(c) else {
-                self?.onLog?("mando de paisajes: orden no permitida", ["command": "\(c)"])
+                self?.onLog?("landscape controller: command not allowed", ["command": "\(c)"])
                 return
             }
             self?.onCommand?(c)
@@ -223,7 +223,7 @@ public final class ScapeHost: @unchecked Sendable {
 
     public var clients: Int { server.links.count }
 
-    /// Cada estado nuevo de quien suena (nil: no hay sesión abierta).
+    /// Each new state of whoever is playing (nil: no session open).
     public func update(_ s: RemoteState?) {
         let v = view(s)
         guard v != last else { return }
@@ -231,7 +231,7 @@ public final class ScapeHost: @unchecked Sendable {
         server.broadcast(.scapes(v))
     }
 
-    /// La vista con su Red; la disposición (unos 25 ms con 150) solo se rehace si hace falta.
+    /// The view with its Net; the layout (about 25 ms with 150) is only redone if needed.
     func view(_ s: RemoteState?) -> RemoteScapeView {
         var v = RemoteScapeView(s)
         guard let l = s?.landscapes, !l.scapes.isEmpty else { return v }
@@ -245,7 +245,7 @@ public final class ScapeHost: @unchecked Sendable {
         return v
     }
 
-    /// Medidores: al mando solo le sirve el pulso, uno por semicorchea y sin picos por pista.
+    /// Meters: the remote only needs the pulse, one per sixteenth and without per-track peaks.
     public func meters(_ m: RemoteMeters) {
         guard m.sixteenth != lastSixteenth else { return }
         lastSixteenth = m.sixteenth

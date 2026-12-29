@@ -1,9 +1,9 @@
 import Foundation
 
-/// Dónde va cada nodo de la «Red» de PAISAJES: solo cuentas, sin interfaz, para poder calcularlo
-/// fuera del hilo principal y probarlo. Todo en «unidades de mundo»: el nodo mide `w × h`; la
-/// vista luego escala y desplaza. Determinista: con la misma entrada sale siempre lo mismo (sin
-/// azar ni dependencia del orden de los diccionarios).
+/// Where each node of the LANDSCAPES “Net” goes: just maths, no interface, so it can be computed
+/// off the main thread and tested. All in “world units”: the node measures `w × h`; the
+/// view then scales and pans. Deterministic: the same input always gives the same output (no
+/// randomness or dependence on dictionary order).
 public enum GraphLayout {
     public struct Point: Sendable, Equatable {
         public var x: Double
@@ -14,7 +14,7 @@ public enum GraphLayout {
         }
     }
 
-    /// Una arista para la disposición: índices de los nodos y su peso (más peso, muelle más fuerte).
+    /// An edge for the layout: node indices and its weight (more weight, stronger spring).
     public struct Spring: Sendable {
         public var a: Int
         public var b: Int
@@ -26,18 +26,18 @@ public enum GraphLayout {
         }
     }
 
-    /// Fruchterman-Reingold (repulsión entre todos, muelles en las aristas, un poco de gravedad al
-    /// centro para que no se escapen las islas) y luego un repaso que separa los rectángulos que
-    /// aún se tocan. Arranca en espiral por orden de aparición: lo primero, en el centro.
-    /// 150 nodos: unos 25 ms en release.
+    /// Fruchterman-Reingold (repulsion between all, springs on the edges, a bit of gravity to the
+    /// centre so the islands don't escape) and then a pass that separates the rectangles that
+    /// still touch. Starts in a spiral by order of appearance: the first, in the centre.
+    /// 150 nodes: about 25 ms in release.
     public static func force(count n: Int, springs: [Spring], w: Double, h: Double, iterations: Int = 260) -> [Point] {
         guard n > 0 else { return [] }
         if n == 1 { return [Point(x: 0, y: 0)] }
-        // Distancia ideal entre nodos unidos: algo más que el ancho de una miniatura.
+        // Ideal distance between joined nodes: a bit more than a thumbnail's width.
         let k = 1.9 * max(w, h)
         var p = (0..<n).map { i -> Point in
             let r = k * 0.9 * Double(i).squareRoot()
-            let a = Double(i) * 2.399963 // ángulo áureo
+            let a = Double(i) * 2.399963 // golden angle
             return Point(x: r * cos(a), y: r * sin(a))
         }
         let edges = springs.filter { $0.a != $0.b && $0.a < n && $0.b < n && $0.a >= 0 && $0.b >= 0 }
@@ -51,7 +51,7 @@ public enum GraphLayout {
                     var ex = p[i].x - p[j].x, ey = p[i].y - p[j].y
                     var d2 = ex * ex + ey * ey
                     if d2 < 1e-6 { ex = 0.01 * Double(1 + i % 5); ey = 0.01 * Double(1 + j % 3); d2 = ex * ex + ey * ey }
-                    // Repulsión k²/d (en vector: k²·e/d²).
+                    // Repulsion k²/d (as a vector: k²·e/d²).
                     let f = k * k / d2
                     dx[i] += ex * f; dy[i] += ey * f
                     dx[j] -= ex * f; dy[j] -= ey * f
@@ -60,13 +60,13 @@ public enum GraphLayout {
             for e in edges {
                 let ex = p[e.a].x - p[e.b].x, ey = p[e.a].y - p[e.b].y
                 let d = max(1e-6, (ex * ex + ey * ey).squareRoot())
-                // Atracción d²/k (en vector: d·e/k).
+                // Attraction d²/k (as a vector: d·e/k).
                 let f = e.weight * d / k
                 dx[e.a] -= ex * f; dy[e.a] -= ey * f
                 dx[e.b] += ex * f; dy[e.b] += ey * f
             }
             for i in 0..<n {
-                // Gravedad suave hacia el centro.
+                // Gentle gravity towards the centre.
                 dx[i] -= p[i].x * 0.02
                 dy[i] -= p[i].y * 0.02
                 let len = (dx[i] * dx[i] + dy[i] * dy[i]).squareRoot()
@@ -81,13 +81,13 @@ public enum GraphLayout {
         return centered(p)
     }
 
-    /// Repaso que aparta los rectángulos que se solapan, por el eje que menos hay que mover.
+    /// Pass that pushes apart overlapping rectangles, along the axis needing the least movement.
     public static func separate(_ p: inout [Point], w: Double, h: Double, passes: Int = 80) {
         let n = p.count
         guard n > 1 else { return }
         for _ in 0..<passes {
             var moved = false
-            // Por orden de x: solo se comparan los que pueden tocarse.
+            // In x order: only those that can touch are compared.
             let order = (0..<n).sorted { p[$0].x != p[$1].x ? p[$0].x < p[$1].x : $0 < $1 }
             for oi in 0..<n {
                 let i = order[oi]
@@ -125,7 +125,7 @@ public enum GraphLayout {
         return p.map { Point(x: $0.x - cx, y: $0.y - cy) }
     }
 
-    /// Cuántos pares de rectángulos `w × h` se solapan (para las pruebas).
+    /// How many pairs of `w × h` rectangles overlap (for the tests).
     public static func overlaps(_ p: [Point], w: Double, h: Double) -> Int {
         var n = 0
         for i in p.indices {
@@ -134,8 +134,8 @@ public enum GraphLayout {
         return n
     }
 
-    /// Tono (0-1, para `Color(hue:)`) de un nodo según su orden de aparición, como `spectrum` de
-    /// PyMOL: azul el primero (0,67) y rojo el último (0), pasando por cian, verde y amarillo.
+    /// Hue (0-1, for `Color(hue:)`) of a node by its order of appearance, like PyMOL's
+    /// `spectrum`: blue for the first (0.67) and red for the last (0), via cyan, green and yellow.
     public static func spectrumHue(order: Int, count: Int) -> Double {
         guard count > 1 else { return 0.62 }
         return 0.667 * (1 - Double(max(0, min(count - 1, order))) / Double(count - 1))
@@ -143,12 +143,12 @@ public enum GraphLayout {
 }
 
 public extension RemoteLandscapes {
-    /// Las aristas de la «Red»: de cada paisaje, solo sus `perNode` mejores (por nota; a igual
-    /// nota, las vividas), y una sola por pareja (la de mejor nota; «vivida» si se vivió en algún
-    /// sentido). Con 150 paisajes salen como mucho 150 × `perNode` líneas en vez de miles: se lee.
+    /// The edges of the “Net”: for each landscape, only its `perNode` best (by score; on equal
+    /// score, the lived ones), and just one per pair (the best-scored; “lived” if it was lived in either
+    /// direction). With 150 landscapes there are at most 150 × `perNode` lines instead of thousands: readable.
     func netLinks(perNode k: Int = 3) -> [Link] {
         let known = Set(scapes.map(\.id))
-        // Una por pareja.
+        // One per pair.
         var pair: [String: Link] = [:]
         var lived: Set<String> = []
         for l in links where l.a != l.b && known.contains(l.a) && known.contains(l.b) {
@@ -162,7 +162,7 @@ public extension RemoteLandscapes {
             if lived.contains(key) { l.lived = max(1, l.lived) }
             return l
         }
-        // Las mejores de cada nodo.
+        // The best of each node.
         var byNode: [Int: [Int]] = [:]
         for (i, l) in unique.enumerated() {
             byNode[l.a, default: []].append(i)

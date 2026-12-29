@@ -1,638 +1,650 @@
-# El libro de LoopGrid
+# The LoopGrid book
 
-LoopGrid es un programa para tocar música con trozos que se repiten (loops). Este libro lo explica entero y despacio. No hace falta leerlo seguido: cada globo de ayuda lleva a su apartado.
+LoopGrid is a program for playing music with pieces that repeat (loops). This book explains all of it, slowly. You don't need to read it in order: every help bubble takes you to its section.
 
-A la izquierda está el índice. Con ↑ y ↓ pasas de un apartado a otro, con F buscas una palabra y con esc vuelves a donde estabas.
+The index is on the left. Use ↑ and ↓ to move between sections, F to search for a word and esc to go back to where you were.
 
-## Empezar {#empezar}
+## Getting started {#empezar}
 
-LoopGrid es una parrilla de 8 columnas por 8 filas. Cada columna es una **pista** (la batería, el bajo, la voz…). Cada casilla es un **clip**: un trozo de audio que se repite. En cada pista suena un solo clip a la vez.
+LoopGrid is a grid of 8 columns by 8 rows. Each column is a **track** (the drums, the bass, the vocals…). Each cell is a **clip**: a piece of audio that repeats. Only one clip plays at a time in each track.
 
-Tú eliges qué clips suenan juntos. LoopGrid se ocupa de lo difícil: que todos vayan al mismo tempo, en el mismo tono y que entren justo a compás.
+You choose which clips play together. LoopGrid takes care of the hard part: keeping them all at the same tempo, in the same key and coming in right on the bar.
 
-### Tu primera canción en un minuto {#primeros-pasos}
+### Your first song in one minute {#primeros-pasos}
 
-1. Pulsa el nombre de la sesión, arriba a la izquierda, y abre una canción de la lista.
-2. Espera a que los clips tengan color. Ya están listos.
-3. Haz clic en un clip de la batería. Entra en el siguiente compás y se pone verde.
-4. Haz clic en uno del bajo, y luego en otro de otra columna. Se suman.
-5. Haz clic en otro clip de la batería: sustituye al que sonaba.
-6. Pulsa el espacio para pararlo todo.
+1. Press the session name, at the top left, and open a song from the list.
+2. Wait until the clips have color. Now they are ready.
+3. Click a drum clip. It comes in on the next bar and turns green.
+4. Click one in the bass, then another in a different column. They add up.
+5. Click another drum clip: it replaces the one that was playing.
+6. Press the space bar to stop everything.
 
-Con eso ya se puede tocar un tema entero. Lo demás son maneras de hacerlo mejor o más rápido.
+That is enough to play a whole song. The rest is ways to do it better or faster.
 
-### Palabras que usa este libro {#palabras}
+### Words this book uses {#palabras}
 
-| Palabra | Qué es |
+| Word | What it is |
 |---|---|
-| Clip o loop | Un trozo de audio que se repite sin que se note el corte |
-| Pista | Una columna. Suele ser un instrumento |
-| Escena | Una fila. Sus clips se pueden lanzar todos a la vez |
-| Sesión | La parrilla entera guardada: clips, volúmenes, efectos, tempo y tono |
-| Compás | Cuatro tiempos. Casi todo entra al empezar un compás |
-| Tempo o BPM | Lo rápido que va la música, en pulsaciones por minuto |
-| Plato | Una canción cargada. Puede haber hasta cuatro a la vez |
-| Paisaje | Una foto de lo que sonaba: qué clip había en cada pista |
-| Clon | Una copia de un clip, tocada de nuevo por el ordenador |
+| Clip or loop | A piece of audio that repeats without an audible seam |
+| Track | A column. Usually one instrument |
+| Scene | A row. Its clips can all be launched at once |
+| Session | The whole grid, saved: clips, volumes, effects, tempo and key |
+| Bar | Four beats. Almost everything comes in at the start of a bar |
+| Tempo or BPM | How fast the music goes, in beats per minute |
+| Deck | A loaded song. There can be up to four at once |
+| Landscape | A snapshot of what was playing: which clip was on in each track |
+| Clone | A copy of a clip, played again by the computer |
 
-## La ventana {#ventana}
+## The window {#ventana}
 
-Arriba está la barra: la sesión, las páginas, el transporte, el tempo, el tono y los botones generales. En medio, la página que hayas elegido. Abajo, en CLIPS, el mezclador y los platos.
+At the top is the bar: the session, the pages, the transport, the tempo, the key and the general buttons. In the middle, the page you have chosen. At the bottom, in CLIPS, the mixer and the decks.
 
-### Las páginas {#paginas}
+### The pages {#paginas}
 
-| Página | Tecla | Para qué |
+| Page | Key | What it is for |
 |---|---|---|
-| CLIPS | ⌘1 | La parrilla y el mezclador. Es donde se toca |
-| PADS | ⌘2 | Tocar la batería con los dedos, grabar patrones y aprender |
-| SCRATCH | ⌘3 | Mover un clip como un disco |
-| PAISAJES | ⌘4 | Combinaciones ya hechas de cada canción, las que has tocado y otras nuevas |
-| NOVEDADES | ⌘5 | Qué trae cada versión, con casillas para tachar lo probado |
-| CONEXIONES | ⌘6 | Un mapa de lo que hay conectado |
-| MANUAL | ⌘7 | Este libro |
+| CLIPS | ⌘1 | The grid and the mixer. This is where you play |
+| PADS | ⌘2 | Playing drums with your fingers, recording patterns and learning |
+| SCRATCH | ⌘3 | Moving a clip like a record |
+| LANDSCAPES | ⌘4 | Ready-made combinations for each song, the ones you have played and new ones |
+| WHAT'S NEW | ⌘5 | What each version brings, with boxes to tick off what you have tried |
+| CONNECTIONS | ⌘6 | A map of what is connected |
+| MANUAL | ⌘7 | This book |
 
-También se pasa de una a otra con ← y →. Cambiar de página no para la música.
+You can also move from one to the next with ← and →. Changing pages does not stop the music.
 
-### Los globos de ayuda {#ayuda}
+### Help bubbles {#ayuda}
 
-Deja el ratón quieto encima de cualquier cosa, sea un botón o solo un letrero o un número. A los 3 segundos sale un globo que dice qué es.
+Rest the mouse on anything, whether it is a button or just a label or a number. After 3 seconds a bubble tells you what it is.
 
-Abajo del globo hay un enlace: **Leer más en el manual**. Mueve el ratón hasta él y pulsa. Se abre este libro por el apartado que toca. Con esc vuelves a donde estabas.
+At the bottom of the bubble there is a link: **Read more in the manual**. Move the mouse to it and click. This book opens at the right section. Press esc to go back to where you were.
 
-- El globo se va al apartar el ratón, al pulsar, al girar la rueda o con cualquier tecla.
-- **Ayuda: sí / no**, arriba a la derecha (⇧º), los apaga y los enciende.
-- Los segundos de espera se cambian en Ajustes, de 1 a 30.
+- The bubble goes away when you move the mouse off, click, turn the wheel or press any key.
+- **Help: yes / no**, at the top right (⇧º), turns them off and on.
+- You can change the waiting time in Settings, from 1 to 30 seconds.
 
-### Ajustes {#ajustes}
+### Settings {#ajustes}
 
-El engranaje de arriba a la derecha (⌥< o ⌘,).
+The gear at the top right (⌥< or ⌘,).
 
-| Ajuste | Qué cambia |
+| Setting | What it changes |
 |---|---|
-| Globos de ayuda | Encendidos o apagados |
-| Salen al dejar el ratón quieto | Los segundos de espera, de 1 a 30. De serie, 3 |
-| Tamaño de la letra | Del 80 % al 200 %. También ⌘+ y ⌘−; ⌘0 vuelve al 100 % |
-| Teclas pintadas | Si cada control enseña su tecla |
-| Clips de suave a intenso | Si las columnas de esta canción se ordenan solas |
+| Help bubbles | On or off |
+| Show when the mouse rests | The waiting time, from 1 to 30 seconds. Default: 3 |
+| Text size | From 80% to 200%. Also ⌘+ and ⌘−; ⌘0 goes back to 100% |
+| Painted keys | Whether each control shows its key |
+| Clips from soft to intense | Whether this song's columns sort themselves |
 
-Todo se recuerda al cerrar. El orden de los clips se guarda con cada sesión; lo demás vale para todas.
+Everything is remembered when you quit. The clip order is saved with each session; the rest applies to all of them.
 
-### El teclado {#teclado}
+### The keyboard {#teclado}
 
-Casi todo se puede hacer sin ratón. La tecla de cada control va pintada encima de él. Con º (o el botón «Atajos») las escondes o las enseñas todas de golpe.
+You can do almost everything without a mouse. Each control has its key painted on it. With º (or the “Shortcuts” button) you hide or show them all at once.
 
-El bloque de letras copia la parrilla: cada columna de teclas es una pista.
+The letter block mirrors the grid: each column of keys is a track.
 
 ```
-1 2 3 4 5 6 7 8 | 9     escenas 1 a 4 y, a la derecha, la escena entera
-Q W E R T Y U I | O     con ⇧, las escenas 5 a 8
+1 2 3 4 5 6 7 8 | 9     scenes 1 to 4 and, on the right, the whole scene
+Q W E R T Y U I | O     with ⇧, scenes 5 to 8
 A S D F G H J K | L
 Z X C V B N M , | .
 ```
 
-| Teclas | Qué hacen |
+| Keys | What they do |
 |---|---|
-| ⏎ y espacio | Poner en marcha y parar todo |
-| + y − | Un BPM más o menos |
-| ' y ¡ | Bajar o subir el tono |
-| ç | Mayor o menor |
+| ⏎ and Space | Start and stop everything |
+| + and − | One BPM more or less |
+| ' and ¡ | Lower or raise the key |
+| ç | Major or minor |
 | 0 | AUTO |
-| P | ¿Y ahora? |
-| ↓ y la tecla de un clip | El menú de ese clip |
-| ⌥ y el bloque | Por filas: parar la pista, mute, solo y efectos |
-| ⌃ y las filas Q y A | Subir y bajar el volumen de cada pista |
+| P | What next? |
+| ↓ and a clip's key | That clip's menu |
+| ⌥ and the block | By rows: stop the track, mute, solo and effects |
+| ⌃ and the Q and A rows | Turn each track's volume up and down |
 
-Mientras hay un panel abierto, el teclado es suyo: sus teclas van pintadas dentro y esc lo cierra. Mientras escribes en un campo, las teclas son del campo.
+While a panel is open, the keyboard belongs to it: its keys are painted inside and esc closes it. While you type in a field, the keys belong to the field.
 
-### Sesiones {#sesiones}
+### Sessions {#sesiones}
 
-Una sesión es la parrilla guardada. El botón con el nombre, arriba a la izquierda, abre su panel: empezar una nueva, abrir, guardar, guardar con otro nombre y la lista de las guardadas.
+A session is the saved grid. The button with its name, at the top left, opens its panel: start a new one, open, save, save under another name and the list of saved ones.
 
-- Se guardan en `Música/LoopGrid/Sesiones`. Lo que aparezca en esa carpeta sale en la lista al momento.
-- Una sesión no lleva el audio dentro: apunta a los ficheros. Si mueves un fichero de sitio, su casilla no se podrá cargar.
-- Si hay cambios sin guardar, el título dice «editada» y LoopGrid pregunta antes de cambiar de sesión.
-- Además, lo que tienes abierto se recuerda solo: al volver a abrir LoopGrid sale como estaba.
+- They are saved in `Music/LoopGrid/Sesiones`. Anything that appears in that folder shows up in the list right away.
+- A session does not contain the audio: it points to the files. If you move a file, its cell can no longer load.
+- If there are unsaved changes, the title says “edited” and LoopGrid asks before switching sessions.
+- With two songs loaded, ⌘S saves the one you see: with deck B in front, B’s session. If you quit or load something else into B, LoopGrid warns you about its unsaved changes. Decks C and D are not saved.
+- Also, whatever you have open is remembered by itself: when you open LoopGrid again, it comes back as it was.
 
-Si el nombre lleva «(v2)», «(v3)»…, son versiones de la misma canción. La más alta es la más nueva.
+If the name has “(v2)”, “(v3)”…, they are versions of the same song. The highest one is the newest.
 
-## La parrilla {#clips}
+## The grid {#clips}
 
-Cada casilla dice el nombre del clip, su forma de onda y, debajo, cuánto dura, su tempo y su tono.
+Each cell shows the clip's name, its waveform and, below, its length, tempo and key.
 
-| Cómo se ve | Qué significa |
+| How it looks | What it means |
 |---|---|
-| Color de la pista | Listo para sonar |
-| Verde | Suena |
-| Borde naranja | Está esperando a su compás |
-| Color pálido | Todavía se está cargando |
-| Rojo | No se pudo cargar |
-| Gris | Casilla vacía |
-| ≈ | Se parece mucho a otro de su columna |
-| REAL o CLON | Qué versión suena: la de la canción o una copia |
+| Track color | Ready to play |
+| Green | Playing |
+| Orange border | Waiting for its bar |
+| Pale color | Still loading |
+| Red | Could not be loaded |
+| Gray | Empty cell |
+| ≈ | Sounds a lot like another one in its column |
+| REAL or CLONE | Which version plays: the one from the song or a copy |
 
-El globo de un clip enseña, en pequeño, lo que LoopGrid ha medido en él y lo que le ha hecho para que encaje.
+A clip's bubble shows, in small print, what LoopGrid has measured in it and what it has done to make it fit.
 
-### Por dónde va cada clip {#avance}
+### Where each clip is {#avance}
 
-Cada clip tiene abajo una **barra de avance**. Las rayitas parten el clip en compases, o en tiempos si solo dura un compás. Así ves lo largo que es aunque esté parado.
+Each clip has a **progress bar** at the bottom. The little lines divide the clip into bars, or into beats if it is only one bar long. That way you can see how long it is even when it is stopped.
 
-| Estado | La barra | El texto |
+| State | The bar | The text |
 |---|---|---|
-| Parado | Vacía, solo con las rayitas | Lo de siempre: tempo, tono y compases |
-| Suena | Se llena y vuelve a empezar en cada vuelta | «5/16 · quedan 12 · vuelta 2» |
-| Espera a su compás | Se llena de naranja hasta que entra | «entra en 3» |
-| Suena, pero otro lo va a sustituir | Sigue igual | «5/16 · sale en 3» |
+| Stopped | Empty, just the little lines | The usual: tempo, key and bars |
+| Playing | Fills up and starts over on every pass | “5/16 · 12 left · pass 2” |
+| Waiting for its bar | Fills with orange until it comes in | “enters in 3” |
+| Playing, but about to be replaced | Stays the same | “5/16 · leaves in 3” |
 
-- **5/16**: suena el tiempo 5 de los 16 que tiene.
-- **Quedan 12**: tiempos que faltan para acabar la vuelta, contando el que suena. Cuatro tiempos son un compás.
-- **Vuelta 2**: veces que ha empezado desde que lo lanzaste.
+- **5/16**: it is playing beat 5 of its 16.
+- **12 left**: beats until the end of the pass, counting the current one. Four beats are one bar.
+- **Pass 2**: how many times it has started since you launched it.
 
-Si la columna es estrecha, el final del texto se corta. En el globo de la barra tienes la duración en compases y en segundos.
+If the column is narrow, the end of the text is cut off. The bar's bubble gives you the length in bars and in seconds.
 
-### Filtrar los clips {#filtro}
+### Filtering the clips {#filtro}
 
-La fila **Filtros**, encima de la parrilla, deja a mano solo los clips que quieras. Puedes elegir antes de darle al play o con la música en marcha.
+The **Filters** row, above the grid, keeps only the clips you want at hand. You can choose before you press play or while the music is running.
 
-| Filtro | Qué deja | Tecla |
+| Filter | What it keeps | Key |
 |---|---|---|
-| **Compases** | Los loops de ese largo: 1, 2, 4… Salen los que hay en la canción | ⌃0 |
-| **Intensidad** | Lo suave, lo medio o lo fuerte de cada columna | ⌃' |
-| **Parte** | Lo que sale de esa parte de la canción: estrofa, estribillo… | ⌃¡ |
-| **Quitar** | Todos otra vez | ⌃⌫ |
+| **Bars** | Loops of that length: 1, 2, 4… It shows the ones the song has | ⌃0 |
+| **Intensity** | The soft, medium or loud clips in each column | ⌃' |
+| **Part** | What comes from that part of the song: verse, chorus… | ⌃¡ |
+| **Clear** | All of them again | ⌃⌫ |
 
-Los filtros **se suman**: 2 compases + Suave deja los clips que cumplen las dos cosas. A la derecha pone cuántos quedan.
+Filters **add up**: 2 bars + Soft keeps the clips that meet both conditions. On the right it says how many are left.
 
-- Los demás clips se ven **apagados**, sin moverse de sitio: cada uno conserva su tecla. Un clic en uno apagado lo lanza igual.
-- **Las escenas** lanzan en cada columna el clip de esa fila. Si no pasa el filtro, el más cercano que sí pase. Si la columna no tiene ninguno, calla.
-- **AUTO** elige solo entre los que quedan, desde la frase siguiente.
-- **Los botones de las partes** respetan los compases y la intensidad.
-- PAISAJES, «¿Y ahora?» y las secuencias de columna no miran los filtros.
+- The other clips look **dimmed** but don't move: each one keeps its key. Clicking a dimmed one still launches it.
+- **Scenes** launch the clip in that row for each column. If it does not pass the filter, they launch the nearest one that does. If the column has none, it stays silent.
+- **AUTO** chooses only among the ones left, starting with the next phrase.
+- **The part buttons** respect the bars and the intensity.
+- LANDSCAPES, “What next?” and column sequences ignore the filters.
 
-La intensidad se compara **dentro de cada columna**, en tres tercios: así todas las pistas tienen algo suave y algo fuerte. En Parte, los clips de librería se apagan, porque no salen de la canción.
+Intensity is compared **within each column**, in three thirds: that way every track has something soft and something loud. In Part, library clips are dimmed because they don't come from the song.
 
-Los filtros no se guardan con la canción.
+Filters are not saved with the song.
 
-### Cargar un audio {#cargar}
+### Loading audio {#cargar}
 
-Haz clic en una casilla vacía y elige un fichero, o arrástralo desde el Finder. Si arrastras varios, se colocan hacia abajo.
+Click an empty cell and choose a file, or drag one from the Finder. If you drag several, they are placed downward.
 
-LoopGrid lo escucha y decide:
+LoopGrid listens to it and decides:
 
-- Si dura más de 1,6 segundos, es un **loop**: mide su tempo y su tono y lo ajusta a los de la sesión. Si el nombre del fichero trae los BPM o el tono y cuadra, se fía del nombre.
-- Si dura menos, es un **golpe suelto** (one-shot): suena una vez, afinado a la tónica.
-- Si es percusión, nunca le cambia el tono.
+- If it lasts more than 1.6 seconds, it is a **loop**: LoopGrid measures its tempo and key and fits it to the session's. If the file name includes the BPM or the key and it makes sense, it trusts the name.
+- If it is shorter, it is a **one-shot**: it plays once, tuned to the root note.
+- If it is percussion, its pitch is never changed.
 
-Si se equivoca, corrígelo en el menú del clip, en «Tipo».
+If it gets it wrong, fix it in the clip's menu, under “Type”.
 
-### Lanzar y parar {#lanzar}
+### Launching and stopping {#lanzar}
 
-- **Clic en un clip**: entra en el siguiente compás y sustituye al que suene en su pista.
-- **⏎ o ▶**: pone en marcha el compás. Lanzar un clip con todo parado también lo pone.
-- **■ debajo de una pista**: para solo esa.
-- **Espacio o ■ de arriba**: para todo, los dos platos incluidos.
+- **Click a clip**: it comes in on the next bar and replaces whatever is playing in its track.
+- **⏎ or ▶**: starts the beat. Launching a clip when everything is stopped starts it too.
+- **■ below a track**: stops only that one.
+- **Space or the ■ at the top**: stops everything, both decks included.
 
-Un clip que entra tarde no estropea nada: espera al siguiente compás. Ese momento se elige en Cuantizar.
+A clip launched late doesn't spoil anything: it waits for the next bar. You choose that moment in Quantize.
 
-### Escenas {#escenas}
+### Scenes {#escenas}
 
-Una escena es una fila. El ▶ con número, a la derecha, lanza toda la fila a la vez. Las casillas vacías de esa fila paran su pista.
+A scene is a row. The ▶ with a number, on the right, launches the whole row at once. Empty cells in that row stop their track.
 
-Con las columnas ordenadas de suave a intenso, las escenas de arriba son las más tranquilas y las de abajo, las más llenas.
+With the columns sorted from soft to intense, the scenes at the top are the calmest and the ones at the bottom are the fullest.
 
-### El orden de los clips {#orden}
+### Clip order {#orden}
 
-En cada columna, los clips van **de menos a más intensidad**: arriba el más suave, abajo el más fuerte y lleno. Así, bajar por la columna es subir la música.
+In each column, clips go **from less to more intensity**: the softest at the top, the loudest and fullest at the bottom. So moving down the column builds the music up.
 
-La intensidad junta dos cosas:
+Intensity combines two things:
 
-- **Lo fuerte que se oye.** Se mide como en la radio (en LUFS), que imita al oído: los graves muy bajos cuentan menos que las voces y las cajas.
-- **Lo lleno que va.** Cuántas notas o golpes tiene por tiempo. El doble de notas suma unos 2 decibelios.
+- **How loud it sounds.** It is measured the way radio does it (in LUFS), which imitates the ear: very low bass counts less than vocals and snares.
+- **How busy it is.** How many notes or hits it has per beat. Twice as many notes adds about 2 decibels.
 
-Antes solo contaban los golpes. Por eso unos platos flojos, que dan muchos, acababan abajo del todo.
+It used to count only the hits. That is why quiet cymbals, which have lots of them, ended up at the very bottom.
 
-- En las canciones que prepara LoopGrid, el orden es automático.
-- Se enciende y se apaga en Ajustes («Clips de cada columna, de suave a intenso») o en el panel de sesión (S).
-- Para ordenar una sola vez: clic derecho en el nombre de una pista, o D en el panel de sesión para todas.
-- Lo que suena no se corta: cambia de casilla y sigue.
-- Un clon se coloca donde está su original, suene cual suene.
+- In songs prepared by LoopGrid, the order is automatic.
+- Turn it on and off in Settings (“Clips in each column, from soft to intense”) or in the session panel (S).
+- To sort just once: right-click a track's name, or press D in the session panel for all of them.
+- What is playing is not cut off: it changes cell and carries on.
+- A clone goes where its original is, whichever one is playing.
 
-El número está en el globo de cada clip: «Intensidad: nivel … LUFS y … notas por tiempo». Un nivel de −14 es más fuerte que uno de −20.
+The number is in each clip's bubble: “Intensity: level … LUFS and … notes per beat”. A level of −14 is louder than one of −20.
 
-### El menú de un clip {#menu-clip}
+### A clip's menu {#menu-clip}
 
-Clic derecho en el clip, o ↓ y su tecla. En el panel del teclado están:
+Right-click the clip, or press ↓ and its key. The keyboard panel has:
 
-| Opción | Qué hace |
+| Option | What it does |
 |---|---|
-| Cargar sample | Cambia el audio de la casilla |
-| Scratch | Lo abre en la página SCRATCH |
-| Fundir | Pasa poco a poco de lo que suena en la columna a este |
-| Secuencias | Varios clips de la columna, uno detrás de otro |
-| Real o clon | Qué suena y cuáles hay, con el nombre de cada fichero |
-| Tono en la escala | Lo sube o lo baja por grados, sin que desafine |
-| Tipo | Loop, golpe suelto o que lo decida LoopGrid |
-| Ajustar tono | Si se transpone para casar con la sesión |
-| Armar | Lo prepara para trocearlo en los pads |
-| SELEC | Lo añade al grupo que se maneja a la vez |
-| Vaciar | Lo quita de la casilla. El fichero no se borra |
+| Load sample | Changes the cell's audio |
+| Scratch | Opens it on the SCRATCH page |
+| Blend | Moves little by little from what is playing in the column to this one |
+| Sequences | Several clips from the column, one after another |
+| Real or clone | Which one plays and which ones there are, with each file's name |
+| Pitch in the scale | Moves it up or down by degrees, always in tune |
+| Type | Loop, one-shot or let LoopGrid decide |
+| Adjust key | Whether it is transposed to match the session |
+| Arm | Gets it ready to slice onto the pads |
+| SELECT | Adds it to the group you control together |
+| Empty | Removes it from the cell. The file is not deleted |
 
-Al **fundir**, si los dos clips se parecen poco, LoopGrid pasa por un tercero de la columna que haga de puente.
+When **blending**, if the two clips are not very alike, LoopGrid goes through a third one from the column that works as a bridge.
 
-### Clips casi iguales {#parecidos}
+### Near duplicates {#parecidos}
 
-El signo **≈** sale cuando un clip se parece mucho a otro de más arriba. El globo dice a cuál y cuánto. En su menú, «Cambiar por uno distinto» busca otro del mismo instrumento, en la canción o en tu librería.
+The **≈** sign appears when a clip sounds a lot like another one higher up. The bubble says which one and how much. In its menu, “Swap for a different one” looks for another clip of the same instrument, in the song or in your library.
 
-### Partes de la canción {#partes}
+### Parts of the song {#partes}
 
-Encima de la parrilla salen las partes de la canción (intro, estrofa, estribillo…) si la sesión las tiene medidas. Al pulsar una, entra un clip de esa parte en cada pista. Si la pulsas otra vez, entra otra combinación de la misma parte.
+Above the grid are the parts of the song (intro, verse, chorus…) if the session has them measured. When you press one, a clip from that part comes in on every track. Press it again and another combination from the same part comes in.
 
-### Secuencias {#secuencias}
+### Sequences {#secuencias}
 
-Una secuencia lanza sola varios clips de una columna, uno detrás de otro, y vuelve a empezar. Por ejemplo, 1-1-3-4: dos veces el primero, luego el tercero y el cuarto.
+A sequence launches several clips from a column by itself, one after another, and starts over. For example, 1-1-3-4: the first one twice, then the third and the fourth.
 
-- El «+» de encima de la columna (⌃1 a ⌃8) abre el panel. Teclea los números de las escenas y pulsa ⏎.
-- Elige cuántos compases suena cada una.
-- «Guardar» la deja encima de la columna, para tocarla con un clic.
-- LoopGrid también propone algunas: las que pasan mejor de un clip a otro.
+- The “+” above the column (⌃1 to ⌃8) opens the panel. Type the scene numbers and press ⏎.
+- Choose how many bars each one plays.
+- “Save” leaves it above the column, so you can play it with one click.
+- LoopGrid also suggests some: the ones that move best from one clip to the next.
 
-### SELEC: varios clips a la vez {#selec}
+### SELECT: several clips at once {#selec}
 
-Marca clips con ⌘-clic, o con ⇥ y sus teclas. Puede haber uno por pista. Con los marcados puedes:
+Mark clips with ⌘-click, or with ⇥ and their keys. You can have one per track. With the marked clips you can:
 
-- lanzarlos y pararlos en el mismo compás;
-- hacer una variación mientras mantienes «Variar»: repetir un trocito, ir al revés, frenar, reordenar;
-- ponerles el mismo efecto con el mismo mando.
+- launch and stop them on the same bar;
+- make a variation while you hold “Vary”: repeat a little piece, go backward, slow down, reorder;
+- give them the same effect with the same knob.
 
-### ARMAR y TROCEAR {#trocear}
+### ARM and SLICE {#trocear}
 
-**ARMAR** (Ñ) hace que el siguiente clip que toques no suene: queda preparado, con unas tijeras. **TROCEAR** lo corta por sus golpes y pone un trozo en cada pad. Se abre PADS y puedes tocar el clip con otro orden.
+**ARM** (Ñ) means the next clip you touch does not play: it is made ready, with a pair of scissors on it. **SLICE** cuts it at its hits and puts one slice on each pad. PADS opens and you can play the clip in a different order.
 
-## Real y clones {#clones}
+## Real and clones {#clones}
 
-Algunas canciones tienen dos clases de sonido para la batería y el bajo:
+A drum or bass clip can have two kinds of sound:
 
-- **Real**: el sonido sacado de la canción.
-- **Clon**: una copia. El ordenador mide el clip real y lo **toca de nuevo desde cero**, con sonidos calculados. No usa ni un trozo del audio original.
+- **Real**: the sound taken from the song.
+- **Clone**: a copy. The computer measures the real clip and **plays it again from scratch**, with calculated sounds. It does not use a single piece of the original audio.
 
-### Los tres clones {#clones-tipos}
+### The three clones {#clones-tipos}
 
-| En el clip pone | Nombre entero | Qué es |
+| The clip says | Full name | What it is |
 |---|---|---|
-| REAL | Real | El de la canción, sin clonar |
-| CLON CASI | Clon casi igual | Los mismos golpes o notas, en el mismo sitio |
-| CLON PAREC. | Clon parecido | Lo importante se queda; lo pequeño cambia |
-| CLON LIBRE | Clon libre | Otro ritmo u otras notas, con el mismo aire |
+| REAL | Real | The one from the song, not cloned |
+| NEAR CLONE | Near clone | The same hits or notes, in the same place |
+| SIM. CLONE | Similar clone | The important things stay; the small ones change |
+| FREE CLONE | Free clone | A different rhythm or different notes, with the same feel |
 
-### Saber cuál suena {#clones-cual}
+### Cloning a clip {#clones-hacer}
 
-- **En el clip**: la etiqueta de color, arriba a la derecha. Si no hay etiqueta, ese clip no tiene clones y suena el real.
-- **En el globo del clip**: «Real o clon», con el nombre del original.
-- **En el menú del clip** (↓ y su tecla): la lista con los cuatro, un punto en el que suena, el nombre de cada fichero y cuánto se parece al original.
+Open the clip's menu (right-click, or ↓ and its key) and choose **Clone this clip** (⇧I in the menu). It takes 10 to 30 seconds and the music does not stop. Then the clip has its tag and its three clones; the real one keeps playing until you change it.
 
-El fichero de un clon lleva su tipo en el nombre: «Batería 1 casi igual», «Batería 1 parecida», «Batería 1 libre». El real empieza por el nombre de la canción.
+- **Which clips**: drums and bass, loops of 1 to 16 whole bars. In the others, the menu says why not.
+- **How it learns the sound**: from all the drum (or bass) loops of the same song. A clip that is not from a song learns only from itself, so its clones are less faithful.
+- **Where they are kept**: in `Music/LoopGrid/Clones`, one folder per clip. Nothing is overwritten. Save the session to keep them in the cell.
+- **What it needs**: Python with numpy on the Mac. If it is missing, the menu tells you.
 
-### Cambiar de uno a otro {#clones-cambiar}
+### Knowing which one is playing {#clones-cual}
 
-- **Un clip**: clic en su etiqueta pasa al siguiente. En su menú eliges uno concreto; I pasa al siguiente.
-- **Todos**: el selector «Real o clon», encima de la parrilla. ⇧0 pasa al siguiente.
+- **On the clip**: the colored tag, at the top right. If there is no tag, that clip has no clones and the real one plays.
+- **In the clip's bubble**: “Real or clone”, with the name of the original.
+- **In the clip's menu** (↓ and its key): the list of all four, a dot on the one that is playing, each file's name and how close it is to the original.
 
-Si el clip está sonando, el cambio entra en el mismo punto, sin perder el compás. La elección se guarda con la sesión.
+A clone's file has its type in the name, in Spanish: “Batería 1 casi igual” (near), “Batería 1 parecida” (similar), “Batería 1 libre” (free). The real one starts with the name of the song.
 
-### Qué se puede ajustar al clonar {#clones-ajustes}
+### Switching between them {#clones-cambiar}
 
-Desde la ventana se elige **cuál suena**. Cómo se fabrican los clones se decide antes, con un programa aparte (`imitate_loops.py`). Sus opciones son estas:
+- **One clip**: click its tag to go to the next one. In its menu you can pick a specific one; I goes to the next.
+- **All of them**: the “Real or clone” selector, above the grid. ⇧0 goes to the next one.
 
-| Opción | Qué decide | De serie |
+If the clip is playing, the change comes in at the same point, without losing the beat. Your choice is saved with the session.
+
+### What you can adjust when cloning {#clones-ajustes}
+
+To clone a whole song at once there is a separate program (`imitate_loops.py`). These are its options:
+
+| Option | What it decides | Default |
 |---|---|---|
-| `--baterias` | Qué loops de batería se clonan | 1, 2, 3 y 5 |
-| `--bajos` | Qué loops de bajo se clonan | 1, 2, 3 y 5 |
-| `--semilla` | Un número. Con otro salen otras variaciones | 1 |
-| `--versiones` | La sesión en la que se meten los clones | Ninguna |
-| `--de` | Usar clones ya hechos, sin tocarlos otra vez | No |
+| `--baterias` | Which drum loops are cloned | 1, 2, 3 and 5 |
+| `--bajos` | Which bass loops are cloned | 1, 2, 3 and 5 |
+| `--semilla` | A number. A different one gives other variations | 1 |
+| `--versiones` | The session the clones are added to | None |
+| `--de` | Use clones already made, without playing them again | No |
 
-Esto otro está fijo dentro del programa:
+The rest is fixed inside the program:
 
-- **Casi igual**: no cambia nada. Solo el sonido es nuevo.
-- **Parecido, batería**: los golpes fuertes se quedan. De los flojos, uno de cada tres se mueve un poco o se calla.
-- **Parecido, bajo**: las notas en los tiempos y las largas se quedan. De las demás, más de la mitad cambia a una nota cercana de la escala.
-- **Libre, batería**: cada tiempo sale de otro compás de la canción.
-- **Libre, bajo**: ritmo y notas al azar, con las costumbres y la escala de la canción.
+- **Near**: nothing changes. Only the sound is new.
+- **Similar, drums**: the strong hits stay. Of the weak ones, one in three moves a little or goes silent.
+- **Similar, bass**: notes on the beat and long notes stay. Of the others, more than half change to a nearby note in the scale.
+- **Free, drums**: each beat comes from a different bar of the song.
+- **Free, bass**: random rhythm and notes, with the song's habits and scale.
 
-Solo hay clones de batería y de bajo. La voz, las guitarras y los teclados no se clonan.
+There are only drum and bass clones. Vocals, guitars and keys are not cloned.
 
-### Lo que dicen los porcentajes {#clones-parecido}
+### What the percentages mean {#clones-parecido}
 
-En el menú del clip, cada clon lleva dos números, medidos al hacerlo:
+In the clip's menu, each clone has two numbers, measured when it was made:
 
-- **Ritmo** (o **notas**, en el bajo): cuántos golpes o notas coinciden con el real. En el «casi igual» está cerca del 90 %; en el «libre» es bajo a propósito.
-- **Sonido**: cuánto se parece el timbre.
+- **Rhythm** (or **notes**, for the bass): how many hits or notes match the real one. In the near clone it is close to 90%; in the free one it is low on purpose.
+- **Sound**: how similar the timbre is.
 
-## Tempo, tono y compás {#tempo}
+## Tempo, key and bar {#tempo}
 
-El número junto a «BPM» es el tempo de todo. Escribe otro y pulsa ⏎, o usa + y −. Los clips se estiran o se encogen sin cambiar de tono. Con dos canciones, las dos van al mismo tempo.
+The number next to “BPM” is the tempo of everything. Type another one and press ⏎, or use + and −. Clips stretch or shrink without changing pitch. With two songs, both go at the same tempo.
 
-Cuanto más se aleja el tempo del original, más se nota el estirado. Un 10 % suele pasar inadvertido.
+The further the tempo is from the original, the more you notice the stretching. A 10% change usually goes unnoticed.
 
-### Tono y escala {#tono}
+### Key and scale {#tono}
 
-El tono es la nota en la que descansa la música. Los clips se transponen lo menos posible para entrar en él. La percusión no se toca.
+The key is the note where the music comes to rest. Clips are transposed as little as possible to fit it. Percussion is left alone.
 
-- Pulsa el tono para elegir la nota, y «mayor» o «menor» al lado. Mayor suele sonar más alegre; menor, más oscuro.
-- La **escala** (natural, dórica, frigia, flamenca…) dice por qué notas se mueve un clip cuando lo subes o lo bajas por grados en su menú.
-- Un clip puede no transponerse: apaga «Ajustar tono automáticamente» en su menú.
+- Press the key to choose the note, and “major” or “minor” next to it. Major usually sounds happier; minor, darker.
+- The **scale** (natural, Dorian, Phrygian, flamenco…) sets which notes a clip moves through when you raise or lower it by degrees in its menu.
+- A clip can be left untransposed: turn off “Adjust key automatically” in its menu.
 
-### Cuantizar {#cuantizar}
+### Quantize {#cuantizar}
 
-Dice a qué momento espera lo que lanzas para entrar.
+It sets which moment the things you launch wait for before coming in.
 
-| Valor | Cuándo entra |
+| Value | When it comes in |
 |---|---|
-| nada | Al instante |
-| 1/4 | En el siguiente golpe del compás |
-| 1/2 | En la siguiente mitad del compás |
-| 1 compás | Al empezar el siguiente compás. Es lo normal |
-| 2 compases | En el siguiente grupo de dos |
+| none | Right away |
+| 1/4 | On the next beat of the bar |
+| 1/2 | On the next half of the bar |
+| 1 bar | At the start of the next bar. This is the usual setting |
+| 2 bars | On the next group of two |
 
-## El mezclador {#mezclador}
+## The mixer {#mezclador}
 
-Debajo de cada pista:
+Below each track:
 
-- **■** la para al acabar el compás.
-- **La barra que se mueve** es lo fuerte que suena ahora.
-- **El deslizador** es el volumen. Doble clic: 0 dB, lo normal.
-- **M** (mute) la calla. Sigue corriendo por debajo y, al quitarlo, vuelve a tiempo.
-- **S** (solo) deja sonar solo esa, o las que lo tengan puesto.
-- **FX** abre sus efectos.
-- **Los auriculares** mandan la columna solo a tus auriculares. Está en [Auriculares](#auriculares).
+- **■** stops it at the end of the bar.
+- **The moving bar** is how loud it is right now.
+- **The slider** is the volume. Double-click: 0 dB, the normal level.
+- **M** (mute) silences it. It keeps running underneath and, when you unmute it, it comes back in time.
+- **S** (solo) lets only that one play, or all the ones that have it on.
+- **FX** opens its effects.
+- **The headphones** send the column only to your headphones. See [Headphones](#auriculares).
 
-A la derecha, el **Master** es el volumen de todo junto. Si su medidor se pone ámbar, bájalo.
+On the right, the **Master** is the volume of everything together. If its meter turns amber, turn it down.
 
-### Efectos {#efectos}
+### Effects {#efectos}
 
-Cada pista tiene tres huecos. En cada uno eliges un efecto y mueves un solo mando: a cero no hace nada.
+Each track has three slots. In each one you choose an effect and move a single knob: at zero it does nothing.
 
-| Efecto | A qué suena |
+| Effect | What it sounds like |
 |---|---|
-| Filtro | Más apagado, como desde otra habitación |
-| Filtro HP | Sin graves. Bueno para preparar una subida |
-| Delay | Ecos al compás |
-| Reverb | Como dentro de una sala |
-| Distorsión | Más sucio y con más fuerza |
-| Chorus, phaser, flanger | Más ancho o con un barrido |
-| Trémolo, autopan, gate | El volumen o el lado se mueven al compás |
-| Bitcrusher, ring mod | Digital roto o metálico |
-| Compresor | Más igualado y lleno |
-| Ancho | Más abierto hacia los lados |
+| Filter | Duller, as if from another room |
+| HP filter | No bass. Good for preparing a build |
+| Delay | Echoes in time with the beat |
+| Reverb | Like being inside a hall |
+| Distortion | Dirtier and stronger |
+| Chorus, phaser, flanger | Wider or with a sweep |
+| Tremolo, autopan, gate | The volume or the side moves with the beat |
+| Bitcrusher, ring mod | Broken digital or metallic |
+| Compressor | More even and fuller |
+| Width | More open to the sides |
 
-El botón redondo apaga un efecto sin perder dónde estaba el mando.
+The round button turns an effect off without losing the knob's position.
 
-### Auriculares {#auriculares}
+### Headphones {#auriculares}
 
-Para oír algo tú solo mientras los demás oyen el resto. Se abre con **⌃Ñ** o con el botón de los auriculares, arriba.
+For hearing something on your own while everyone else hears the rest. Open it with **⌃Ñ** or with the headphones button at the top.
 
-Hay dos salidas: **Altavoces**, lo que oye todo el mundo, y **Auriculares**, lo que solo oyes tú. De serie las dos son la del Mac y todo suena junto. Para separarlas:
+There are two outputs: **Speakers**, what everyone hears, and **Headphones**, what only you hear. By default both are the Mac's output and everything plays together. To separate them:
 
-1. Conecta los auriculares.
-2. En **Altavoces**, elige los del MacBook. Hazlo aunque ya sonaran por ahí: al conectar unos auriculares Bluetooth, el Mac suele cambiar su salida a ellos.
-3. En **Auriculares**, elige los tuyos.
+1. Connect the headphones.
+2. In **Speakers**, choose the MacBook's. Do it even if the sound was already coming from there: when you connect Bluetooth headphones, the Mac usually switches its output to them.
+3. In **Headphones**, choose yours.
 
-LoopGrid lo recuerda para la próxima vez. Luego puedes mandar a los auriculares:
+LoopGrid remembers it for next time. Then you can send to the headphones:
 
-- **Una columna**: el botón de auriculares junto a M, S y FX, o su número en el panel. Deja de salir por los altavoces.
-- **Un clip**: pasa el ratón por él y pulsa sus auriculares (o ↓, el clip y **H**). Suena solo para ti, a compás y sin efectos, y lo que suena en su columna sigue igual. Va uno a la vez. También vale con todo parado.
+- **A column**: the headphones button next to M, S and FX, or its number in the panel. It stops coming out of the speakers.
+- **A clip**: move the mouse over it and press its headphones (or ↓, the clip and **H**). It plays only for you, on the beat and without effects, and whatever is playing in its column carries on. One at a time. It also works with everything stopped.
 
-Con varias canciones cargadas, en los auriculares se oye también la que el crossfader tiene callada.
+With several songs loaded, the headphones also let you hear the one the crossfader is keeping silent.
 
-**Que lleguen a la vez.** El Bluetooth llega tarde. LoopGrid retrasa los altavoces lo que dice el Mac que tardan los auriculares. Si aun así no cuadra, ponte un auricular, deja la otra oreja libre y mueve el **ajuste a oído** hasta que coincidan. A cambio, lo que tocas tarda más en oírse: para los PADS, o con JUNTOS, mejor apagarlo.
+**Getting them to arrive together.** Bluetooth arrives late. LoopGrid delays the speakers by the time the Mac says the headphones take. If it still doesn't line up, put on one earphone, leave the other ear free and move the **adjust by ear** control until they match. The trade-off is that what you play takes longer to be heard: for the PADS, or with TOGETHER, it is better to turn it off.
 
-Si los auriculares se desconectan, lo que les mandabas se calla. No salta a los altavoces.
+If the headphones disconnect, whatever you were sending them goes silent. It does not jump to the speakers.
 
-## AUTO: que toque solo {#auto}
+## AUTO: let it play by itself {#auto}
 
-Con AUTO (0), LoopGrid toca la sesión. Va por frases de 8 compases y sigue una curva: intro, subida, pico, descanso, y otra vez. Según la intensidad de cada frase decide cuántas pistas suenan y con qué clips.
+With AUTO (0), LoopGrid plays the session. It goes in phrases of 8 bars and follows a curve: intro, build, peak, rest, and around again. Depending on the intensity of each phrase, it decides how many tracks play and with which clips.
 
-- **− y +**: menos o más intensidad en las próximas frases.
-- **Quieto**: la próxima frase repite lo que suena.
-- **Cambia ya**: no espera al final de la frase.
-- **Drop**: entra todo a la vez. **Break**: se queda la base.
-- **Más despacio** (⌃.): frases de 16 o 32 compases.
-- **Probar** (⌃9): busca pasos nuevos entre los clips con más estrellas.
+- **− and +**: less or more intensity in the next phrases.
+- **Hold still**: the next phrase repeats what is playing.
+- **Change now**: it does not wait for the end of the phrase.
+- **Drop**: everything comes in at once. **Break**: only the base stays.
+- **Slower** (⌃.): phrases of 16 or 32 bars.
+- **Try** (⌃9): looks for new moves among the clips with the most stars.
 
-Si lanzas o paras algo tú, esa pista es tuya hasta el final de la frase. AUTO sigue con las demás.
+If you launch or stop something yourself, that track is yours until the end of the phrase. AUTO carries on with the others.
 
-### Estrellas {#estrellas}
+### Stars {#estrellas}
 
-Pon de 1 a 5 estrellas a lo que suena. AUTO lo recuerda, por clip y por pareja de clips, y elige más lo que te gusta.
+Give what is playing 1 to 5 stars. AUTO remembers it, by clip and by pair of clips, and chooses what you like more often.
 
-### ¿Y ahora? {#y-ahora}
+### What next? {#y-ahora}
 
-La bombilla (P) propone dos o tres ideas para seguir: que entre una pista callada, cambiar un clip por otro, quitar algo para que la música respire. Cada tarjeta dice por qué. Un clic la hace, a compás.
+The light bulb (P) suggests two or three ideas for what to do next: bring in a silent track, swap one clip for another, take something out so the music can breathe. Each card says why. One click does it, on the bar.
 
-### Órdenes por voz {#voz}
+### Voice commands {#voz}
 
-⇧P y habla. Se reconoce en este Mac: no se envía ni se guarda nada.
+Press ⇧P and speak. It is recognized on this Mac: nothing is sent or saved. It listens in Spanish if your Mac is in Spanish and in English if not; both work.
 
-| Para | Di |
+| For | Say |
 |---|---|
-| Tempo | «más rápido», «un poco más lento», «a 110» |
-| Pistas | «sube la batería», «quita la voz», «vuelve la voz», «solo la guitarra» |
-| Clips | «pon el bajo 3», «escena 2», «estribillo» |
-| Tono | «sube el tono», «en la menor» |
-| AUTO | «enciende auto», «más intensidad», «drop», «cinco estrellas» |
-| Todo | «play», «para todo» |
+| Tempo | “faster”, “a bit slower”, “at 110” |
+| Tracks | “turn up the drums”, “mute the vocals”, “bring back the vocals”, “only the guitar” |
+| Clips | “play bass 3”, “scene 2”, “chorus” |
+| Key | “raise the key”, “in A minor” |
+| AUTO | “turn on auto”, “more intensity”, “drop”, “five stars” |
+| Everything | “play”, “stop everything” |
 
 ## PADS {#pads}
 
-Dieciséis pads para tocar la batería con el ratón o con el teclado (de Z a V la fila de abajo, de 1 a 4 la de arriba). Suenan encima de lo que esté tocando la parrilla.
+Sixteen pads for playing drums with the mouse or the keyboard (Z to V for the bottom row, 1 to 4 for the top one). They play on top of whatever the grid is playing.
 
-- **Banco** (5): el juego de sonidos. También puede ser un clip troceado.
-- **BATERÍA / NOTAS** (6): un sonido por pad, o un mismo sonido en las notas de la escala. En la escala no hay notas malas.
-- **LOOP** (⇧G): al mantener un pad, su sonido se repite entero, de principio a fin, hasta que sueltes. Se enciende solo al trocear un clip y se apaga al volver a un banco de batería. Un toque corto lo toca una vez.
-- **REPEAT** (G): al mantener un pad, el golpe se repite solo a compás, a la velocidad de al lado. Corta el sonido si es más largo. LOOP y REPEAT no van a la vez.
+- **Kit** (5): the set of sounds. It can also be a sliced clip.
+- **DRUMS / NOTES** (6): one sound per pad, or a single sound across the notes of the scale. There are no wrong notes in the scale.
+- **LOOP** (⇧G): while you hold a pad, its whole sound repeats, from start to end, until you let go. It turns on by itself when you slice a clip and off when you go back to a drum kit. A short tap plays it once.
+- **REPEAT** (G): while you hold a pad, the hit repeats by itself on the beat, at the speed shown next to it. It cuts the sound if it is longer. LOOP and REPEAT don't work at the same time.
 
-### Grabar un patrón {#pads-grabar}
+### Recording a pattern {#pads-grabar}
 
-1. Pulsa **REC** (T). Graba en bucle, encima de lo que ya haya.
-2. Toca. Cada vuelta se puede deshacer con J.
-3. **Cuantizar** (U) lleva los golpes a su sitio. **Swing** les da balanceo.
-4. Abajo ves el patrón por casillas. Un clic pone o quita un golpe.
+1. Press **REC** (T). It records in a loop, on top of what is already there.
+2. Play. You can undo each pass with J.
+3. **Quantize** (U) moves the hits into place. **Swing** makes them sway.
+4. Below, you see the pattern as cells. One click adds or removes a hit.
 
-El largo es de 1, 2 o 4 compases y ×2 lo duplica. Se guarda con la sesión.
+The length is 1, 2 or 4 bars, and ×2 doubles it. It is saved with the session.
 
-### Lecciones {#lecciones}
+### Lessons {#lecciones}
 
-B abre la lista: pulso, bombo y caja, rock, house, boom bap, dembow, trap… Los pads que tocan se encienden en ámbar justo antes. Cada golpe se puntúa: a tiempo, pronto o tarde. «Escuchar» la toca sola y «Lluvia» enseña las notas cayendo.
+B opens the list: pulse, kick and snare, rock, house, boom bap, dembow, trap… The pads you need to play light up in amber just before. Each hit is scored: on time, early or late. “Listen” plays it for you and “Rain” shows the notes falling.
 
 ## SCRATCH {#scratch}
 
-Un clip que ya suena, movido como un disco. Elige la pista (1 a 8) y arrastra la onda: hacia un lado va adelante y hacia el otro, atrás. A la velocidad del ratón, la del sonido.
+A clip that is already playing, moved like a record. Choose the track (1 to 8) and drag the waveform: one way goes forward and the other way goes back. The sound moves as fast as the mouse.
 
-- **CORTE** (F, mantener): lo calla mientras lo pulsas.
-- **H, J y K** (mantener): el disco parado, atrás y adelante.
-- **Q, W, E, R**: cuánto clip se ve. Con menos, el movimiento es más fino.
-- Al soltar, el clip vuelve a su sitio del compás.
+- **CUT** (F, hold): silences it while you press.
+- **H, J and K** (hold): the record stopped, backward and forward.
+- **Q, W, E, R**: how much of the clip you see. With less, the movement is finer.
+- When you let go, the clip returns to its place in the bar.
 
-## PAISAJES {#paisajes}
+## LANDSCAPES {#paisajes}
 
-Un paisaje es una combinación de clips: cuál suena en cada pista. Haz clic en uno y suena.
+A landscape is a combination of clips: which one plays in each track. Click one and it plays.
 
-Cada miniatura es la parrilla en pequeño: las columnas son las pistas y las filas, las escenas. En verde, los clips que suenan; los demás salen apagados, en su sitio. En la grande de «Siguientes» se leen los nombres.
+Each thumbnail is a small version of the grid: the columns are the tracks and the rows are the scenes. The clips that play are in green; the others are dimmed, in their place. In the big one in “Next up” you can read the names.
 
-**Cada canción trae unos cuantos ya hechos** la primera vez que la abres:
+**Each song comes with a few ready-made ones** the first time you open it:
 
-- Uno por cada parte de la canción (Intro, Estrofa, Estribillo…) y casi siempre otro **suave**: los mismos clips sin la batería.
-- Alguno más por carácter: Calma, Groove, Melódico, Con voz.
-- Los pasos entre ellos, con su nota: las partes en el orden de la canción, y los demás unidos a la parte que mejor les va.
+- One for each part of the song (Intro, Verse, Chorus…) and almost always a **soft** one too: the same clips without the drums.
+- A few more by character: Calm, Groove, Melodic, With vocals.
+- The steps between them, with their score: the parts in the order of the song, and the others linked to the part that suits them best.
 
-Llevan su nombre debajo del dibujo. Si a una canción no se le han medido las partes, salen solo por carácter. Si ya tenías menos de cuatro, los preparados se añaden detrás; con cuatro o más, no se toca nada. En una sesión nueva, que llenas tú, no se prepara nada.
+Their name is below the drawing. If a song's parts have not been measured, you only get the ones by character. If you already had fewer than four, the ready-made ones are added after them; with four or more, nothing is touched. In a new session, which you fill yourself, nothing is prepared.
 
-LoopGrid añade los tuyos solo: cuando una combinación se mantiene 4 compases, al seguir una sugerencia y al poner estrellas. Los que borres no vuelven.
+LoopGrid adds yours by itself: when a combination lasts 4 bars, when you follow a suggestion and when you give stars. The ones you delete don't come back.
 
-- **Siguientes**: el de ahora en el centro y los mejores para seguir, con su nota.
-- **Lineal**: todos, en el orden en que se guardaron.
-- **Red**: todos en un mapa, unidos por los pasos que mejor suenan.
+- **Next up**: the current one in the center and the best ones to follow, with their score.
+- **Linear**: all of them, in the order they were saved.
+- **Net**: all of them on a map, joined by the steps that sound best.
 
-### La nota de 0 a 100 {#nota}
+### The score from 0 to 100 {#nota}
 
-Dice lo bien que se pasa de un paisaje a otro. Cuenta la tonalidad, la energía (ni plano ni brusco) y cuántas pistas cambian: una o dos es suave, muchas es un corte.
+It says how well one landscape moves to another. It takes into account the key, the energy (neither flat nor abrupt) and how many tracks change: one or two is smooth, many is a cut.
 
-### La Red {#red}
+### The Net {#red}
 
-Cada marco es un paisaje. Su color va del azul (el primero) al rojo (el último). Las líneas son los pasos: más gruesa, mejor nota; llena, si ya la has hecho; a rayas, si solo es posible.
+Each frame is a landscape. Its color goes from blue (the first) to red (the last). The lines are the steps: thicker means a better score; solid, you have already done it; dashed, it is only possible.
 
-Arrastra para moverte, I y O acercan y alejan, y esc vuelve a enseñarlos todos.
+Drag to move around, I and O zoom in and out, and esc shows them all again.
 
 ### Morphing {#morphing}
 
-Con «Morphing» encendido (M), ir a un paisaje no corta: lo que suena se funde con lo nuevo. Abajo sale un mando de A (de donde sales) a B (a donde vas). Avanza solo, al compás. Si lo mueves tú, manda tu mano; al soltarlo sigue hasta B.
+With “Morphing” on (M), going to a landscape is not a cut: what is playing blends into what is new. A knob appears below, from A (where you leave from) to B (where you are going). It moves by itself, on the beat. If you move it, your hand is in charge; when you let go it carries on to B.
 
-### Travesía {#travesia}
+### Journey {#travesia}
 
-Una travesía va de un paisaje a otro que está lejos, pasando por otros intermedios que encajan. ⇧T abre su panel:
+A journey goes from one landscape to another that is far away, passing through others in between that fit. ⇧T opens its panel:
 
-- **Desde** y **hasta**.
-- **Compases**: cuánto suena cada paso.
-- **Intensidad**: a la izquierda va directo; a la derecha sube de energía antes de llegar.
-- **Cómo se pasa**: de golpe, con volumen, con filtro, pista a pista o fundiendo.
+- **From** and **to**.
+- **Bars**: how long each step plays.
+- **Intensity**: on the left it goes straight there; on the right it builds energy before arriving.
+- **How it moves**: all at once, with volume, with a filter, track by track or blending.
 
-El paso con el signo ‡ es el más difícil del camino.
+The step with the ‡ sign is the hardest one on the route.
 
-### Generar {#generar}
+### Generate {#generar}
 
-A abre «Generar»: combina tus clips en paisajes nuevos, del tipo que pidas (calma, groove, melódico, con voz, lleno). Solo salen los que llegan a la nota mínima. «Buscar caminos» encuentra recorridos de varios paisajes que suben, bajan o hacen un arco.
+A opens “Generate”: it combines your clips into new landscapes of the type you ask for (calm, groove, melodic, with vocals, full). Only the ones that reach the minimum score appear. “Find routes” looks for paths through several landscapes that go up, go down or make an arc.
 
-## Varias canciones a la vez {#platos}
+## Several songs at once {#platos}
 
-LoopGrid tiene cuatro platos. **A** manda: los demás van a su tempo y en su compás.
+LoopGrid has four decks. **A** leads: the others follow its tempo and its bar.
 
-- **A y B** (⇧← y ⇧→): dos canciones que se mezclan.
-- **C y D** (⇧' y ⇧¡): de fondo, para dar ritmo, o en la red con las demás.
-- El plato encendido en naranja es el que ves y manejas en todas las páginas. Los otros siguen sonando.
-- **Platos y mashups** (⇧↓) carga una canción en un plato y guarda o abre una mezcla.
+- **A and B** (⇧← and ⇧→): two songs that you mix.
+- **C and D** (⇧' and ⇧¡): in the background, to add rhythm, or in the net with the others.
+- The deck lit in orange is the one you see and control on every page. The others keep playing.
+- **Decks and mashups** (⇧↓) loads a song into a deck and saves or opens a mix.
 
-### Crossfader, curva y tono {#crossfader}
+### Crossfader, curve and key {#crossfader}
 
-El crossfader reparte el sonido: a la izquierda A, a la derecha B, en el centro las dos. ⌥← y ⌥→ lo mueven y ⌥↓ lo centra.
+The crossfader shares out the sound: A on the left, B on the right, both in the center. ⌥← and ⌥→ move it and ⌥↓ centers it.
 
-- **Curva suave**: el volumen total no cambia al pasar. **Curva corte**: las dos enteras hasta casi el borde, como en el scratch.
-- **Tono** (⇧↑): que B vaya al tono de A, A al de B, o un punto intermedio.
+- **Smooth curve**: the total volume does not change as you cross. **Cut curve**: both at full until almost the edge, as in scratching.
+- **Key** (⇧↑): B goes to A's key, A to B's, or a point in between.
 
-### El crossfader solo {#crossfader-solo}
+### The automatic crossfader {#crossfader-solo}
 
-⇧⏎ y se mueve él, al compás. Cinco maneras:
+Press ⇧⏎ and it moves by itself, on the beat. Five ways:
 
-| Manera | Qué hace |
+| Way | What it does |
 |---|---|
-| Vaivén | Va despacio de una a otra y vuelve |
-| Por turnos | Una entera y, en el último compás, la otra |
-| Al azar | A un punto cualquiera, rápido o lento |
-| Cortes | Salta de golpe, al ritmo |
-| Que escuche | Mira qué suena en cada una y decide |
+| Sway | Goes slowly from one to the other and back |
+| Turns | One in full and, in the last bar, the other |
+| Random | To any point, fast or slow |
+| Cuts | Jumps all at once, in rhythm |
+| Listen | Looks at what is playing in each one and decides |
 
-«Cada» dice cada cuántos compases cambia. Al lado explica lo que está haciendo y por qué. Si lo mueves tú, te hace caso hasta el siguiente cambio.
+“Every” sets how many bars go by between changes. Next to it, it explains what it is doing and why. If you move it yourself, it does what you say until the next change.
 
-### Platos C y D: de fondo y en la red {#red-canciones}
+### Decks C and D: background and in the net {#red-canciones}
 
-Una canción **de fondo** tiene su propio volumen y empieza solo con su batería.
+A **background** song has its own volume and starts with just its drums.
 
-- **▶ ritmo** lanza su siguiente loop de batería.
-- **Entra sola**: sube cuando lo que se oye no lleva batería y se va cuando la lleva.
+- **▶ rhythm** launches its next drum loop.
+- **Comes in by itself**: it fades up when what you hear has no drums and leaves when it does.
 
-Si la pones **en la red**, el crossfader se convierte en un triángulo (o un cuadrado). Arrastra el punto: en una letra suena solo esa canción, en una línea las dos que une y dentro, varias.
+If you put it **in the net**, the crossfader becomes a triangle (or a square). Drag the dot: on a letter only that song plays, on a line the two it joins, and inside, several.
 
-## Compartir y sacar la música {#compartir}
+## Sharing and exporting your music {#compartir}
 
-⌥P comparte lo que acaba de sonar, aunque no estuvieras grabando: los últimos 15, 30 o 60 segundos.
+⌥P shares what has just played, even if you were not recording: the last 15, 30 or 60 seconds.
 
-- **Vídeo**, cuadrado o vertical, con el título si quieres.
-- **Audio** solo.
-- **Enlace web**: lo sube a tu servidor y copia la dirección. Dura 30 días y se puede retirar antes. Quien tenga el enlace puede oírlo.
+- **Video**, square or vertical, with the title if you like.
+- **Audio** only.
+- **Web link**: uploads it to your server and copies the address. It lasts 30 days and you can take it down sooner. Anyone with the link can listen to it.
 
-### A Ableton Live {#ableton}
+### To Ableton Live {#ableton}
 
-⌘E crea un proyecto de Ableton Live con toda la parrilla: las 8 pistas, los clips en su casilla, los volúmenes y el tempo. Lleva los audios originales y se puede cambiar todo en Live. ⌥⏎ hace lo mismo solo con lo que suena ahora.
+⌘E creates an Ableton Live project with the whole grid: the 8 tracks, the clips in their cells, the volumes and the tempo. It includes the original audio files and you can change everything in Live. ⌥⏎ does the same with only what is playing now.
 
-## Otros aparatos {#aparatos}
+## Other devices {#aparatos}
 
-El sonido puede salir del Mac mientras lo tocas desde otro sitio.
+The sound can come from the Mac while you play it from somewhere else.
 
-### iPad y iPhone {#ipad}
+### iPad and iPhone {#ipad}
 
-La app del iPad y la del iPhone encuentran el Mac solas, por la wifi o por cable. Pueden trabajar de dos maneras:
+The iPad and iPhone apps find the Mac by themselves, over Wi-Fi or by cable. They can work in two ways:
 
-- **Mando**: suena el Mac y el iPad lo maneja.
-- **Autónomo**: suena el iPad, aunque el Mac esté apagado.
+- **Remote**: the Mac plays and the iPad controls it.
+- **Standalone**: the iPad plays, even if the Mac is off.
+
+From the iPad, in Remote, you can also ask the Mac for clones of a clip and send columns or clips to the Mac’s headphones: SELECT, tap the clip, and CLONE or LISTEN.
 
 ### Mac + iPad {#mac-ipad}
 
-⇧Ñ abre el panel. Tiene dos cosas:
+⇧Ñ opens the panel. It has two things:
 
-- **A quién maneja el Launch Control**: automático, este Mac o el iPad; y qué plato.
-- **JUNTOS**: el mismo tema en los dos, en el mismo compás. Suena uno, el que elijas, y se toca desde los dos. Los audios tienen que estar en ambos.
+- **What the Launch Control controls**: automatic, this Mac or the iPad; and which deck.
+- **TOGETHER**: the same song on both, on the same bar. One of them plays, the one you choose, and you can play it from both. The audio files have to be on both.
 
-Conviene que el Mac y el iPad lleven la misma versión.
+It is best if the Mac and the iPad have the same version.
 
 ### Launch Control XL 3 {#launch-control}
 
-Los faders son los volúmenes. La fila de botones de arriba es solo y la de abajo, mute. Los mandos giratorios mueven los efectos y se iluminan con el color de su pista. Con Shift, las filas de botones manejan AUTO y las estrellas.
+The faders are the volumes. The top row of buttons is solo and the bottom one is mute. The knobs move the effects and light up in their track's color. With Shift, the button rows control AUTO and the stars.
 
-### Una tableta vieja como mando {#tableta}
+### An old tablet as a controller {#tableta}
 
-⇧< enciende una página web en el Mac. Abre en la tableta la dirección que sale y escribe el código. Sirve cualquier tableta o móvil con navegador, también un iPad 2. No se instala nada y el sonido sale por el Mac.
+⇧< turns on a web page on the Mac. On the tablet, open the address it shows and type the code. Any tablet or phone with a browser works, even an iPad 2. There is nothing to install and the sound comes from the Mac.
 
-Va por la wifi sin cifrar: úsalo solo en una red de confianza y apágalo al acabar.
+It goes over Wi-Fi without encryption: use it only on a network you trust and turn it off when you finish.
 
-### CONEXIONES {#conexiones}
+### CONNECTIONS {#conexiones}
 
-⌘6 enseña un mapa: a la izquierda lo que manda, en medio este Mac y a la derecha por dónde sale el sonido. De cada aparato dice la versión, si va por cable, wifi o Bluetooth, el protocolo y lo que tarda.
+⌘6 shows a map: on the left what is in control, in the middle this Mac and on the right where the sound comes out. For each device it shows the version, whether it uses cable, Wi-Fi or Bluetooth, the protocol and how long it takes.
 
-La **latencia** es el retraso, en milisegundos. Por debajo de 10 no se nota; por encima de 30, al tocar los pads, sí. Los números con ≈ están calculados, no medidos.
+**Latency** is the delay, in milliseconds. Below 10 you don't notice it; above 30, when you play the pads, you do. Numbers with ≈ are calculated, not measured.
 
 ### Claude {#claude}
 
-Con la app abierta, Claude puede manejar LoopGrid desde Claude Code: ver qué suena, lanzar clips, cambiar el tempo o encender AUTO. Se lo pides hablando normal.
+With the app open, Claude can control LoopGrid from Claude Code: see what is playing, launch clips, change the tempo or turn on AUTO. Just ask in everyday words.
 
-## Preparar canciones {#canciones}
+## Preparing songs {#canciones}
 
-Una canción se convierte en parrilla en tres pasos, con un programa aparte (`song_grid.py`):
+A song becomes a grid in three steps, with a separate program (`song_grid.py`):
 
-1. **Separar** los instrumentos: batería, bajo, voz, guitarra, teclas y el resto.
-2. **Cortar** cada uno en loops de 1, 2 o 4 compases que cierran sobre sí mismos.
-3. **Elegir** ocho por columna que sean distintos de verdad.
+1. **Separate** the instruments: drums, bass, vocals, guitar, keys and the rest.
+2. **Cut** each one into loops of 1, 2 or 4 bars that close on themselves.
+3. **Choose** eight per column that are truly different.
 
-Si la canción no da ocho distintos, se hacen variaciones y el nombre lo dice: lento, solo platos, sin graves, al revés, suelto, con cortes…
+If the song doesn't have eight different ones, variations are made and the name says so: slow, cymbals only, no bass, reversed, loose, with cuts…
 
-### NOVEDADES {#novedades}
+### WHAT'S NEW {#novedades}
 
-⌘5: qué trae cada versión, con una casilla para tachar lo que ya has probado. F deja solo lo que falta. Arriba a la derecha están siempre el número de versión y cuándo se hizo.
+⌘5: what each version brings, with a box to tick off what you have already tried. F shows only what is left. The version number and when it was made are always at the top right.
 
-## Si algo falla {#problemas}
+## If something goes wrong {#problemas}
 
-| Qué pasa | Qué mirar |
+| What happens | What to check |
 |---|---|
-| No suena nada | ¿Hay algún clip verde? ¿Está el Master bajado, o el solo puesto en otra pista? |
-| Un clip está en rojo | Su fichero ya no está donde estaba. Cárgalo otra vez |
-| Suena a cortes | Mira la CPU, arriba a la derecha. Por encima del 70 % hay riesgo: quita efectos o platos |
-| Un clip va al doble o a la mitad | Pon los BPM en el nombre del fichero y cárgalo de nuevo |
-| El iPad no encuentra el Mac | ¿Están en la misma wifi? Prueba con el cable |
-| No salen los globos | Mira si pone «Ayuda: no», arriba a la derecha (⇧º) |
+| There is no sound | Is any clip green? Is the Master turned down, or is solo on in another track? |
+| A clip is red | Its file is no longer where it was. Load it again |
+| The sound breaks up | Look at the CPU, at the top right. Above 70% it is at risk: remove effects or decks |
+| A clip runs at double or half speed | Put the BPM in the file name and load it again |
+| The iPad can't find the Mac | Are they on the same Wi-Fi? Try the cable |
+| The bubbles don't appear | Check whether it says “Help: no”, at the top right (⇧º) |

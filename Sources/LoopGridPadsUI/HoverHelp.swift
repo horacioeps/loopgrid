@@ -3,22 +3,22 @@ import SwiftUI
 import AppKit
 #endif
 
-// AYUDA AL DEJAR EL RATÓN QUIETO: con el ratón unos segundos (3 de serie, `HoverHelp.delay`) encima de un
-// control o de un indicador sale un globo que dice en dos líneas qué es o para qué sirve. `.lgHelp("…")` en vez de `.help("…")`: en el Mac es este globo
-// (la etiqueta amarilla del sistema no sale, para no tener dos); en el iPad y el iPhone, la ayuda
-// de accesibilidad de siempre.
+// HELP WHEN THE MOUSE STAYS STILL: with the mouse a few seconds (3 by default, `HoverHelp.delay`) over a
+// control or an indicator, a bubble appears saying in two lines what it is or what it's for. `.lgHelp("…")` instead of `.help("…")`: on the Mac it's this bubble
+// (the system's yellow tag does not show, so there aren't two); on the iPad and iPhone, the usual
+// accessibility help.
 //
-// No solo botones: `.lgHelpAt` da la ayuda según el punto (un dibujo: líneas de un mapa, casillas de un
-// patrón) y `.lgHelpArea`, la de una zona entera cuando debajo del ratón no hay nada más concreto.
-// Manda siempre lo más interior. El botón «Ayuda» (`HoverHelp.on`) lo apaga y lo enciende.
+// Not just buttons: `.lgHelpAt` gives help according to the point (a drawing: lines of a map, cells of a
+// pattern) and `.lgHelpArea`, that of a whole area when there is nothing more specific under the mouse.
+// The innermost one always wins. The “Help” button (`HoverHelp.on`) turns it off and on.
 //
-// Abajo, un enlace al apartado del manual que toca (`.lgManual("apartado")` en la vista o en una de fuera).
+// At the bottom, a link to the relevant manual section (`.lgManual("apartado")` on the view or an outer one).
 //
-// El globo es un panel que no coge el foco: las teclas siguen yendo a la parrilla. Se va al salir del
-// control (da un momento para ir hasta el enlace), al pulsar, al girar la rueda o con cualquier tecla.
+// The bubble is a panel that does not take focus: keys still go to the grid. It goes away on leaving the
+// control (with a moment to reach the link), on clicking, on turning the wheel or on any key.
 
 public extension View {
-    /// `more`: datos que van debajo, en pequeño (el análisis de un clip, por ejemplo).
+    /// `more`: data that goes underneath, in small print (a clip's analysis, for example).
     @ViewBuilder func lgHelp(_ text: String, more: String? = nil) -> some View {
         #if os(macOS)
         if text.isEmpty { self } else { modifier(HoverHelpModifier(text: text, more: more)) }
@@ -27,7 +27,7 @@ public extension View {
         #endif
     }
 
-    /// Apartado del manual al que lleva el enlace de los globos de aquí dentro (manda el más interior).
+    /// Manual section that the link in bubbles inside here leads to (the innermost wins).
     @ViewBuilder func lgManual(_ topic: String) -> some View {
         #if os(macOS)
         environment(\.lgManualTopic, topic)
@@ -36,7 +36,7 @@ public extension View {
         #endif
     }
 
-    /// La ayuda de una zona (una página, una barra): sale donde no hay otra más concreta. Solo en el Mac.
+    /// The help for an area (a page, a bar): shows where there is nothing more specific. Mac only.
     @ViewBuilder func lgHelpArea(_ text: String) -> some View {
         #if os(macOS)
         if text.isEmpty { self } else { modifier(HoverHelpModifier(text: text, more: nil, area: true)) }
@@ -45,7 +45,7 @@ public extension View {
         #endif
     }
 
-    /// La ayuda de cada punto de un dibujo. nil: nada ahí (sale la de la zona). Solo en el Mac.
+    /// The help for each point of a drawing. nil: nothing there (the area's shows). Mac only.
     @ViewBuilder func lgHelpAt(_ at: @escaping (CGPoint) -> LGHelpText?) -> some View {
         #if os(macOS)
         modifier(HoverPointModifier(at: at))
@@ -55,7 +55,7 @@ public extension View {
     }
 }
 
-/// Lo que dice un globo: la frase y, debajo en pequeño, los datos.
+/// What a bubble says: the sentence and, underneath in small print, the data.
 public struct LGHelpText: Equatable {
     public var text: String
     public var more: String?
@@ -66,7 +66,7 @@ public struct LGHelpText: Equatable {
 }
 
 #if os(macOS)
-/// Cuántas ayudas hay por fuera de esta: la más honda manda, entre el ratón como entre.
+/// How many helps there are outside this one: the deepest wins, however the mouse enters.
 private struct HelpDepthKey: EnvironmentKey { static let defaultValue = 0 }
 private struct ManualTopicKey: EnvironmentKey { static let defaultValue: String? = nil }
 private extension EnvironmentValues {
@@ -103,11 +103,11 @@ private struct HoverPointModifier: ViewModifier {
 private struct HoverHelpModifier: ViewModifier {
     let text: String
     let more: String?
-    /// Una zona: su texto no es la descripción (accesibilidad) de lo que lleva dentro.
+    /// An area: its text is not the (accessibility) description of what it holds.
     var area = false
     @Environment(\.lgHelpDepth) private var depth
     @Environment(\.lgManualTopic) private var topic
-    /// Guarda el texto de ahora: si cambia con el ratón encima (un volumen, un BPM), sale el último.
+    /// Stores the current text: if it changes with the mouse on it (a volume, a BPM), the latest shows.
     @State private var entry = HoverHelp.Entry()
 
     func body(content: Content) -> some View {
@@ -127,12 +127,12 @@ public final class HoverHelp: ObservableObject {
         private(set) var text = ""
         private(set) var more: String?
         private(set) var depth = 0
-        /// Apartado del manual.
+        /// Manual section.
         var topic: String?
         func set(_ t: String, _ m: String?, depth d: Int) { text = t; more = m; depth = d }
     }
 
-    /// El botón «Ayuda»: apagada no sale ningún globo. Se recuerda entre arranques.
+    /// The “Help” button: when off, no bubble shows. It is remembered between launches.
     @Published public var on = UserDefaults.standard.object(forKey: "hoverHelp") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(on, forKey: "hoverHelp")
@@ -140,7 +140,7 @@ public final class HoverHelp: ObservableObject {
         }
     }
 
-    /// Lo que hay que esperar con el ratón encima, en segundos. Se elige en Ajustes y se recuerda.
+    /// How long to wait with the mouse on top, in seconds. Chosen in Settings and remembered.
     public static let delays: [TimeInterval] = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30]
     @Published public var delay = HoverHelp.delays.contains(UserDefaults.standard.double(forKey: "hoverDelay")) ? UserDefaults.standard.double(forKey: "hoverDelay") : 3 {
         didSet {
@@ -148,40 +148,40 @@ public final class HoverHelp: ObservableObject {
             restart()
         }
     }
-    /// El valor siguiente (o el anterior) de la lista.
+    /// The next (or previous) value in the list.
     public func changeDelay(by step: Int) {
         let i = Self.delays.firstIndex(of: delay) ?? 2
         delay = Self.delays[min(max(0, i + step), Self.delays.count - 1)]
     }
 
-    /// El título de un apartado del manual (nil: no existe, y el globo sale sin enlace) y cómo abrirlo.
+    /// The title of a manual section (nil: doesn't exist, and the bubble has no link) and how to open it.
     public var manualTitle: (String) -> String? = { _ in nil }
     public var openManual: (String) -> Void = { _ in }
-    /// Lo que da para ir del control al globo sin que se vaya.
+    /// Time allowed to go from the control to the bubble without it going away.
     static let grace: TimeInterval = 0.45
-    /// Dónde está el ratón (las pruebas ponen el suyo).
+    /// Where the mouse is (tests set their own).
     public var mouse: () -> CGPoint = { NSEvent.mouseLocation }
     public var panelFrame: CGRect? { panel?.isVisible == true ? panel?.frame : nil }
 
-    /// Lo que hay bajo el ratón (un botón dentro de una fila dentro de una página): manda lo más hondo.
+    /// What is under the mouse (a button in a row inside a page): the deepest wins.
     private var stack: [Entry] = []
     private var top: Entry? { stack.enumerated().max { ($0.element.depth, $0.offset) < ($1.element.depth, $1.offset) }?.element }
     private var work: DispatchWorkItem?
     private var panel: NSPanel?
     private var monitor: Any?
-    /// Para las pruebas: enseñarlo aunque la app no esté delante.
+    /// For tests: show it even if the app is not in front.
     public var evenInBackground = false
 
-    /// El texto que se está enseñando y su apartado del manual.
+    /// The text being shown and its manual section.
     public private(set) var shown: String?
     public private(set) var shownTopic: String?
-    /// El control del globo que se ve, y cuándo se vio por última vez el ratón en él o en el globo.
+    /// The control of the visible bubble, and when the mouse was last seen on it or on the bubble.
     private weak var owner: Entry?
     private var lastInside = Date()
     private var follower: Timer?
-    /// Cuándo entró el ratón en lo que tiene ahora debajo.
+    /// When the mouse entered what is now under it.
     private var since = Date()
-    /// El control que está bajo el ratón, con globo o sin él.
+    /// The control under the mouse, with or without a bubble.
     public var hovered: String? { top?.text }
     public var hoveredTopic: String? { top?.topic }
 
@@ -193,7 +193,7 @@ public final class HoverHelp: ObservableObject {
         if top !== before || before == nil { restart() }
     }
 
-    /// El ratón se mueve por un dibujo: si cambia lo que tiene debajo, se vuelve a contar.
+    /// The mouse moves over a drawing: if what is under it changes, counting starts again.
     func point(_ e: Entry, _ t: LGHelpText?, depth: Int) {
         guard let t else { return exit(e) }
         let inside = stack.contains { $0 === e }
@@ -210,15 +210,15 @@ public final class HoverHelp: ObservableObject {
         if wasTop { restart() }
     }
 
-    /// Se ha pulsado algo: fuera el globo, y no vuelve hasta entrar otra vez en un control.
+    /// Something was clicked: bubble gone, and it won't return until a control is entered again.
     public func cancel() {
         work?.cancel()
         work = nil
         hide()
     }
 
-    /// Vuelve a contar para lo que hay ahora debajo del ratón. El globo que se vea no se toca: de quitarlo se
-    /// encarga `follow`, que deja llegar hasta él.
+    /// Counts again for what is now under the mouse. A visible bubble is left alone: removing it is
+    /// up to `follow`, which lets you reach it.
     private func restart() {
         work?.cancel()
         work = nil
@@ -235,11 +235,11 @@ public final class HoverHelp: ObservableObject {
 
     private var mouseInPanel: Bool { panelFrame?.insetBy(dx: -4, dy: -4).contains(mouse()) == true && panel?.ignoresMouseEvents == false }
 
-    /// Con el globo a la vista: se queda mientras el ratón esté en su control, en el globo o yendo del uno al otro.
+    /// With the bubble visible: it stays while the mouse is on its control, on the bubble or moving between them.
     private func follow() {
         guard shown != nil else { return }
         if mouseInPanel || (owner != nil && top === owner) { lastInside = Date(); return }
-        // Del control al enlace se pasa por encima de otros: hay que darle tiempo a llegar.
+        // Going from the control to the link passes over others: it must be given time to get there.
         guard panel?.ignoresMouseEvents == true || Date().timeIntervalSince(lastInside) > Self.grace else { return }
         hide()
         if on, !stack.isEmpty, work == nil { schedule(max(0.05, delay - Date().timeIntervalSince(since))) }
@@ -249,7 +249,7 @@ public final class HoverHelp: ObservableObject {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self] e in
             guard let self else { return e }
-            // El enlace del globo: abre el manual. En el resto del globo, el clic solo lo quita.
+            // The bubble's link: opens the manual. On the rest of the bubble, a click only dismisses it.
             if e.type == .leftMouseDown, let panel, e.window === panel {
                 click(at: e.locationInWindow)
                 return nil
@@ -262,7 +262,7 @@ public final class HoverHelp: ObservableObject {
         }
     }
 
-    /// Un clic en el globo (coordenadas de su ventana, desde abajo). Devuelve si ha abierto el manual.
+    /// A click on the bubble (its window's coordinates, from the bottom). Returns whether it opened the manual.
     @discardableResult
     public func click(at p: CGPoint) -> Bool {
         let topic = p.y <= HoverBubble.linkHeight ? shownTopic : nil
@@ -304,7 +304,7 @@ public final class HoverHelp: ObservableObject {
         follower = t
     }
 
-    /// Debajo del ratón y un poco a la derecha; si no cabe, encima, y nunca fuera de la pantalla.
+    /// Below the mouse and a little to the right; if it doesn't fit, above, and never off screen.
     public static func place(_ size: CGSize, mouse: CGPoint, in screen: CGRect) -> CGPoint {
         let x = min(max(screen.minX + 6, mouse.x + 10), screen.maxX - size.width - 6)
         var y = mouse.y - 20 - size.height
@@ -326,11 +326,11 @@ public final class HoverHelp: ObservableObject {
     }
 }
 
-/// El globo. Pública para las capturas (`ui-snapshot`).
+/// The bubble. Public for the screenshots (`ui-snapshot`).
 public struct HoverBubble: View {
     let text: String
     let more: String?
-    /// El apartado del manual que lo cuenta entero.
+    /// The manual section that explains it in full.
     let link: String?
 
     public init(text: String, more: String? = nil, link: String? = nil) {
@@ -339,20 +339,20 @@ public struct HoverBubble: View {
         self.link = link
     }
 
-    /// La franja de abajo donde el clic abre el manual.
+    /// The bottom strip where a click opens the manual.
     static var linkHeight: CGFloat { 30 * CGFloat(LGTextScale.shared.factor) }
 
     public var body: some View {
-        // El ancho, medido: un texto corto da un globo pequeño y uno largo salta de línea.
+        // The width, measured: a short text gives a small bubble and a long one wraps.
         let f = CGFloat(LGTextScale.shared.factor)
-        let width = min(300 * f, max(Self.width(text, 12.5 * f), more.map { Self.width($0, 10 * f) } ?? 0, link.map { Self.width("Leer más en el manual: \($0) ›", 11.5 * f) } ?? 0))
+        let width = min(300 * f, max(Self.width(text, 12.5 * f), more.map { Self.width($0, 10 * f) } ?? 0, link.map { Self.width("Read more in the manual: \($0) ›", 11.5 * f) } ?? 0))
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "questionmark.circle.fill").foregroundColor(PadsColor.amber).font(.lgIcon(size: 13))
             VStack(alignment: .leading, spacing: 5) {
                 Text(text).font(.lg(size: 12.5))
                 if let more { Text(more).font(.lg(size: 10)).foregroundColor(PadsColor.secondary) }
                 if let link {
-                    (Text("Leer más en el manual: ") + Text(link).underline() + Text(" ›"))
+                    (Text("Read more in the manual: ") + Text(link).underline() + Text(" ›"))
                         .font(.lg(size: 11.5, weight: .semibold)).foregroundColor(PadsColor.amber).padding(.top, 2)
                 }
             }

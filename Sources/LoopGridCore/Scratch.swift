@@ -2,9 +2,9 @@ import Darwin
 import Foundation
 import Synchronization
 
-/// Órdenes de la superficie de SCRATCH para el hilo de audio (`MixerCommand.scratch`).
-/// `t`: hora del aparato del dedo, en segundos; `d`: cuánto se ha movido el disco desde
-/// que se tocó, en fracciones del clip (ver `ScratchCommand`).
+/// Commands from the SCRATCH surface to the audio thread (`MixerCommand.scratch`).
+/// `t`: time on the finger's device, in seconds; `d`: how far the record has moved since
+/// it was touched, in fractions of the clip (see `ScratchCommand`).
 public enum ScratchInput: @unchecked Sendable {
     case arm(track: Int, clip: ClipBuffer)
     case grab(t: Double, fader: Float, delay: Double)
@@ -14,19 +14,19 @@ public enum ScratchInput: @unchecked Sendable {
     case disarm
 }
 
-/// El disco: una sola cabeza de lectura sobre el clip elegido, movida por el dedo.
+/// The record: a single read head over the chosen clip, moved by the finger.
 ///
-/// - El dedo llega como puntos (hora, desplazamiento). Se reproducen con un retraso fijo desde
-///   el primero (el del toque) y se unen con rectas: los puntos que llegan a trompicones suenan
-///   con el ritmo del dedo. Si uno llega tarde, el retraso crece lo justo, sin saltos.
-/// - La posición sigue a esa recta con dos polos de 4 ms (un muelle sin rebote): ni la posición
-///   ni la velocidad dan escalones, así que no hay clics aunque el dedo dé tirones.
-/// - Lectura cúbica (Hermite) a velocidad variable, también hacia atrás; despacio, paso bajo
-///   (como un vinilo a pocas vueltas) y mudo si el disco está parado.
-/// - Al soltar, se funde (~6 ms) con lo que suena debajo, que siguió a tempo: «slip», como
-///   en los platos de DJ. El eje Y es un corte de volumen (crossfader) que vale también sin dedo.
+/// - The finger arrives as points (time, offset). They are replayed with a fixed delay from
+///   the first one (the touch) and joined with straight lines: points arriving in fits and starts
+///   sound with the finger's rhythm. If one is late, the delay grows just enough, without jumps.
+/// - The position follows that line with two 4 ms poles (a spring with no bounce): neither position
+///   nor speed have steps, so there are no clicks even if the finger jerks.
+/// - Cubic (Hermite) reading at variable speed, backwards too; when slow, low-pass
+///   (like a vinyl at few revs) and mute if the record is stopped.
+/// - On release, it fades (~6 ms) into what plays underneath, which kept in tempo: “slip”, as
+///   on DJ decks. The Y axis is a volume cut (crossfader) that also works without a finger.
 ///
-/// Todo en el hilo de audio, sin reservar memoria: los puntos van a un anillo fijo.
+/// All on the audio thread, without allocating memory: the points go into a fixed ring.
 final class ScratchEngine {
     struct Point {
         var f: Double
@@ -36,28 +36,28 @@ final class ScratchEngine {
 
     unowned let mixer: Mixer
     let sampleRate: Double
-    /// Velocidad máxima de lectura (×). Un tirón de dedo más rápido se queda en esto.
+    /// Maximum read speed (×). A faster finger jerk is capped at this.
     static let maxSpeed = 6.0
 
     private let ring: UnsafeMutablePointer<Point>
     private let capacity = 512
     private var ringHead = 0
     private var ringCount = 0
-    /// El último punto alcanzado; de él a el siguiente de la cola, en recta.
+    /// The last point reached; from it to the next one in the queue, a straight line.
     private var cur = Point(f: 0, d: 0, fader: 1)
     private var lastT = 0.0
 
-    /// Pista del clip elegido (-1: ninguno).
+    /// Track of the chosen clip (-1: none).
     private(set) var track = -1
     private var clip: ClipBuffer?
-    /// Clip elegido mientras aún sonaba el anterior: entra al acabar su fundido.
+    /// Clip chosen while the previous one still sounded: comes in when its fade ends.
     private var hasNext = false
     private var nextClip: ClipBuffer?
     private var nextTrack = -1
 
     private var grabbed = false
     private var needInit = false
-    /// La cabeza suena (con dedo o fundiéndose al soltar).
+    /// The head is sounding (with a finger or fading out on release).
     private var active = false
     private var mix: Float = 0
     private var y1 = 0.0
@@ -67,15 +67,15 @@ final class ScratchEngine {
     private var base = 0.0
     private var releaseAt = Double.infinity
     private var faderTarget: Float = 1
-    /// El corte sin dedo en el disco (botón CORTE): manda en cuanto se suelta.
+    /// The cut with no finger on the record (CUT button): takes over as soon as it is released.
     private var freeFader: Float = 1
     private var fader: Float = 1
     private var lpL1: Float = 0, lpL2: Float = 0, lpR1: Float = 0, lpR2: Float = 0
     private var parked = 0.0
 
     private let spring: Double
-    /// El corte del dedo va retrasado lo que tarda el muelle en dar la vuelta (~6,5 ms): así
-    /// cae justo cuando el disco cambia de sentido, como lo hizo el dedo (chirp, transformer).
+    /// The finger's cut is delayed by the time the spring takes to turn around (~6.5 ms): so
+    /// it falls right when the record changes direction, as the finger did (chirp, transformer).
     private let faderHist: UnsafeMutablePointer<Float>
     private let faderMask = 1023
     private var faderWrite = 0
@@ -85,10 +85,10 @@ final class ScratchEngine {
     private let faderSmooth: Float
     private let twoPiOverSr: Float
 
-    /// Dónde va la cabeza, en fracción del clip (0...1), para pintarla desde el hilo principal.
+    /// Where the head is, as a fraction of the clip (0...1), to draw it from the main thread.
     private let headBits = Atomic<UInt64>(0)
     var head: Double { Double(bitPattern: headBits.load(ordering: .relaxed)) }
-    /// Pruebas: la cabeza en fotogramas del clip, sin dar la vuelta (para medir velocidades).
+    /// Tests: the head in clip frames, without wrapping around (to measure speeds).
     var headFrames: Double { y2 }
     var isActive: Bool { active }
 
@@ -112,13 +112,13 @@ final class ScratchEngine {
         faderHist.deallocate()
     }
 
-    /// Pruebas: el corte que se aplica ahora (0 cerrado, 1 abierto).
+    /// Tests: the cut applied now (0 closed, 1 open).
     var faderNow: Float { fader }
 
-    // MARK: - Órdenes (hilo de audio, al principio del bloque)
+    // MARK: - Commands (audio thread, at the start of the block)
 
     private func push(_ p: Point) {
-        if ringCount == capacity { // lleno: se pierde el más viejo
+        if ringCount == capacity { // full: the oldest is lost
             ringHead = (ringHead + 1) % capacity
             ringCount -= 1
         }
@@ -126,7 +126,7 @@ final class ScratchEngine {
         ringCount += 1
     }
 
-    /// Último punto conocido (el de la cola, o el tramo en curso).
+    /// Last known point (that of the queue, or the segment in progress).
     private var lastPoint: Point { ringCount > 0 ? ring[(ringHead + ringCount - 1) % capacity] : cur }
 
     func apply(_ c: ScratchInput, frame: Int64) {
@@ -173,8 +173,8 @@ final class ScratchEngine {
             let last = lastPoint
             var at = t * sampleRate + base
             if at < now {
-                // Llegó tarde: se mantiene lo de ahora y el punto entra con la misma separación
-                // que tenía con el anterior. El retraso crece lo justo para el resto del gesto.
+                // It arrived late: the current value is held and the point comes in with the same spacing
+                // it had from the previous one. The delay grows just enough for the rest of the gesture.
                 let gap = min(max(0, t - lastT), 0.05) * sampleRate
                 if ringCount == 0, cur.f < now { push(Point(f: now, d: cur.d, fader: cur.fader)) }
                 at = max(now, lastPoint.f) + gap
@@ -223,8 +223,8 @@ final class ScratchEngine {
         return ((c3 * frac + c2) * frac + c1) * frac + x0
     }
 
-    /// Mezcla el disco en la pista `track`, ya renderizada en `L`/`R` (lo de debajo). `main`: la
-    /// voz que suena en la pista tras este bloque; `bpf`: tiempos por fotograma.
+    /// Mixes the record into track `track`, already rendered in `L`/`R` (what is underneath). `main`: the
+    /// voice sounding on the track after this block; `bpf`: beats per frame.
     func render(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, frame: Int64,
                 main: Mixer.Voice?, bpf: Double) {
         guard let clip else { return }
@@ -235,8 +235,8 @@ final class ScratchEngine {
 
         if needInit {
             needInit = false
-            // El dedo para el disco: arranca donde va y a su velocidad, y se frena en ~12 ms
-            // (el punto de reposo queda por delante lo que recorre al frenar: sin vaivén).
+            // The finger stops the record: it starts where it is and at its speed, and brakes in ~12 ms
+            // (the resting point is ahead by the distance covered while braking: no wobble).
             var p: Double, s: Double
             if active {
                 p = y2; s = velocity
@@ -313,7 +313,7 @@ final class ScratchEngine {
                 if !loop { parked = min(lastFrame, max(0, parked)) }
             }
         } else if fader != 1 || faderTarget != 1 {
-            // Sin dedo: el corte vale también para lo que suena (transformer con el botón CORTE).
+            // No finger: the cut also applies to what is playing (transformer with the CUT button).
             for i in 0..<n {
                 fader += (faderTarget - fader) * faderSmooth
                 L[i] *= fader

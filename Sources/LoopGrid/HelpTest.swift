@@ -3,12 +3,12 @@ import LoopGridCore
 import LoopGridPadsUI
 import SwiftUI
 
-/// `help-test [SESION.json] [--png GLOBO.png]`: el globo de ayuda. Pinta la ventana fuera de la pantalla,
-/// le pasa un ratón simulado (el de verdad no se mueve) y mira qué controles tienen ayuda y cuándo sale.
-/// AppKit devuelve a la pantalla las ventanas que se enseñan fuera; esta se queda donde se la pone.
-private final class OffscreenWindow: NSWindow {
+/// `help-test [SESION.json] [--png GLOBO.png]`: the help bubble. Paints the window off screen,
+/// feeds it a simulated mouse (the real one doesn't move) and checks which controls have help and when.
+/// AppKit brings windows shown off screen back onto it; this one stays where it is put.
+final class OffscreenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    /// Para SwiftUI está a la vista y delante: si no, no hace caso del ratón.
+    /// For SwiftUI it is visible and in front: otherwise it ignores the mouse.
     override var occlusionState: NSWindow.OcclusionState { .visible }
     override var isKeyWindow: Bool { true }
 }
@@ -31,39 +31,39 @@ enum HelpTest {
         let end = Date().addingTimeInterval(120)
         repeat { pump(0.2) } while model.session.isBusy && Date() < end
 
-        // AUTO encendido (sin guardar lo que aprende) para que salgan sus botones, y una casilla vacía: solo en memoria.
+        // AUTO on (without saving what it learns) so its buttons show, and an empty cell: memory only.
         model.session.auto.learning = false
         model.session.auto.start()
         model.session.clear(SlotID(track: 7, scene: 7))
         let help = HoverHelp.shared
         help.evenInBackground = true
         let size = CGSize(width: 1500, height: 900)
-        let host = NSHostingView(rootView: ContentView(model: model).environment(\.controlActiveState, .key))
+        let host = NSHostingView(rootView: LoopGridRoot(model: model).environment(\.controlActiveState, .key))
         let window = OffscreenWindow(contentRect: NSRect(origin: CGPoint(x: -10_000, y: -10_000), size: size),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentView = host
         window.acceptsMouseMovedEvents = true
-        // Transparente y sin ratón: no se ve ni estorba a lo que se esté haciendo en el Mac.
+        // Transparent and mouseless: it isn't seen and doesn't disturb what is being done on the Mac.
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderBack(nil)
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
         pump(1)
-        // SwiftUI solo sigue al ratón después de verlo entrar en la ventana.
+        // SwiftUI only follows the mouse after seeing it enter the window.
         if let e = NSEvent.enterExitEvent(with: .mouseEntered, location: NSPoint(x: 2, y: 2), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: host.trackingAreas.first.map { unsafeBitCast($0, to: Int.self) } ?? 0, userData: nil) {
             host.mouseEntered(with: e)
         }
 
-        /// El ratón, en un punto de la ventana (y hacia abajo, como en la captura).
+        /// The mouse, at a point of the window (and downwards, as in the screenshot).
         func move(_ x: CGFloat, _ y: CGFloat) {
             let p = CGPoint(x: x, y: host.bounds.height - y)
             guard let e = NSEvent.mouseEvent(with: .mouseMoved, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
             host.mouseMoved(with: e)
         }
-        /// Recorre la ventana entera y apunta cada ayuda distinta y dónde está.
-        /// Las ayudas que no llevan a ningún apartado del manual, en el último recorrido.
+        /// Goes over the whole window and notes each distinct help and where it is.
+        /// Helps that lead to no section of the manual, in the last pass.
         var badTopics: Set<String> = []
         func sweep() -> [String: CGPoint] {
             var found: [String: CGPoint] = [:]
@@ -73,7 +73,7 @@ enum HelpTest {
                     move(x, y)
                     if let h = help.hovered, found[h] == nil {
                         found[h] = CGPoint(x: x, y: y)
-                        if help.hoveredTopic.flatMap(ManualBook.shared.section) == nil { badTopics.insert("\(help.hoveredTopic ?? "sin apartado"): \(h.prefix(50))") }
+                        if help.hoveredTopic.flatMap(ManualBook.shared.section) == nil { badTopics.insert("\(help.hoveredTopic ?? "no section"): \(h.prefix(50))") }
                     }
                 }
                 pump(0.001)
@@ -82,21 +82,21 @@ enum HelpTest {
         }
         help.mouse = { CGPoint(x: -20_000, y: -20_000) }
 
-        // El manual: sin apartados repetidos ni vacíos, y con todos los que pide el código.
+        // The manual: no repeated or empty sections, and with all those the code asks for.
         let book = ManualBook.shared, ids = book.sections.map(\.id)
-        check("manual: se lee, con índice y sin apartados repetidos", book.chapters.count > 10 && Set(ids).count == ids.count, "\(book.chapters.count) capítulos, \(ids.count) apartados")
+        check("manual: it reads, with a table of contents and no repeated sections", book.chapters.count > 10 && Set(ids).count == ids.count, "\(book.chapters.count) chapters, \(ids.count) sections")
         let empty = book.sections.filter { $0.blocks.isEmpty }.map(\.id)
-        check("manual: ningún apartado vacío", empty.isEmpty, "\(empty)")
+        check("manual: no empty section", empty.isEmpty, "\(empty)")
 
         let pages: [(String, AppModel.Page, [String])] = [
-            ("CLIPS", .clips, ["Play:", "Para todas", "Tempo de la sesión", "Más lento", "Tono de la sesión", "Cuantizar:", "M (mute)", "S (solo)",
-                               "Efectos de esta pista", "Lanza la escena 1", "Para esta pista", "Master", "AUTO (0)", "Drop", "Clic: lanzarlo", "Casilla vacía",
-                               "PAISAJES:", "NOVEDADES:", "CONEXIONES:", "Comparte", "Órdenes por voz", "Letra más grande"]),
-            ("PADS", .pads, ["Banco de sonidos", "Metrónomo", "Swing", "REPEAT", "LOOP", "Borra todo", "Lecciones"]),
-            ("PAISAJES", .scapes, ["Combinaciones nuevas", "Todos los paisajes en un mapa", "Ayuda encendida", "Canción A:"]),
-            ("NOVEDADES", .news, ["Marcar como probado", "Marca o desmarca"]),
-            ("CONEXIONES", .wiring, ["Este Mac:", "Por aquí sale", "El color de las líneas"]),
-            ("MANUAL", .manual, ["Va al apartado", "Busca palabras", "Vuelve a la página"]),
+            ("CLIPS", .clips, ["Play:", "Stops all tracks", "Session tempo", "Slower: lowers the tempo", "Session key", "Quantize:", "M (mute)", "S (solo)",
+                               "This track's effects", "Launches scene 1", "Stops this track", "Master", "AUTO (0)", "Drop", "Click: launch it", "Empty cell",
+                               "LANDSCAPES:", "WHAT'S NEW:", "CONNECTIONS:", "Share what", "Voice commands", "Larger text"]),
+            ("PADS", .pads, ["Sound kit", "Metronome", "Swing", "REPEAT", "LOOP", "Clears the whole", "Lessons"]),
+            ("LANDSCAPES", .scapes, ["New combinations", "All the landscapes on a map", "Help is on", "Song A:"]),
+            ("WHAT'S NEW", .news, ["Mark as tried", "Ticks or unticks"]),
+            ("CONNECTIONS", .wiring, ["This Mac:", "The sound comes out here", "The color of the lines"]),
+            ("MANUAL", .manual, ["Goes to the section", "Searches for words", "Goes back to the page"]),
         ]
         var where_: [String: CGPoint] = [:]
         for (name, page, want) in pages {
@@ -105,39 +105,39 @@ enum HelpTest {
             let f = sweep()
             if page == .clips { where_ = f }
             let missing = want.filter { w in !f.keys.contains { $0.contains(w) } }
-            check("\(name): los controles tienen ayuda", missing.isEmpty, missing.isEmpty ? "\(f.count) ayudas distintas" : "faltan \(missing) de \(f.count)")
+            check("\(name): the controls have help", missing.isEmpty, missing.isEmpty ? "\(f.count) different help texts" : "missing \(missing) of \(f.count)")
             let bad = badTopics.sorted()
-            check("\(name): cada globo lleva a un apartado del manual", bad.isEmpty, bad.prefix(4).joined(separator: " | "))
+            check("\(name): each bubble leads to a section of the manual", bad.isEmpty, bad.prefix(4).joined(separator: " | "))
             if rest.contains("--list") { f.keys.sorted().forEach { print("      \($0)") } }
         }
         model.page = .clips
         pump(0.6)
 
-        // Los indicadores, no solo los botones; y con clones, su selector.
-        let signs = ["Tono: la nota", "Cuantizar: lo que lanzas espera", "Por dónde va la música", "Cuánto le cuesta al Mac", "Lo fuerte que suena", "Barra de avance", "Filtro por compases", "Filtros: elige", "Filtro por intensidad", "Solo lo más suave", "Las partes de la canción", "Una escena es una fila",
-                     "La fila de AUTO"] + (model.session.variantLabels.isEmpty ? [] : ["Los clips con etiqueta de color", "Real: el sonido", "Clon casi igual:", "Clon parecido:", "Clon libre:", "Suena: "])
+        // The indicators, not only the buttons; and with clones, their selector.
+        let signs = ["Key: the note", "Quantize: what you launch waits", "Where the music is", "How hard the sound is for the Mac", "How loud", "Progress bar", "Filter by bars", "Filters: choose", "Filter by intensity", "Only the softest", "The parts of the song", "A scene is a row",
+                     "The AUTO row"] + (model.session.variantLabels.isEmpty ? [] : ["Clips with a colored tag", "Real: the sound", "Near clone:", "Similar clone:", "Free clone:", "Playing: "])
         let silent = signs.filter { w in !where_.keys.contains { $0.contains(w) } }
-        check("CLIPS: los letreros y medidores también se explican", silent.isEmpty, silent.isEmpty ? "\(signs.count)" : "faltan \(silent)")
+        check("CLIPS: the signs and meters are explained too", silent.isEmpty, silent.isEmpty ? "\(signs.count)" : "missing \(silent)")
 
-        // Los paneles: cada fila con lo suyo.
-        for (name, panel, want) in [("sesión", KeyboardMap.Panel.session, ["Empieza una sesión", "Ordena una vez", "Abre esta sesión"]),
-                                    ("menú de un clip", .slot(SlotID(track: 0, scene: 0)), ["Elige un fichero", "Quita el clip", "Sube el clip"]),
-                                    ("efectos", .fx(0), ["Reverb:", "Cuánto efecto", "Quita el efecto"]),
-                                    ("compartir", .share, ["Sube el vídeo", "El vídeo sale vertical"]),
-                                    ("auriculares", .outputs, ["Por dónde sale lo principal", "Manda esta columna", "los altavoces lo esperan", "Sube el volumen de los auriculares"]),
-                                    ("ajustes", .settings, ["El globo tarda más", "Letra más grande", "siempre de menos a más intensidad"])] {
+        // The panels: each row with its own.
+        for (name, panel, want) in [("session", KeyboardMap.Panel.session, ["Starts an empty session", "Sorts all columns once", "Opens this saved session"]),
+                                    ("a clip's menu", .slot(SlotID(track: 0, scene: 0)), ["Choose an audio file", "Removes the clip", "Moves the clip up"]),
+                                    ("effects", .fx(0), ["Reverb:", "How much effect", "Removes the effect"]),
+                                    ("share", .share, ["Uploads the video", "The video comes out vertical"]),
+                                    ("headphones", .outputs, ["Where the main sound comes out", "Sends this column", "the speakers wait for it", "Turns the headphones up"]),
+                                    ("settings", .settings, ["The bubble takes longer", "Larger text", "always goes from less to more intensity"])] {
             KeyboardMap.shared.panel = panel
             pump(0.5)
             let f = sweep()
             let missing = want.filter { w in !f.keys.contains { $0.contains(w) } }
-            check("Panel \(name): cada fila tiene ayuda", missing.isEmpty, missing.isEmpty ? "" : "faltan \(missing)")
-            check("Panel \(name): cada globo lleva a un apartado del manual", badTopics.isEmpty, badTopics.sorted().prefix(4).joined(separator: " | "))
+            check("Panel \(name): each row has help", missing.isEmpty, missing.isEmpty ? "" : "missing \(missing)")
+            check("Panel \(name): each bubble leads to a section of the manual", badTopics.isEmpty, badTopics.sorted().prefix(4).joined(separator: " | "))
             if rest.contains("--list") { f.keys.sorted().forEach { print("      \($0)") } }
         }
         KeyboardMap.shared.panel = nil
         pump(0.4)
 
-        // La Red de PAISAJES: no solo los botones, también los paisajes, las líneas, la leyenda y el fondo.
+        // The LANDSCAPES Net: not only buttons, also landscapes, lines, legend and background.
         let s = model.session, mode = model.scapesUI.mode
         for scene in 0..<4 {
             for t in 0...scene where s.slot(SlotID(track: t, scene: scene)).status == .ready { s.launch(SlotID(track: t, scene: scene)) }
@@ -149,81 +149,81 @@ enum HelpTest {
         model.page = .scapes
         pump(2.5)
         let red = sweep()
-        let want = ["El paso entre #", "Paisaje #", "El mapa.", "Línea llena", "El color de cada marco"]
+        let want = ["The step between #", "Landscape #", "The map.", "Solid line", "The color of each frame"]
         let none = want.filter { w in !red.keys.contains { $0.contains(w) } }
-        check("Red: paisajes, líneas, leyenda y fondo se explican", none.isEmpty, none.isEmpty ? "\(red.count) ayudas distintas" : "faltan \(none) de \(red.count)")
+        check("Net: landscapes, lines, legend and background are explained", none.isEmpty, none.isEmpty ? "\(red.count) different help texts" : "missing \(none) of \(red.count)")
         model.scapesUI.mode = mode
         model.page = .clips
         pump(0.6)
 
-        // El botón «Ayuda»: apagada no sale nada; al encenderla, vuelve.
+        // The “Help” button: off, nothing shows; on again, it comes back.
         let wasOn = help.on, delayBefore = help.delay
         help.delay = 3
         defer { help.delay = delayBefore }
         help.on = false
         if let m = where_.first(where: { $0.key.hasPrefix("M (mute)") })?.value {
             move(2, 2); pump(0.1); move(m.x, m.y); pump(3.4)
-            check("ayuda apagada: no sale ningún globo", help.shown == nil, help.shown ?? "")
+            check("help off: no bubble comes out", help.shown == nil, help.shown ?? "")
         }
         help.on = true
         defer { help.on = wasOn }
 
-        // Cuándo sale y cuándo se va.
+        // When it appears and when it goes away.
         guard let mute = where_.first(where: { $0.key.hasPrefix("M (mute)") })?.value,
-              let clip = where_.first(where: { $0.key.contains("Clic: lanzarlo") })?.value else {
-            print("sin controles donde probar el tiempo")
+              let clip = where_.first(where: { $0.key.contains("Click: launch it") })?.value else {
+            print("no controls to test the timing on")
             return 1
         }
         move(2, 2); pump(0.1)
         move(mute.x, mute.y)
         pump(2.6); let early = help.shown
         pump(0.7); let late = help.shown
-        check("sale a los 3 s, no antes", early == nil && late?.hasPrefix("M (mute)") == true, late ?? "nada")
-        check("el globo no coge el foco", NSApp.windows.filter { $0 is NSPanel && $0.isVisible }.allSatisfy { !$0.isKeyWindow })
-        // Hacia el enlace: se pasa por encima de otro control y el globo espera; dentro, se queda.
+        check("it comes out after 3 s, not before", early == nil && late?.hasPrefix("M (mute)") == true, late ?? "nothing")
+        check("the bubble does not take the focus", NSApp.windows.filter { $0 is NSPanel && $0.isVisible }.allSatisfy { !$0.isKeyWindow })
+        // Towards the link: passing over another control the bubble waits; inside it, it stays.
         move(clip.x, clip.y); pump(0.25)
-        check("camino del enlace, el globo espera", help.shown?.hasPrefix("M (mute)") == true)
+        check("on the way to the link, the bubble waits", help.shown?.hasPrefix("M (mute)") == true)
         let frame = help.panelFrame ?? .zero
         help.mouse = { CGPoint(x: frame.midX, y: frame.minY + 12) }
         pump(3.5)
-        check("con el ratón en el globo, se queda (y no sale el de debajo)", help.shown?.hasPrefix("M (mute)") == true && help.shownTopic == "mezclador", help.shown ?? "nada")
+        check("with the mouse on the bubble, it stays (and the one underneath does not come out)", help.shown?.hasPrefix("M (mute)") == true && help.shownTopic == "mezclador", help.shown ?? "nothing")
         let opened = help.click(at: CGPoint(x: 40, y: 12))
-        check("el enlace abre el manual por su apartado", opened && model.page == .manual && model.manual.at == "mezclador" && help.shown == nil)
+        check("the link opens the manual at its section", opened && model.page == .manual && model.manual.at == "mezclador" && help.shown == nil)
         pump(0.5)
         model.performManual("manual.back")
-        check("y «Volver» deja donde estaba", model.page == .clips)
+        check("and “Back” leaves you where you were", model.page == .clips)
         help.mouse = { CGPoint(x: -20_000, y: -20_000) }
         pump(0.5)
         move(2, 2); pump(0.1); move(mute.x, mute.y); pump(3.3)
-        check("clic en el globo fuera del enlace: solo se quita", help.shown != nil && !help.click(at: CGPoint(x: 40, y: 60)) && help.shown == nil && model.page == .clips)
-        // La espera, la que se elija.
+        check("click on the bubble outside the link: it only goes away", help.shown != nil && !help.click(at: CGPoint(x: 40, y: 60)) && help.shown == nil && model.page == .clips)
+        // The delay, whichever is chosen.
         help.delay = 5
         move(2, 2); pump(0.1); move(mute.x, mute.y); pump(4.5)
         let at4 = help.shown; pump(0.9)
-        check("con 5 s en Ajustes, sale a los 5", at4 == nil && help.shown != nil)
+        check("with 5 s in Settings, it comes out after 5", at4 == nil && help.shown != nil)
         help.changeDelay(by: 1); let up = help.delay; help.changeDelay(by: -1); help.changeDelay(by: -1); help.changeDelay(by: -1)
-        check("− y + cambian la espera y se recuerda", up == 7 && help.delay == 3 && UserDefaults.standard.double(forKey: "hoverDelay") == 3, "\(up) \(help.delay)")
+        check("− and + change the wait and it is remembered", up == 7 && help.delay == 3 && UserDefaults.standard.double(forKey: "hoverDelay") == 3, "\(up) \(help.delay)")
         move(2, 2); pump(0.6); move(mute.x, mute.y); pump(3.3)
         move(clip.x, clip.y); pump(0.8)
-        check("al ir a otro control, se va", help.shown == nil)
+        check("when you go to another control, it goes away", help.shown == nil)
         pump(3.2)
-        check("y a los 3 s sale el del otro", help.shown?.contains("Clic: lanzarlo") == true, help.shown ?? "nada")
+        check("and after 3 s the other one's comes out", help.shown?.contains("Click: launch it") == true, help.shown ?? "nothing")
         help.cancel(); pump(3.3)
-        check("al pulsar se va y no vuelve hasta entrar otra vez", help.shown == nil)
+        check("when you click it goes away and does not come back until you enter again", help.shown == nil)
         move(2, 2); pump(0.1); move(mute.x, mute.y); pump(1); move(2, 2); pump(2.6)
-        check("si el ratón pasa de largo, no sale", help.shown == nil)
+        check("if the mouse passes by, it does not come out", help.shown == nil)
 
-        // Nunca fuera de la pantalla.
+        // Never off screen.
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900), bubble = CGSize(width: 330, height: 120)
         let out = [CGPoint(x: 0, y: 0), CGPoint(x: 1440, y: 0), CGPoint(x: 0, y: 900), CGPoint(x: 1440, y: 900), CGPoint(x: 700, y: 60)]
             .filter { !screen.contains(CGRect(origin: HoverHelp.place(bubble, mouse: $0, in: screen), size: bubble)) }
-        check("cabe en la pantalla desde cualquier esquina", out.isEmpty, "\(out)")
+        check("it fits on the screen from any corner", out.isEmpty, "\(out)")
 
         if let png = CLI.option(rest, "--png") {
             let cell = CellModel(session: model.session, id: SlotID(track: 0, scene: 0))
             let v = NSHostingView(rootView: VStack(alignment: .leading, spacing: 14) {
-                HoverBubble(text: "M (mute): calla esta pista. Sigue corriendo por debajo y vuelve a tiempo.", link: "El mezclador")
-                HoverBubble(text: cell.helpText, more: cell.tooltip, link: "La parrilla")
+                HoverBubble(text: "M (mute): silences this track. It keeps running underneath and comes back in time.", link: "The mixer")
+                HoverBubble(text: cell.helpText, more: cell.tooltip, link: "The grid")
             }.padding(20).background(Palette.background))
             v.appearance = NSAppearance(named: .darkAqua)
             v.frame = NSRect(origin: .zero, size: v.fittingSize)
@@ -234,7 +234,7 @@ enum HelpTest {
             }
         }
         window.orderOut(nil)
-        print("\(total - fails)/\(total) comprobaciones")
+        print("\(total - fails)/\(total) checks")
         return fails == 0 ? 0 : 1
     }
 }

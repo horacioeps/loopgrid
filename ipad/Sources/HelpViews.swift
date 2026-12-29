@@ -1,16 +1,16 @@
 import LoopGridPadsUI
 import SwiftUI
 
-// AYUDA: el botón «?» de la barra de arriba abre una hoja con los temas de `HelpContent.swift`.
-// La letra es la de toda la app (`LGTextScale`, `TextScale.swift` en LoopGridPadsUI): A− / A+
-// de la hoja cambian la misma escala que «Aa» de la barra, y sigue también a Dynamic Type.
-// Encima va `HelpScale`, un factor solo de la ayuda (1 si nunca se tocó; lo guardaban las
-// versiones de antes, cuando A− / A+ solo cambiaban la ayuda).
-// Pruebas y capturas: `-showhelp` la abre al arrancar; `-helpTopic auto` elige el tema;
-// `-textScale 1.5` la letra de toda la app y `-helpScale 1.5` solo la de la ayuda (los dos son
-// de UserDefaults, solo para ese arranque).
+// HELP: the “?” button on the top bar opens a sheet with the topics of `HelpContent.swift`.
+// The font is that of the whole app (`LGTextScale`, `TextScale.swift` in LoopGridPadsUI): the
+// sheet's A− / A+ change the same scale as “Aa” on the bar, and it also follows Dynamic Type.
+// On top goes `HelpScale`, a factor just for the help (1 if never touched; it was saved by
+// earlier versions, when A− / A+ only changed the help).
+// Tests and screenshots: `-showhelp` opens it at startup; `-helpTopic auto` picks the topic;
+// `-textScale 1.5` the font of the whole app and `-helpScale 1.5` only that of the help (both are
+// from UserDefaults, only for that launch).
 
-/// Factor extra de la letra de la ayuda, sobre la escala de toda la app. Guardado en UserDefaults.
+/// Extra factor for the help font, on top of the app-wide scale. Saved in UserDefaults.
 enum HelpScale {
     static let key = "helpScale"
     static let range: ClosedRange<Double> = 0.8...2.0
@@ -23,7 +23,7 @@ enum HelpScale {
 
     static func clamp(_ v: Double) -> Double { min(range.upperBound, max(range.lowerBound, (v * 10).rounded() / 10)) }
 
-    /// +1 o -1: el valor nuevo, ya guardado.
+    /// +1 or -1: the new value, already saved.
     @discardableResult
     static func change(by dir: Int) -> Double {
         let v = clamp(current + Double(dir) * step)
@@ -32,7 +32,7 @@ enum HelpScale {
     }
 }
 
-/// «?» junto al ⓘ de la barra de arriba.
+/// “?” next to the ⓘ on the top bar.
 struct HelpButton: View {
     var width: CGFloat = 30
     @State private var show = ProcessInfo.processInfo.arguments.contains("-showhelp")
@@ -44,7 +44,7 @@ struct HelpButton: View {
                 .foregroundColor(PadColor.secondary)
                 .frame(width: width, height: 40)
         }
-        .accessibilityLabel("Ayuda")
+        .accessibilityLabel("Help")
         .sheet(isPresented: $show) { HelpSheet() }
     }
 }
@@ -55,9 +55,9 @@ struct HelpSheet: View {
     private let text = LGTextScale.shared
     @State private var selected = UserDefaults.standard.string(forKey: "helpTopic") ?? HelpContent.topics[0].id
 
-    /// La de toda la app (con Dynamic Type) por la propia de la ayuda.
+    /// The app-wide one (with Dynamic Type) times the help's own.
     private var scale: Double { HelpScale.clamp(storedScale == 0 ? 1 : storedScale) * text.factor }
-    /// Tamaño base del texto de la ayuda (17 a 100 %).
+    /// Base size of the help text (17 at 100 %).
     private var size: CGFloat { 17 * scale }
 
     var body: some View {
@@ -74,20 +74,20 @@ struct HelpSheet: View {
                 }
             }
             .background(PadColor.background)
-            .navigationTitle("Ayuda")
+            .navigationTitle("Help")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) { scaleControls }
-                ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } }
             }
         }
         .presentationSizing(.page)
     }
 
-    /// A− · 120 % · A+: la letra de toda la app.
+    /// A− · 120 % · A+: the font of the whole app.
     private var scaleControls: some View { TextScaleControls(fixed: true) }
 
-    /// iPad: índice a la izquierda.
+    /// iPad: index on the left.
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
@@ -118,7 +118,7 @@ struct HelpSheet: View {
         .contentShape(Rectangle())
     }
 
-    /// iPhone: lista de temas y cada uno en su pantalla.
+    /// iPhone: list of topics and each one on its own screen.
     private var phoneList: some View {
         List(HelpContent.topics) { t in
             NavigationLink {
@@ -135,7 +135,7 @@ struct HelpSheet: View {
     }
 }
 
-/// Un tema: título, subtítulos, párrafos y viñetas, todo a la escala elegida (`size` ya escalado).
+/// A topic: title, subheadings, paragraphs and bullets, all at the chosen scale (`size` scaled).
 struct HelpTopicView: View {
     let topic: HelpTopic
     let size: CGFloat
@@ -154,7 +154,7 @@ struct HelpTopicView: View {
             .padding(.vertical, 22)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .id(topic.id) // otro tema: arriba del todo
+        .id(topic.id) // another topic: back to the top
     }
 
     @ViewBuilder private func block(_ line: String) -> some View {
@@ -177,7 +177,7 @@ struct HelpTopicView: View {
         }
     }
 
-    /// **negrita** y demás Markdown de una línea.
+    /// **bold** and other single-line Markdown.
     static func rich(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(s)

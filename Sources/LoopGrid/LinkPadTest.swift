@@ -2,9 +2,9 @@ import Foundation
 import LoopGridCore
 import LoopGridRemote
 
-/// `link-pad SESION.json (--connect-to 127.0.0.1:47821 | --usb)`: el Mac de verdad (sin ventana y
-/// mudo, con un Launch Control simulado) contra la app del iPad de verdad, en el simulador o por el
-/// cable. La app tiene que estar en Autónomo con esa misma sesión abierta.
+/// `link-pad SESION.json (--connect-to 127.0.0.1:47821 | --usb)`: the real Mac (windowless and
+/// mute, with a simulated Launch Control) against the real iPad app, in the simulator or over the
+/// cable. The app has to be in Standalone with that same session open.
 enum LinkPadTest {
     static func run(_ rest: [String]) throws -> Int32 {
         guard let path = CLI.positional(rest).first else { throw CLI.usage }
@@ -14,7 +14,7 @@ enum LinkPadTest {
         let host = HeadlessHost(file: file, name: url.deletingPathExtension().lastPathComponent, silent: true)
         let s = host.session
         let device = LinkTest.FakeDevice()
-        let hub = LaunchControlHub(side: .mac, name: "Mac de prueba", device: device, defaults: nil)
+        let hub = LaunchControlHub(side: .mac, name: "Test Mac", device: device, defaults: nil)
         hub.session = { _ in s }
         hub.title = { host.name }
         let mirror = SessionMirror(side: .mac)
@@ -35,8 +35,8 @@ enum LinkPadTest {
         }
         let bridge = RemoteBridge(host: host, port: 0, advertise: nil, usb: rest.contains("--usb"), controller: hub, mirror: { m, _ in mirror.receive(m) })
         if let target = CLI.option(rest, "--connect-to") {
-            guard let fd = RemoteCLI.rawSocket(target) else { print("no hay nadie en \(target)"); return 1 }
-            bridge.server.adopt(RemoteLink(socket: fd, description: "prueba \(target)"))
+            guard let fd = RemoteCLI.rawSocket(target) else { print("there is nobody at \(target)"); return 1 }
+            bridge.server.adopt(RemoteLink(socket: fd, description: "test \(target)"))
         }
         var checks: [CheckResult] = []
         func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
@@ -47,16 +47,16 @@ enum LinkPadTest {
         }
         func check(_ n: String, _ ok: Bool, _ d: String = "") { checks.append(CheckResult(n, pass: ok, d)) }
         hub.start()
-        check("la app del iPad saluda, en Autónomo y con un tema", until(15) { hub.bestPeer?.status?.ready == true }, hub.bestPeer?.status?.title ?? "nada")
+        check("the iPad app says hello, in Standalone and with a song", until(15) { hub.bestPeer?.status?.ready == true }, hub.bestPeer?.status?.title ?? "nothing")
         _ = until(30) { !s.isBusy }
         device.plug(true)
-        check("en automático, el mando va al iPad por cable", until(2) { hub.controlled == .pad })
-        check("LEDs y pantalla desde el iPad", until(2) { device.led(45) != nil && device.shows(hub.bestPeer?.status?.title ?? "?") })
+        check("in automatic, the controller goes to the iPad by cable", until(2) { hub.controlled == .pad })
+        check("LEDs and screen from the iPad", until(2) { device.led(45) != nil && device.shows(hub.bestPeer?.status?.title ?? "?") })
         let before = device.led(38)
         device.press(38)
-        check("solo en el iPad: su LED vuelve encendido", until(2) { device.led(38) == [127, 100, 0] }, "\(before ?? []) → \(device.led(38) ?? [])")
+        check("solo on the iPad: its LED comes back lit", until(2) { device.led(38) == [127, 100, 0] }, "\(before ?? []) → \(device.led(38) ?? [])")
         device.press(38)
-        check("y apagado", until(2) { device.led(38) == before })
+        check("and off", until(2) { device.led(38) == before })
         var ms: [Double] = []
         for i in 0..<20 {
             let t = HostTime.now, want: [UInt8] = i % 2 == 0 ? [127, 100, 0] : [8, 8, 8]
@@ -65,31 +65,31 @@ enum LinkPadTest {
             ms.append((HostTime.now - t) * 1000)
         }
         ms.sort()
-        check("del botón a su LED, ida y vuelta", ms[10] < 60, String(format: "mediana %.1f ms, peor %.1f ms", ms[10], ms[19]))
+        check("from the button to its LED, round trip", ms[10] < 60, String(format: "median %.1f ms, worst %.1f ms", ms[10], ms[19]))
         mirror.startWithTheirs()
-        check("JUNTOS con el tema del iPad", until(10) { mirror.isOn }, mirror.message ?? "\(opened?.slots ?? 0) clips, faltan \(opened?.missing ?? 0)")
-        check("están todos los samples", opened.map { $0.missing == 0 && $0.slots > 0 } ?? false)
+        check("TOGETHER with the iPad's song", until(10) { mirror.isOn }, mirror.message ?? "\(opened?.slots ?? 0) clips, \(opened?.missing ?? 0) missing")
+        check("all the samples are there", opened.map { $0.missing == 0 && $0.slots > 0 } ?? false)
         _ = until(40) { !s.isBusy }
         let scene = (0..<SessionController.scenes).first { sc in (0..<3).allSatisfy { s.slot(SlotID(track: $0, scene: sc)).status == .ready } } ?? 0
         s.launchScene(scene)
-        check("escena lanzada en el Mac", until(8) { s.playingSlot[0] == scene && s.playingSlot[1] == scene })
+        check("scene launched on the Mac", until(8) { s.playingSlot[0] == scene && s.playingSlot[1] == scene })
         s.setVolume(2, db: -11)
         s.setMute(1, true)
         wait(6)
-        // Lo que suena en el iPad manda cada segundo su lista: si no lo hubiera cogido, aquí se habría deshecho.
-        check("el iPad ha cogido la escena, el volumen y el mute", s.playingSlot[0] == scene && s.mix[2].volumeDb == -11 && s.mix[1].mute)
-        check("en el mismo punto", mirror.errorMs.map { abs($0) < 10 } ?? false, String(format: "%.1f ms", mirror.errorMs ?? .nan))
-        if let shot = CLI.option(rest, "--pause") { print("pausa"); fflush(stdout); wait(Double(shot) ?? 5) }
+        // What plays on the iPad sends its list every second: if not taken, it would be undone here.
+        check("the iPad has picked up the scene, the volume and the mute", s.playingSlot[0] == scene && s.mix[2].volumeDb == -11 && s.mix[1].mute)
+        check("at the same point", mirror.errorMs.map { abs($0) < 10 } ?? false, String(format: "%.1f ms", mirror.errorMs ?? .nan))
+        if let shot = CLI.option(rest, "--pause") { print("pause"); fflush(stdout); wait(Double(shot) ?? 5) }
         mirror.setSounds(.mac)
         wait(3)
-        check("pasa a sonar el Mac y siguen juntos", mirror.isOn && s.playingSlot[0] == scene)
+        check("the Mac takes over the sound and they stay together", mirror.isOn && s.playingSlot[0] == scene)
         s.setMute(1, false)
         s.stopAll()
         wait(1)
         mirror.stop()
         wait(1)
         mirror.startWithMine()
-        check("JUNTOS con el tema del Mac", until(15) { mirror.isOn }, mirror.message ?? "")
+        check("TOGETHER with the Mac's song", until(15) { mirror.isOn }, mirror.message ?? "")
         wait(1)
         mirror.stop()
         wait(0.5)

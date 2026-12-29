@@ -2,13 +2,13 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// Un paisaje: la foto de lo que sonaba (qué clip en cada pista), con el tempo y la tonalidad.
+/// A landscape: the snapshot of what was playing (which clip on each track), with tempo and key.
 public struct Landscape: Codable, Sendable, Equatable, Identifiable {
     public struct Part: Codable, Sendable, Equatable {
-        /// Ruta en NFC: es la identidad del clip (sigue valiendo tras ordenar por densidad).
+        /// Path in NFC: it is the clip's identity (still valid after sorting by density).
         public var path: String
         public var name: String
-        /// Ataques por tiempo, para la energía.
+        /// Onsets per beat, for the energy.
         public var density: Double?
 
         public init(path: String, name: String, density: Double?) {
@@ -33,34 +33,34 @@ public struct Landscape: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var id: Int
-    /// Una por pista; nil = callada.
+    /// One per track; nil = silent.
     public var parts: [Part?]
     public var bpm: Double
     public var key: String
-    /// Pistas con algún efecto encendido (máscara de 8 bits).
+    /// Tracks with some effect on (8-bit mask).
     public var fx: Int
-    /// Estrellas de AUTO (la última puesta; 0 = ninguna).
+    /// AUTO stars (the last ones given; 0 = none).
     public var stars: Int
     /// Estrella puesta a mano.
     public var favorite: Bool
     public var first: Date
-    /// Veces que ha vuelto a sonar.
+    /// Times it has played again.
     public var seen: Int
-    /// "mano", "auto", "sugerencia", "estrellas", "generado" o "preparado": qué lo guardó la primera vez.
+    /// "mano", "auto", "sugerencia", "estrellas", "generado" or "preparado": what saved it first.
     public var source: String
-    /// De dónde sale, si es de los preparados: «Estribillo», «Calma»…
+    /// Where it comes from, if it's a ready-made one: "Chorus", "Calm"…
     public var title: String?
 
     var signature: [String?] { parts.map { $0?.path } }
-    /// La firma por sample (no por ruta): ver `LandscapeRecorder.sampleKey`.
+    /// The signature by sample (not by path): see `LandscapeRecorder.sampleKey`.
     var keySignature: [String?] { parts.map { $0.map { LandscapeRecorder.sampleKey($0.path) } } }
     public var trackCount: Int { parts.compactMap { $0 }.count }
     public var isBest: Bool { favorite || stars >= 4 }
-    /// Estrellas para la nota: la de mano vale 5.
+    /// Stars for the score: a hand-given one is worth 5.
     var starValue: Double? { favorite ? 5 : stars > 0 ? Double(stars) : nil }
 }
 
-/// De qué paisaje a cuál se pasó, y cuántas veces.
+/// From which landscape to which one it went, and how many times.
 public struct LandscapeMove: Codable, Sendable, Equatable {
     public var from: Int
     public var to: Int
@@ -75,11 +75,11 @@ public struct LandscapeMove: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - La nota de una transición
+// MARK: - The score of a transition
 
-/// Nota 0-100 de pasar del paisaje A al B, con su porqué. Mezcla lo que se calcula (tonalidad,
-/// energía, cuántas pistas cambian, timbre) con la memoria (si se vivió y con qué estrellas) y,
-/// si se pudo medir, el empalme de audio (último compás de A + primero de B).
+/// Score 0-100 for going from landscape A to B, with its reasons. Mixes what is computed (key,
+/// energy, how many tracks change, timbre) with memory (whether it was lived and with what stars) and,
+/// if it could be measured, the audio splice (last bar of A + first of B).
 public enum LandscapeScore {
     public struct Result: Sendable, Equatable {
         public var score: Int
@@ -87,25 +87,25 @@ public enum LandscapeScore {
         public var facts: [Int]
     }
 
-    /// Lo medido en el audio del empalme.
+    /// What was measured in the splice audio.
     public struct Splice: Sendable, Equatable {
-        /// Salto de volumen (dB) del último compás de A al primero de B.
+        /// Volume jump (dB) from the last bar of A to the first of B.
         public var db: Double
-        /// Cambio de la parte de graves (< 150 Hz): 0,4 = un 40 % más.
+        /// Change in the low-end share (< 150 Hz): 0.4 = 40 % more.
         public var bass: Double
     }
 
-    /// Pesos de tonalidad, energía, pistas, timbre e historia. El empalme, si lo hay, se lleva el 15 %.
+    /// Weights of key, energy, tracks, timbre and history. The splice, if any, takes 15 %.
     static let weights = [0.25, 0.20, 0.20, 0.20, 0.15]
     static let spliceWeight = 0.15
 
-    /// Energía de un paisaje: cada pista cuenta 1 más su densidad (en escala log).
+    /// Energy of a landscape: each track counts 1 plus its density (on a log scale).
     public static func energy(_ s: Landscape) -> Double {
         s.parts.compactMap { $0 }.reduce(0) { $0 + 1 + log2(1 + max(0, $1.density ?? 1)) }
     }
 
-    /// La energía en niveles de 0 a 10, como el «Energy Level» de Mixed In Key: 8 pistas con
-    /// densidad 1 (un ataque por tiempo) son un 10.
+    /// The energy in levels from 0 to 10, like Mixed In Key's "Energy Level": 8 tracks with
+    /// density 1 (one onset per beat) make a 10.
     public static func level(_ s: Landscape) -> Double { min(10, energy(s) / 16 * 10) }
 
     public static func changed(_ a: Landscape, _ b: Landscape) -> Int {
@@ -117,7 +117,7 @@ public enum LandscapeScore {
         var facts = [Int](repeating: RemoteLandscapes.Fact.none, count: RemoteLandscapes.Fact.allCases.count)
         func set(_ f: RemoteLandscapes.Fact, _ v: Int) { facts[f.rawValue] = v }
 
-        // Tonalidad. Sin nada tonal en uno de los dos (solo batería), no choca nada.
+        // Key. With nothing tonal in one of the two (drums only), nothing clashes.
         func tonal(_ s: Landscape) -> Bool {
             s.parts.compactMap { $0 }.contains { p in features(p.path)?.tonal ?? true }
         }
@@ -136,7 +136,7 @@ public enum LandscapeScore {
             set(.keyRelation, 4)
         }
 
-        // Energía: ni plano ni brusco. Lo bueno, subir o bajar uno o dos niveles de 10.
+        // Energy: neither flat nor abrupt. The good thing is to go up or down one or two levels of 10.
         let la = level(a), lb = level(b)
         let d = abs(lb - la)
         let energyTerm: Double
@@ -149,12 +149,12 @@ public enum LandscapeScore {
         set(.energy, Int((la * 10).rounded()))
         set(.energyTo, Int((lb * 10).rounded()))
 
-        // Pistas que cambian: una o dos, lo suave; muchas a la vez, un corte.
+        // Tracks that change: one or two is smooth; many at once, a cut.
         let n = changed(a, b)
         let tracksTerm = [0.3, 0.95, 1, 0.85, 0.65, 0.45, 0.3, 0.2, 0.15][min(8, n)]
         set(.changed, n)
 
-        // Timbre: en las pistas que cambian de un clip a otro, cuánto se parecen; las que siguen igual, continuidad.
+        // Timbre: on tracks that go from one clip to another, how similar they are; unchanged ones, continuity.
         var same = 0, both = 0, cont = 0.0
         for (pa, pb) in zip(a.parts, b.parts) {
             guard let pa, let pb else { continue }
@@ -171,7 +171,7 @@ public enum LandscapeScore {
             timbreTerm = same > 0 ? 0.8 : 0.5
         }
 
-        // Historia: vivida y estrellas.
+        // History: lived and stars.
         var history = 0.5 + 0.3 * Double(lived) / Double(lived + 1)
         let stars = [a.starValue, b.starValue].compactMap { $0 }
         if !stars.isEmpty {
@@ -197,9 +197,9 @@ public enum LandscapeScore {
                       facts: facts)
     }
 
-    // MARK: - Empalme de audio
+    // MARK: - Audio splice
 
-    /// Un clip del empalme y su ganancia en la mezcla.
+    /// One clip of the splice and its gain in the mix.
     public struct Voice: @unchecked Sendable {
         public var clip: ClipBuffer
         public var gain: Float
@@ -209,8 +209,8 @@ public enum LandscapeScore {
         }
     }
 
-    /// Mezcla en mono el último compás de A y el primero de B (al tempo de la sesión) y compara
-    /// volumen y graves. Fuera del hilo principal: son unos pocos millones de sumas.
+    /// Mixes to mono the last bar of A and the first of B (at session tempo) and compares
+    /// volume and low end. Off the main thread: it's a few million additions.
     public static func measureSplice(a: [Voice], b: [Voice], bpm: Double, sampleRate sr: Double) -> Splice? {
         let bar = Int((4 * 60 / bpm * sr).rounded())
         guard bar > 0, !a.isEmpty, !b.isEmpty else { return nil }
@@ -218,7 +218,7 @@ public enum LandscapeScore {
             var out = [Float](repeating: 0, count: bar)
             for v in voices {
                 let c = v.clip
-                // Cuántas muestras del clip por muestra de salida (varispeed si se renderizó a otro tempo).
+                // How many clip samples per output sample (varispeed if rendered at another tempo).
                 let perBeat = c.isLoop && c.beats > 0 ? Double(c.frames) / c.beats : 60 / max(1, c.renderedBpm) * sr
                 let rate = perBeat / (60 / bpm * sr)
                 let span = Double(bar) * rate
@@ -237,7 +237,7 @@ public enum LandscapeScore {
             return out
         }
         func measure(_ x: [Float]) -> (rms: Double, bass: Double) {
-            // Paso bajo de un polo a 150 Hz para los graves.
+            // One-pole low-pass at 150 Hz for the low end.
             let k = Float(1 - exp(-2 * Double.pi * 150 / sr))
             var lp: Float = 0, sum = 0.0, low = 0.0
             for s in x {
@@ -249,63 +249,63 @@ public enum LandscapeScore {
         }
         let ma = measure(mix(a, last: true)), mb = measure(mix(b, last: false))
         guard ma.rms > 1e-5, mb.rms > 1e-5 else { return nil }
-        // Graves: parte de la energía bajo 150 Hz, relativa (con suelo: sin graves en A, entrar un bajo cuenta mucho).
+        // Low end: share of energy below 150 Hz, relative (with a floor: none in A, a bass coming in counts a lot).
         return Splice(db: 20 * log10(mb.rms / ma.rms), bass: (mb.bass - ma.bass) / max(ma.bass, 0.05))
     }
 }
 
-// MARK: - Lo que guarda los paisajes
+// MARK: - What saves the landscapes
 
-/// PAISAJES: conforme se compone, guarda una foto de lo que suena cuando cambia y se mantiene
-/// `holdBars` compases (sin duplicar uno que ya existe), y siempre al aplicar una sugerencia y
-/// al poner estrellas. Apunta también de cuál a cuál se pasó.
+/// LANDSCAPES: as you compose, saves a snapshot of what plays when it changes and holds for
+/// `holdBars` bars (without duplicating an existing one), and always when applying a suggestion and
+/// when giving stars. It also notes from which one to which it went.
 ///
-/// Vive en la sesión (`session.scapes`): vale igual en el Mac y en el iPad Autónomo. Se guarda
-/// por sesión en Application Support/LoopGrid/Paisajes/<sesión>.json, no junto a la sesión: esa
-/// carpeta se vigila (todo .json sale en el menú) y el iPad la copia y la pisa.
+/// Lives in the session (`session.scapes`): works the same on the Mac and on the Standalone iPad. Saved
+/// per session in Application Support/LoopGrid/Paisajes/<sesión>.json, not next to the session: that
+/// folder is watched (every .json shows up in the menu) and the iPad copies and overwrites it.
 public final class LandscapeRecorder: ObservableObject {
-    /// Compases que tiene que sonar algo igual para guardarlo.
+    /// Bars something has to play unchanged to be saved.
     public static let holdBars = 4
     public static let maxScapes = 150
-    /// Transiciones posibles (sin vivir) que se enseñan por paisaje.
+    /// Possible transitions (not yet lived) shown per landscape.
     static let possiblePerScape = 2
 
     @Published public private(set) var scapes: [Landscape] = []
     @Published public private(set) var moves: [LandscapeMove] = []
-    /// El actual: el último que sonó o el que se acaba de lanzar.
+    /// The current one: the last that played or the one just launched.
     @Published public private(set) var current: Int?
-    /// Lo que suena es justo el paisaje actual.
+    /// What's playing is exactly the current landscape.
     @Published public private(set) var sounding = false
-    /// Sesión de los paisajes (nil: sin guardar en disco).
+    /// Session of the landscapes (nil: don't save to disk).
     public private(set) var name: String?
-    /// Las pruebas y las capturas no escriben nada.
+    /// Tests and screenshots write nothing.
     public var persist = true
-    /// Una canción sin paisajes los estrena hechos (`LandscapePrep.swift`), en cuanto sus clips están listos.
+    /// A song with no landscapes gets ready-made ones (`LandscapePrep.swift`), once its clips are ready.
     public var prepares = false
-    /// Con estos paisajes o más, la canción ya tiene los suyos.
+    /// With this many landscapes or more, the song already has its own.
     static let enoughScapes = 4
-    /// Ya se prepararon una vez: si se borran, no vuelven.
+    /// They were already prepared once: if deleted, they don't come back.
     private var prepared = false
     private var prepWait = 0
     private var prepDeadline: Date?
 
-    /// Carpeta de los paisajes. Las pruebas la cambian a una temporal.
+    /// Landscapes folder. Tests change it to a temporary one.
     nonisolated(unsafe) public static var directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LoopGrid/Paisajes", isDirectory: true)
 
     private unowned let session: SessionController
-    /// TRAVESÍA: el camino de un paisaje a otro, y quien lo toca.
+    /// JOURNEY: the path from one landscape to another, and who plays it.
     public private(set) lazy var travel = Traveler(session: session, recorder: self)
     private var subscription: AnyCancellable?
     private var nextID = 1
-    /// Lo que suena ahora (rutas tal cual) y desde qué tiempo.
+    /// What's playing now (paths as is) and since which beat.
     private var lastSig: [String?] = Array(repeating: nil, count: SessionController.tracks)
     private var since = 0.0
     private var savedThisSig = false
-    /// El último que sonó de verdad (para las transiciones). Se corta al parar el transporte.
+    /// The last one that really played (for transitions). Cut off when the transport stops.
     private var committed: Int?
-    /// Tras aplicar una sugerencia, lanzar un paisaje o poner estrellas: lo siguiente que suene
-    /// (distinto de `forceFrom`) se guarda sin esperar.
+    /// After applying a suggestion, launching a landscape or giving stars: the next thing that plays
+    /// (different from `forceFrom`) is saved without waiting.
     private var forceFrom: [String?]?
     private var forceUntil = 0.0
     private var forceSource = "sugerencia"
@@ -321,19 +321,19 @@ public final class LandscapeRecorder: ObservableObject {
         subscription = objectWillChange.sink { [unowned session] _ in session.objectWillChange.send() }
     }
 
-    // MARK: - Sesión
+    // MARK: - Session
 
-    /// Paisajes de otra sesión: guarda los de la que había y lee los de esta (`fresh`: sin leer
-    /// nada, para una sesión nueva).
+    /// Landscapes of another session: saves those of the previous one and reads this one's (`fresh`: reading
+    /// nothing, for a new session).
     public func open(_ name: String?, fresh: Bool = false) {
         flush()
         travel.reset()
         session.generator.reset()
         self.name = name
-        let book = fresh ? nil : name.flatMap { Self.read(Self.url($0)) }
+        let book = fresh ? nil : name.flatMap { Self.read(Self.url($0)) ?? ($0 == "Untitled" ? Self.read(Self.url("Sin título")) : nil) }
         scapes = book?.scapes ?? []
         moves = book?.moves ?? []
-        // Una sesión nueva se llena a mano: no se le inventa nada. Con uno o dos tuyos, se añaden detrás.
+        // A new session is filled by hand: nothing is invented. With one or two of yours, they're added after.
         prepared = fresh || book?.prepared == true || scapes.count >= Self.enoughScapes
         prepDeadline = nil
         nextID = max(book?.nextID ?? 1, (scapes.map(\.id).max() ?? 0) + 1)
@@ -346,10 +346,10 @@ public final class LandscapeRecorder: ObservableObject {
         splices = [:]
         measuring = []
         invalidate()
-        trace("scapes", "paisajes de la sesión", ["name": name ?? "-", "scapes": scapes.count, "moves": moves.count])
+        trace("scapes", "landscapes of the session", ["name": name ?? "-", "scapes": scapes.count, "moves": moves.count])
     }
 
-    /// La misma sesión con otro nombre (guardar como): siguen los mismos paisajes.
+    /// The same session under another name (save as): the same landscapes carry on.
     public func rename(_ newName: String) {
         guard newName != name else { return }
         if name == nil { open(newName); return }
@@ -357,9 +357,9 @@ public final class LandscapeRecorder: ObservableObject {
         scheduleSave()
     }
 
-    // MARK: - Cuándo se guarda
+    // MARK: - When it saves
 
-    /// Cada `pump()` de la sesión.
+    /// Every `pump()` of the session.
     func tick(now: Double, playing: Bool) {
         travel.tick(now: now, transport: playing)
         if prepares, !prepared { prepareIfReady() }
@@ -380,7 +380,7 @@ public final class LandscapeRecorder: ObservableObject {
             updateSounding()
         }
         guard sig.contains(where: { $0 != nil }) else { return }
-        // Durante una travesía no se guardan los pasos: son de paso.
+        // During a journey the steps aren't saved: they're just passing.
         if travel.playing { savedThisSig = true; return }
         if let from = forceFrom {
             if now > forceUntil { forceFrom = nil } else if sig != from {
@@ -394,10 +394,10 @@ public final class LandscapeRecorder: ObservableObject {
         }
     }
 
-    /// Espera a que carguen los clips y a que estén medidos (como mucho 8 s: sin medir también vale).
+    /// Waits for the clips to load and be measured (8 s at most: unmeasured is fine too).
     private func prepareIfReady() {
         prepWait += 1
-        guard prepWait % 10 == 0, !session.isBusy, name != nil, name != "Sin título" else { return }
+        guard prepWait % 10 == 0, !session.isBusy, name != nil, name != "Untitled" else { return }
         let ready = (0..<SessionController.tracks).flatMap { t in (0..<SessionController.scenes).map { session.slot(SlotID(track: t, scene: $0)) } }
             .filter { $0.status == .ready }
         guard ready.count >= LandscapeGenerator.prepClips else { return }
@@ -409,7 +409,7 @@ public final class LandscapeRecorder: ObservableObject {
         prepareNow()
     }
 
-    /// Prepara los paisajes de la canción y sus pasos, y los guarda. Devuelve cuántos.
+    /// Prepares the song's landscapes and their steps, and saves them. Returns how many.
     @discardableResult
     public func prepareNow() -> Int {
         prepared = true
@@ -423,18 +423,18 @@ public final class LandscapeRecorder: ObservableObject {
             number[s.id] = new.id
             scapes.append(new)
         }
-        // `count` 0: un paso preparado, que aún no se ha tocado.
+        // `count` 0: a prepared step, not yet played.
         for m in p.steps {
             guard let a = number[m.from], let b = number[m.to], a != b, !moves.contains(where: { $0.from == a && $0.to == b }) else { continue }
             moves.append(LandscapeMove(from: a, to: b, count: 0, last: Date()))
         }
-        trace("scapes", "paisajes preparados", ["name": name ?? "-", "scapes": p.scapes.count, "steps": p.steps.count, "ms": Int(Date().timeIntervalSince(t0) * 1000)])
+        trace("scapes", "landscapes prepared", ["name": name ?? "-", "scapes": p.scapes.count, "steps": p.steps.count, "ms": Int(Date().timeIntervalSince(t0) * 1000)])
         changed()
         return p.scapes.count
     }
 
-    /// Al aplicar una sugerencia: se guarda lo de antes (si ha sonado al menos un compás) y lo
-    /// que salga de ella en cuanto suene.
+    /// When applying a suggestion: saves what was before (if it played at least a bar) and what
+    /// comes out of it as soon as it plays.
     func suggestionApplied() {
         let now = session.live.beat
         if session.transportPlaying, lastSig.contains(where: { $0 != nil }), !savedThisSig, now - since >= 4 {
@@ -445,7 +445,7 @@ public final class LandscapeRecorder: ObservableObject {
         forceSource = "sugerencia"
     }
 
-    /// Estrellas de AUTO para lo que suena: se guarda ya y se le apuntan.
+    /// AUTO stars for what's playing: saved right away and noted on it.
     public func rated(_ stars: Int) {
         guard lastSig.contains(where: { $0 != nil }) else { return }
         if !savedThisSig { save(lastSig, source: "estrellas") }
@@ -461,7 +461,7 @@ public final class LandscapeRecorder: ObservableObject {
     private static func nfc(_ sig: [String?]) -> [String?] { sig.map { $0?.precomposedStringWithCanonicalMapping } }
     private static func keys(_ sig: [String?]) -> [String?] { sig.map { $0.map(sampleKey) } }
 
-    /// Guarda lo que suena (o cuenta una vez más el que ya existía) y la transición desde el anterior.
+    /// Saves what's playing (or counts the existing one once more) and the transition from the previous one.
     private func save(_ sig: [String?], source: String) {
         savedThisSig = true
         let key = Self.nfc(sig)
@@ -487,7 +487,7 @@ public final class LandscapeRecorder: ObservableObject {
             scapes.append(s)
             id = s.id
             prune()
-            trace("scapes", "paisaje nuevo", ["id": id, "source": source, "tracks": s.trackCount,
+            trace("scapes", "new landscape", ["id": id, "source": source, "tracks": s.trackCount,
                                               "clips": parts.compactMap { $0?.name }])
         }
         if let from = committed, from != id { addMove(from, id) }
@@ -504,10 +504,10 @@ public final class LandscapeRecorder: ObservableObject {
         } else {
             moves.append(LandscapeMove(from: from, to: to, count: 1, last: Date()))
         }
-        trace("scapes", "transición", ["from": from, "to": to])
+        trace("scapes", "transition", ["from": from, "to": to])
     }
 
-    /// Por encima del tope se olvidan los más viejos que no son de los mejores.
+    /// Above the cap the oldest ones that aren't among the best are forgotten.
     private func prune() {
         while scapes.count > Self.maxScapes {
             guard let i = scapes.firstIndex(where: { !$0.isBest && $0.id != current }) else { break }
@@ -521,7 +521,7 @@ public final class LandscapeRecorder: ObservableObject {
         if now != sounding { sounding = now }
     }
 
-    // MARK: - Órdenes
+    // MARK: - Commands
 
     /// `param("scape/…")`.
     public func handle(_ path: [String], value: Double) {
@@ -532,12 +532,12 @@ public final class LandscapeRecorder: ObservableObject {
         case "star": toggleStar(id)
         case "forget": forget(id)
         case "travel": travel.handle(path.count > 1 ? path[1] : "", value: value)
-        default: trace("remote", "parámetro de paisajes sin destino", ["target": path.joined(separator: "/")])
+        default: trace("remote", "landscape parameter with no target", ["target": path.joined(separator: "/")])
         }
     }
 
-    /// El mismo sample aunque cambie de carpeta o llegue del hub en FLAC: «x.wav», «…/Hub/…/x.wav»
-    /// y «x.wav.flac» son el mismo. Los paisajes guardados antes del cambio siguen sirviendo.
+    /// The same sample even if it changes folder or comes from the hub as FLAC: «x.wav», «…/Hub/…/x.wav»
+    /// and «x.wav.flac» are the same. Landscapes saved before the change keep working.
     public static func sampleKey(_ path: String) -> String {
         var name = (path as NSString).lastPathComponent.precomposedStringWithCanonicalMapping
         let bare = (name as NSString).deletingPathExtension
@@ -545,7 +545,7 @@ public final class LandscapeRecorder: ObservableObject {
         return name.lowercased()
     }
 
-    /// Escena de cada pista donde está ahora el clip del paisaje: -1 callada, -2 ya no está.
+    /// Scene of each track where the landscape's clip is now: -1 silent, -2 it's gone.
     public func scenes(_ s: Landscape) -> [Int] {
         (0..<SessionController.tracks).map { t in
             guard let p = s.parts[t]?.path else { return -1 }
@@ -557,25 +557,25 @@ public final class LandscapeRecorder: ObservableObject {
         }
     }
 
-    /// Lanza el paisaje cuantizado, como una escena: sus clips y parar las demás pistas, en una sola orden.
+    /// Launches the landscape quantized, like a scene: its clips and stop the other tracks, in one command.
     @discardableResult
     public func launch(_ id: Int) -> Bool {
         guard let s = scapes.first(where: { $0.id == id }) else { return false }
         return launch(s)
     }
 
-    /// Lo mismo con uno que aún no está guardado (los generados llevan id negativo).
+    /// The same with one not yet saved (generated ones have a negative id).
     @discardableResult
     func launch(_ s: Landscape) -> Bool {
         let id = s.id
-        // Lanzar a mano corta la travesía (o el morphing) que estuviera sonando.
+        // Launching by hand cuts off the journey (or morphing) that was playing.
         if travel.playing { travel.stop() }
         let at = scenes(s)
         var entries: [SceneBatch.Entry] = []
         for t in 0..<SessionController.tracks {
             let sc = at[t]
             if sc >= 0, session.slot(SlotID(track: t, scene: sc)).status == .ready, let clip = session.clipBuffer(SlotID(track: t, scene: sc)) {
-                // Lo que ya suena igual sigue sin cortarse.
+                // What already plays the same carries on without a cut.
                 if session.keepsPlaying(t, sc) { continue }
                 entries.append(.init(track: t, slot: sc, clip: clip))
             } else if session.playingSlot[t] != nil || (session.queuedSlot[t] ?? -1) >= 0 {
@@ -583,11 +583,11 @@ public final class LandscapeRecorder: ObservableObject {
             }
         }
         guard at.contains(where: { $0 >= 0 }) else {
-            trace("warn", "paisaje sin clips en la sesión", ["id": id])
+            trace("warn", "landscape with no clips in the session", ["id": id])
             return false
         }
-        trace("ui", "lanzar paisaje", ["id": id, "entries": entries.count])
-        // Al compás de la canción: como mínimo, en el compás siguiente (4 tiempos).
+        trace("ui", "launch landscape", ["id": id, "entries": entries.count])
+        // On the song's bar: at the earliest, on the next bar (4 beats).
         if !entries.isEmpty { session.mixer.send(.launchScene(SceneBatch(scene: -1, entries: entries, minQuantum: 4))) }
         forceFrom = lastSig
         forceUntil = session.live.beat + 32
@@ -597,7 +597,7 @@ public final class LandscapeRecorder: ObservableObject {
         return true
     }
 
-    /// Guarda uno generado, sin que haya sonado. Devuelve su número (el que ya tenía, si existe igual).
+    /// Saves a generated one that hasn't played. Returns its number (the one it had, if an equal exists).
     @discardableResult
     public func adopt(_ s: Landscape) -> Int {
         if let i = scapes.first(where: { $0.keySignature == s.keySignature }) { return i.id }
@@ -608,15 +608,15 @@ public final class LandscapeRecorder: ObservableObject {
         nextID += 1
         scapes.append(new)
         prune()
-        trace("scapes", "paisaje generado guardado", ["id": new.id, "tracks": new.trackCount])
+        trace("scapes", "generated landscape saved", ["id": new.id, "tracks": new.trackCount])
         changed()
         return new.id
     }
 
-    /// MORPHING: hasta el paisaje con fundido cruzado. Si se parece a lo que suena (cambian 2 pistas
-    /// o menos y la nota del paso es 75 o más), un solo fundido cruzado; si no, una TRAVESÍA con
-    /// intermedios y fundido cruzado en cada paso (`Traveler.morphBars` compases por paso). Parado,
-    /// sin nada sonando o con clips que ya no están: como lanzarlo.
+    /// MORPHING: to the landscape with a crossfade. If it resembles what plays (2 tracks or fewer
+    /// change and the step score is 75 or more), a single crossfade; if not, a JOURNEY with
+    /// in-betweens and a crossfade at each step (`Traveler.morphBars` bars per step). Stopped,
+    /// with nothing playing or with clips that are gone: same as launching it.
     @discardableResult
     public func morph(_ id: Int) -> Bool {
         guard let b = scapes.first(where: { $0.id == id }) else { return false }
@@ -647,12 +647,12 @@ public final class LandscapeRecorder: ObservableObject {
         return true
     }
 
-    /// MORPHING: «se parece» si cambian como mucho estas pistas y la nota del paso llega a esta.
+    /// MORPHING: "resembles" if at most this many tracks change and the step score reaches this.
     public static let morphNearTracks = 2
     public static let morphNearScore = 75
 
-    /// Lo que suena ahora como paisaje: el actual si suena tal cual; si no (a medias de un morphing,
-    /// o algo que aún no se ha guardado), uno de paso con id negativo.
+    /// What plays now as a landscape: the current one if it plays as is; if not (halfway through a morph,
+    /// or something not yet saved), a temporary one with a negative id.
     private func soundingScape() -> Landscape {
         if sounding, !travel.playing, let c = current, let s = scapes.first(where: { $0.id == c }) { return s }
         var parts: [Landscape.Part?] = []
@@ -670,7 +670,7 @@ public final class LandscapeRecorder: ObservableObject {
     public func toggleStar(_ id: Int) {
         guard let i = scapes.firstIndex(where: { $0.id == id }) else { return }
         scapes[i].favorite.toggle()
-        trace("scapes", "estrella a mano", ["id": id, "on": scapes[i].favorite])
+        trace("scapes", "starred by hand", ["id": id, "on": scapes[i].favorite])
         changed()
     }
 
@@ -683,7 +683,7 @@ public final class LandscapeRecorder: ObservableObject {
         changed()
     }
 
-    /// Para las pruebas y las capturas: estos paisajes y transiciones en lugar de los que hay.
+    /// For tests and screenshots: these landscapes and transitions instead of the existing ones.
     public func replaceForTesting(scapes list: [Landscape], moves m: [LandscapeMove]) {
         scapes = list
         moves = m
@@ -694,7 +694,7 @@ public final class LandscapeRecorder: ObservableObject {
         travel.scapesChanged()
     }
 
-    /// Para las pruebas y las capturas: guarda ya lo que suena.
+    /// For tests and screenshots: saves what's playing right away.
     public func captureNow(source: String = "mano") {
         let sig = signatureNow()
         guard sig.contains(where: { $0 != nil }) else { return }
@@ -708,9 +708,9 @@ public final class LandscapeRecorder: ObservableObject {
         travel.scapesChanged()
     }
 
-    /// Fin de una travesía: el destino pasa a ser el actual, sin apuntar una transición vivida.
+    /// End of a journey: the destination becomes the current one, without noting a lived transition.
     func arrived(at reached: Int?) {
-        // Los generados que aún no se han guardado llevan id negativo.
+        // Generated ones not yet saved have a negative id.
         let id = reached.flatMap { $0 >= 0 ? $0 : nil }
         current = id
         committed = id
@@ -720,9 +720,9 @@ public final class LandscapeRecorder: ObservableObject {
         updateSounding()
     }
 
-    /// La nota de pasar de un paisaje a otro con todo lo que se sabe (vividas, empalmes medidos),
-    /// con los datos de los samples copiados: se puede usar fuera del hilo principal.
-    /// `also`: paisajes que aún no están guardados (los generados).
+    /// The score for going from one landscape to another with all that's known (lived, measured splices),
+    /// with the sample data copied: it can be used off the main thread.
+    /// `also`: landscapes not yet saved (the generated ones).
     public func scorer(also: [Landscape] = []) -> @Sendable (Landscape, Landscape) -> Int {
         var feats: [String: SampleFeatures] = [:]
         for s in scapes + also {
@@ -741,13 +741,13 @@ public final class LandscapeRecorder: ObservableObject {
 
     private func invalidate() { links = nil }
 
-    // MARK: - Lo que viaja al iPad
+    // MARK: - What travels to the iPad
 
     public var remote: RemoteLandscapes {
         let list = scapes.map { s in
             RemoteLandscapes.Scape(id: s.id, number: s.id, scenes: scenes(s), stars: s.stars, favorite: s.favorite ? true : nil,
                                    bpm: s.bpm, key: s.key, fx: s.fx == 0 ? nil : s.fx,
-                                   energy: Int((LandscapeScore.level(s) * 10).rounded()), title: s.title)
+                                   energy: Int((LandscapeScore.level(s) * 10).rounded()), title: s.title.map(EnglishNames.track))
         }
         return RemoteLandscapes(scapes: list, links: currentLinks(), current: current, sounding: sounding, travel: travel.remote,
                                 canMorph: true)
@@ -755,8 +755,8 @@ public final class LandscapeRecorder: ObservableObject {
 
     func features(_ path: String) -> SampleFeatures? { session.suggest.features(path) }
 
-    /// Las transiciones con su nota: las vividas y, por cada paisaje, las dos mejores posibles con
-    /// otro cercano (que cambien 4 pistas o menos). Se recalculan solo si algo cambia.
+    /// The transitions with their score: the lived ones and, per landscape, the two best possible with
+    /// another nearby (changing 4 tracks or fewer). Recomputed only if something changes.
     public func currentLinks() -> [RemoteLandscapes.Link] {
         let known = scapes.reduce(0) { n, s in n + s.parts.compactMap { $0 }.filter { features($0.path) != nil }.count }
         if let links, known == linksFeatures { return links }
@@ -779,7 +779,7 @@ public final class LandscapeRecorder: ObservableObject {
             for (j, b) in scapes.enumerated() where j != i {
                 let pair = "\(min(a.id, b.id))-\(max(a.id, b.id))"
                 guard !paired.contains(pair), LandscapeScore.changed(a, b) <= 4 else { continue }
-                // En el orden en que salieron.
+                // In the order they came out.
                 best.append(i < j ? link(a, b, lived: 0) : link(b, a, lived: 0))
             }
             for l in best.sorted(by: { $0.score > $1.score }).prefix(Self.possiblePerScape) {
@@ -788,13 +788,13 @@ public final class LandscapeRecorder: ObservableObject {
         }
         out += possible.values.sorted { ($0.a, $0.b) < ($1.a, $1.b) }
         links = out
-        // En las pruebas se mide en línea: la lista ya sale con el empalme.
+        // In tests it's measured inline: the list already comes with the splice.
         if measureSplices(out) { return currentLinks() }
         return out
     }
 
-    /// El empalme de audio de cada transición, en segundo plano (o en línea en las pruebas: entonces
-    /// devuelve true si ha medido algo).
+    /// Each transition's audio splice, in the background (or inline in tests: then
+    /// it returns true if it measured something).
     @discardableResult
     private func measureSplices(_ list: [RemoteLandscapes.Link]) -> Bool {
         let byID = Dictionary(uniqueKeysWithValues: scapes.map { ($0.id, $0) })
@@ -812,7 +812,7 @@ public final class LandscapeRecorder: ObservableObject {
         let work = { jobs.map { ($0.0, LandscapeScore.measureSplice(a: $0.1, b: $0.2, bpm: bpm, sampleRate: sr)) } }
         let store: ([(String, LandscapeScore.Splice?)]) -> Void = { [weak self] results in
             guard let self else { return }
-            // Lo medido se queda en `measuring`: sin audio que medir (mudo), no se vuelve a intentar.
+            // What's measured stays in `measuring`: with no audio to measure (muted), it isn't retried.
             for (k, s) in results { if let s { splices[k] = s } }
             links = nil
             objectWillChange.send()
@@ -837,7 +837,7 @@ public final class LandscapeRecorder: ObservableObject {
         }
     }
 
-    // MARK: - Disco
+    // MARK: - Disk
 
     struct Book: Codable {
         var version = 1
@@ -866,7 +866,7 @@ public final class LandscapeRecorder: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
     }
 
-    /// Escribe ya lo pendiente (fuera del hilo principal).
+    /// Writes what's pending now (off the main thread).
     public func flush() {
         saveItem?.cancel()
         saveItem = nil
@@ -883,6 +883,6 @@ public final class LandscapeRecorder: ObservableObject {
         }
     }
 
-    /// Para las pruebas: espera a que acaben las escrituras.
+    /// For tests: waits for the writes to finish.
     public static func waitWrites() { queue.sync {} }
 }

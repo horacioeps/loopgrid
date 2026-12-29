@@ -1,42 +1,42 @@
 import Foundation
 import LoopGridRemote
 
-// MARK: - La búsqueda del camino
+// MARK: - The path search
 
-/// TRAVESÍA: el camino de paisajes de A a B, buscado como el estado de transición de una
-/// reacción (NEB en ORCA). Cada transición tiene una «dificultad» = 100 − su nota; el camino
-/// bueno es el que tiene la peor dificultad más baja (la barrera, minimax) y, a igualdad, la suma
-/// más baja. Los nodos son A, B, los paisajes que ya existen y los intermedios que salen de
-/// cambiar una pista cada vez de A hacia B (todas las combinaciones: con 8 pistas distintas, 254).
+/// JOURNEY: the path of landscapes from A to B, searched like the transition state of a
+/// reaction (NEB in ORCA). Each transition has a “difficulty” = 100 − its score; the good
+/// path is the one whose worst difficulty is lowest (the barrier, minimax) and, on a tie, the lowest
+/// sum. The nodes are A, B, the existing landscapes and the intermediates obtained by
+/// changing one track at a time from A towards B (all combinations: with 8 different tracks, 254).
 public enum TravelSearch {
     public struct Result: Sendable, Equatable {
-        /// De A a B. Los intermedios nuevos llevan id negativo.
+        /// From A to B. New intermediates have a negative id.
         public var path: [Landscape]
-        /// `scores[i]`: nota de `path[i-1]` → `path[i]`; `scores[0]` = -1.
+        /// `scores[i]`: score of `path[i-1]` → `path[i]`; `scores[0]` = -1.
         public var scores: [Int]
-        /// Nota del salto directo A → B.
+        /// Score of the direct jump A → B.
         public var direct: Int
-        /// Índice del paso más duro (el estado de transición, ‡). 0 si A y B son el mismo.
+        /// Index of the hardest step (the transition state, ‡). 0 if A and B are the same.
         public var barrier: Int
-        /// Nodos que se han tenido en cuenta (para las trazas y las pruebas).
+        /// Nodes taken into account (for the traces and tests).
         public var nodes: Int
         public var barrierScore: Int { scores.indices.contains(barrier) && barrier > 0 ? scores[barrier] : 100 }
         public var generated: Int { path.filter { $0.id < 0 }.count }
     }
 
-    /// Cuántos puntos de barrera se pueden ceder, con intensidad 1, para pasar por más energía.
+    /// How many barrier points can be given up, at intensity 1, to go through more energy.
     static let maxTolerance = 8.0
 
-    /// `score(x, y)`: nota 0-100 de pasar de x a y. `intensity` 0-1: con 0, lo más corto que tenga
-    /// la mejor barrera; con más, se aceptan unos puntos más de barrera (nunca peor que el salto
-    /// directo) para subir por el camino a un paisaje con más energía (con 1, la más alta).
+    /// `score(x, y)`: score 0-100 of going from x to y. `intensity` 0-1: at 0, the shortest with
+    /// the best barrier; with more, a few more barrier points are accepted (never worse than the direct
+    /// jump) to climb along the way to a landscape with more energy (at 1, the highest).
     public static func find(from a: Landscape, to b: Landscape, among: [Landscape], intensity: Double,
                             score: (Landscape, Landscape) -> Int) -> Result {
         let sigA = a.signature, sigB = b.signature
         if sigA == sigB { return Result(path: [a], scores: [-1], direct: 100, barrier: 0, nodes: 1) }
         let intensity = max(0, min(1, intensity))
 
-        // Nodos: A, los que ya existen (por id, sin repetir), los intermedios y B.
+        // Nodes: A, the existing ones (by id, without repeats), the intermediates and B.
         var seen: Set<[String?]> = [sigA, sigB]
         var nodes: [Landscape] = [a]
         for s in among.sorted(by: { $0.id < $1.id }) where s.id != a.id && s.id != b.id && !seen.contains(s.signature) {
@@ -52,7 +52,7 @@ public enum TravelSearch {
                 let sig = parts.map { $0?.path }
                 guard !seen.contains(sig), parts.contains(where: { $0 != nil }) else { continue }
                 seen.insert(sig)
-                // Tonalidad: la del lado del que viene la mayoría de lo que cambia.
+                // Key: that of the side most of the changes come from.
                 let fromB = mask.nonzeroBitCount * 2 >= diff.count
                 nodes.append(Landscape(id: -mask, parts: parts, bpm: a.bpm, key: fromB ? b.key : a.key, fx: 0, stars: 0,
                                        favorite: false, first: a.first, seen: 0, source: "travesía"))
@@ -81,8 +81,8 @@ public enum TravelSearch {
             return s
         }
 
-        // 1. La mejor barrera posible (camino minimax: Dijkstra con «máximo» en vez de «suma»),
-        // desde A hacia todos y desde todos hacia B.
+        // 1. The best possible barrier (minimax path: Dijkstra with “max” instead of “sum”),
+        // from A to all and from all to B.
         func bottleneck(fromA: Bool) -> [Int] {
             var best = [Int](repeating: .max, count: n)
             var done = [Bool](repeating: false, count: n)
@@ -105,8 +105,8 @@ public enum TravelSearch {
         let optimal = fromA[target] == .max ? 100 - direct : fromA[target]
         let limit = min(100 - direct, optimal + Int((intensity * maxTolerance).rounded()))
 
-        // 2. Entre los caminos que no pasan de esa barrera, el de menor suma: dificultad de cada
-        // paso + un peaje por paso (más corto con poca intensidad).
+        // 2. Among the paths not exceeding that barrier, the one with the lowest sum: difficulty of each
+        // step + a toll per step (shorter at low intensity).
         let stepToll = Int(((1 - intensity) * 14 + 3).rounded())
         func cheapest(_ s: Int, _ t: Int) -> [Int]? {
             var dist = [Int](repeating: .max, count: n)
@@ -135,8 +135,8 @@ public enum TravelSearch {
         }
         var idx = cheapest(0, target) ?? [0, target]
 
-        // 3. Intensidad: un rodeo por un paisaje con más energía (la cima del camino), sin pasar de
-        // la barrera permitida. Con 1, la cima más alta posible; con 0,5, a medio camino.
+        // 3. Intensity: a detour through a landscape with more energy (the path's summit), without exceeding
+        // the allowed barrier. At 1, the highest possible summit; at 0.5, halfway.
         if intensity > 0.05 {
             let toB = bottleneck(fromA: false)
             let ends = max(levels[0], levels[target])
@@ -150,18 +150,18 @@ public enum TravelSearch {
         let path = idx.map { nodes[$0] }
         var scores = [-1]
         for i in 1..<idx.count { scores.append(cached(idx[i - 1], idx[i])) }
-        // El paso más duro: la nota más baja (a igualdad, el primero).
+        // The hardest step: the lowest score (on a tie, the first).
         var barrier = 1
         for i in 1..<scores.count where scores[i] < scores[barrier] { barrier = i }
         return Result(path: path, scores: scores, direct: direct, barrier: barrier, nodes: n)
     }
 }
 
-// MARK: - Tocarla
+// MARK: - Playing it
 
-/// Toca una TRAVESÍA en el motor con lo que ya hay: lanzamientos cuantizados, volumen de pista
-/// y el filtro de la pista (mandos del mezclador, que ya los suaviza). Nada nuevo en el hilo de
-/// audio: todo se decide aquí, en cada `pump()`, y se manda como órdenes.
+/// Plays a JOURNEY in the engine with what already exists: quantized launches, track volume
+/// and the track filter (mixer knobs, which it already smooths). Nothing new on the audio
+/// thread: everything is decided here, on each `pump()`, and sent as commands.
 public final class Traveler {
     private unowned let session: SessionController
     private unowned let recorder: LandscapeRecorder
@@ -174,7 +174,7 @@ public final class Traveler {
 
     public struct Plan {
         public var result: TravelSearch.Result
-        /// Escena de cada pista en cada paso (-1 callada, -2 ya no está).
+        /// Scene of each track at each step (-1 silent, -2 no longer there).
         public var scenes: [[Int]]
         var key: String
     }
@@ -184,20 +184,20 @@ public final class Traveler {
     private var token = 0
     private static let queue = DispatchQueue(label: "loopgrid.travel", qos: .userInitiated)
 
-    // Reproducción.
+    // Playback.
     public private(set) var playing = false
     private var waitingTransport = false
-    /// Tiempo (en tiempos de negra) en que empieza a sonar cada paso.
+    /// Time (in quarter-note beats) when each step starts to play.
     private var bounds: [Double] = []
     private var firstStep = 0
     private var stepBeats = 8.0
     private var fadeBeats = 4.0
     private var endBeat = 0.0
-    /// Órdenes por mandar: cuándo, y qué (lote del paso o una pista suelta).
+    /// Commands pending: when, and what (step batch or a single track).
     private struct Send { var at: Double; var step: Int; var track: Int? }
     private var sends: [Send] = []
     private var nextSend = 0
-    /// Fundidos: pista, centro (el compás del cambio).
+    /// Fades: track, center (the bar of the change).
     private struct Dip { var track: Int; var center: Double }
     private var dips: [Dip] = []
     private var dipTracks: Set<Int> = []
@@ -206,27 +206,27 @@ public final class Traveler {
     private var lastFilter = [Float](repeating: -1, count: SessionController.tracks)
     public private(set) var step = 0
     public private(set) var progress = 0.0
-    /// El fundido más hondo de la última travesía (0-1), para las pruebas.
+    /// The deepest fade of the last journey (0-1), for the tests.
     public private(set) var deepestDip = 0.0
     private var lastBar = -1
 
-    // MORPHING / fundido cruzado (`Interp.crossfade`): lo toca el mezclador entero (`MorphBatch`);
-    // aquí se manda, se sigue por sus eventos y se mueve el crossfader a mano.
-    /// Compases por paso del morphing (los de la Red; la travesía normal usa `bars`).
+    // MORPHING / crossfade (`Interp.crossfade`): the whole mixer plays it (`MorphBatch`);
+    // here it is sent, followed through its events and the crossfader is moved by hand.
+    /// Bars per morph step (those of the Net; the normal journey uses `bars`).
     public private(set) var morphBars = 1
-    /// La travesía en marcha va con fundido cruzado.
+    /// The running journey uses a crossfade.
     public private(set) var morphRun = false
-    /// La lanzó MORPHING desde la Red.
+    /// Launched by MORPHING from the Net.
     public private(set) var morphFromRed = false
-    /// Ya está en el mezclador (si A no sonaba, primero se lanza A).
+    /// Already in the mixer (if A was not playing, A is launched first).
     private var morphSent = false
     private var morphID = 0
     nonisolated(unsafe) private static var morphCounter = 0
-    /// Pistas del último morphing: si llega otro a medias, siguen en él (para que vuelvan a su sitio).
+    /// Tracks of the last morph: if another arrives midway, they stay in it (to get back to their place).
     private var morphTracks: Set<Int> = []
     private var waitSince = 0.0
     private var sawTransport = false
-    /// Dónde va el crossfader: 0 (A) … 1 (B). nil sin fundido cruzado en marcha.
+    /// Where the crossfader is: 0 (A) … 1 (B). nil with no crossfade running.
     public private(set) var fader: Double?
     public private(set) var faderManual = false
 
@@ -235,13 +235,13 @@ public final class Traveler {
         self.recorder = recorder
     }
 
-    // MARK: - Órdenes
+    // MARK: - Commands
 
     /// `param("scape/travel/…")`.
     func handle(_ what: String, value: Double) {
         switch what {
         case "fader":
-            // Llega muchas veces por segundo: sin publicar el estado (la posición va en los medidores).
+            // Arrives many times a second: without publishing the state (the position goes in the meters).
             guard morphRun, morphSent else { return }
             session.mixer.send(.morphPosition(value))
             fader = max(0, min(1, value))
@@ -259,12 +259,12 @@ public final class Traveler {
         case "interp": interp = RemoteTravel.Interp(rawValue: Int(value)) ?? .fade
         case "start": start()
         case "stop": stop()
-        default: trace("remote", "orden de travesía sin destino", ["what": what])
+        default: trace("remote", "journey command with no target", ["what": what])
         }
         recorder.objectWillChange.send()
     }
 
-    /// Para las pruebas y la captura: todo de una vez.
+    /// For the tests and the capture: all at once.
     public func configure(from: Int?, to: Int?, bars: Int? = nil, intensity: Double? = nil, interp: RemoteTravel.Interp? = nil) {
         self.from = from
         self.to = to
@@ -275,7 +275,7 @@ public final class Traveler {
         recorder.objectWillChange.send()
     }
 
-    /// Otra sesión: sin travesía.
+    /// Another session: no journey.
     func reset() {
         if playing { stop() }
         from = nil
@@ -285,13 +285,13 @@ public final class Traveler {
         token += 1
     }
 
-    /// Los paisajes cambiaron: el camino se vuelve a buscar (si no está sonando).
+    /// The landscapes changed: the path is searched again (if not playing).
     func scapesChanged() {
         guard !playing, from != nil, to != nil else { return }
         replan()
     }
 
-    // MARK: - Búsqueda
+    // MARK: - Search
 
     private func planKey() -> String {
         "\(from ?? -1)>\(to ?? -1)|\(Int((intensity * 100).rounded()))|" + recorder.scapes.map { "\($0.id)\($0.favorite ? "*" : "")\($0.stars)" }.joined(separator: ",")
@@ -309,10 +309,10 @@ public final class Traveler {
         }
         let key = planKey()
         if plan?.key == key { return }
-        // Lo que no se puede tocar (algún clip ya no está en la sesión) no sirve de paso.
+        // What cannot be played (some clip is no longer in the session) cannot be a step.
         let among = recorder.scapes.filter { !recorder.scenes($0).contains(-2) }
-        // La nota con todo lo que sabe el grabador (vividas y empalmes), con los datos de los
-        // samples copiados aquí: la búsqueda va fuera del hilo principal.
+        // The score with all the recorder knows (lived and joins), with the sample
+        // data copied here: the search runs off the main thread.
         let score = recorder.scorer()
         let intensity = intensity
         let mine = token
@@ -320,7 +320,7 @@ public final class Traveler {
             guard let self, mine == token else { return }
             searching = false
             plan = Plan(result: r, scenes: r.path.map { self.recorder.scenes($0) }, key: key)
-            trace("scapes", "travesía buscada", ["from": from, "to": to, "steps": r.path.count, "generated": r.generated,
+            trace("scapes", "journey found", ["from": from, "to": to, "steps": r.path.count, "generated": r.generated,
                                                 "barrier": r.barrierScore, "direct": r.direct, "nodes": r.nodes])
             recorder.objectWillChange.send()
         }
@@ -335,19 +335,19 @@ public final class Traveler {
         }
     }
 
-    /// Para las pruebas: espera a la búsqueda en curso.
+    /// For the tests: waits for the search in progress.
     public func waitSearch() {
         Self.queue.sync {}
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
-    // MARK: - Reproducción
+    // MARK: - Playback
 
     @discardableResult
     public func start() -> Bool {
         if playing { stop() }
         if plan == nil || plan?.key != planKey() {
-            // Sin camino listo: se busca ya, en línea.
+            // No path ready: searched now, inline.
             guard let from, let to, let a = recorder.scapes.first(where: { $0.id == from }),
                   let b = recorder.scapes.first(where: { $0.id == to }) else { return false }
             let r = TravelSearch.find(from: a, to: b, among: recorder.scapes.filter { !recorder.scenes($0).contains(-2) },
@@ -357,14 +357,14 @@ public final class Traveler {
             searching = false
         }
         guard let plan, plan.scenes.allSatisfy({ !$0.contains(-2) }) else {
-            trace("warn", "travesía con clips que ya no están")
+            trace("warn", "journey with clips that are gone")
             return false
         }
         return begin(plan, interp: interp, bars: bars, fromRed: false, superseding: false)
     }
 
-    /// MORPHING desde la Red: este camino (de lo que suena a B), con fundido cruzado y `morphBars`
-    /// compases por paso. Si ya había un morphing en marcha, el nuevo sale de donde iba aquel.
+    /// MORPHING from the Net: this path (from what is playing to B), with crossfade and `morphBars`
+    /// bars per step. If a morph was already running, the new one starts from where that one was.
     func morph(result r: TravelSearch.Result, bars: Int? = nil) -> Bool {
         let scenes = r.path.map { recorder.scenes($0) }
         guard scenes.count >= 2, scenes.allSatisfy({ !$0.contains(-2) }) else { return false }
@@ -392,7 +392,7 @@ public final class Traveler {
         let soundingA = session.transportPlaying && session.queuedSlot.allSatisfy { $0 == nil }
             && (0..<SessionController.tracks).allSatisfy { (session.playingSlot[$0] ?? -1) == plan.scenes[0][$0] }
         if !session.transportPlaying {
-            // Parado: A arranca ya (el transporte empieza en el tiempo 0).
+            // Stopped: A starts now (the transport begins at beat 0).
             waitingTransport = true
             firstStep = 0
             bounds = (0..<n).map { Double($0) * stepBeats }
@@ -402,7 +402,7 @@ public final class Traveler {
             firstStep = soundingA && n > 1 ? 1 : 0
             bounds = (0..<n).map { next + Double($0 - firstStep) * stepBeats }
         }
-        // Qué se manda y cuándo.
+        // What is sent and when.
         sends = []
         dips = []
         dipTracks = []
@@ -414,7 +414,7 @@ public final class Traveler {
             let land = bounds[i]
             func sendAt(_ l: Double) -> Double { q > 0 ? l - q + 0.25 : l - 0.02 }
             if interp == .stagger && changed.count > 1 {
-                // Primero lo que se va, luego lo que cambia y al final lo que entra.
+                // First what leaves, then what changes and finally what enters.
                 let order = changed.sorted { rank(before[$0], plan.scenes[i][$0]) < rank(before[$1], plan.scenes[i][$1]) }
                 let span = max(0, stepBeats - grid)
                 let sub = span <= 0 ? 0 : max(grid, (stepBeats / Double(order.count) / grid).rounded(.down) * grid)
@@ -446,17 +446,17 @@ public final class Traveler {
         step = firstStep
         progress = 0
         lastBar = -1
-        trace("scapes", "travesía en marcha", ["from": from ?? -1, "to": to ?? -1, "steps": n, "bars": bars,
+        trace("scapes", "journey running", ["from": from ?? -1, "to": to ?? -1, "steps": n, "bars": bars,
                                                "interp": interp.title, "firstBeat": bounds[firstStep], "end": endBeat])
         tick(now: now, transport: session.transportPlaying)
         recorder.objectWillChange.send()
         return true
     }
 
-    /// 0 se va, 1 cambia de clip, 2 entra.
+    /// 0 leaves, 1 changes clip, 2 enters.
     private func rank(_ before: Int, _ after: Int) -> Int { after < 0 ? 0 : before < 0 ? 2 : 1 }
 
-    // MARK: - Fundido cruzado (MORPHING)
+    // MARK: - Crossfade (MORPHING)
 
     private func beginMorph(_ plan: Plan, fromRed: Bool, superseding: Bool) -> Bool {
         sends = []
@@ -479,14 +479,14 @@ public final class Traveler {
         sawTransport = session.transportPlaying
         let soundingA = session.transportPlaying && session.queuedSlot.allSatisfy { $0 == nil }
             && (0..<SessionController.tracks).allSatisfy { (session.playingSlot[$0] ?? -1) == plan.scenes[0][$0] }
-        // Desde la Red se parte de lo que suena (sea o no un paisaje); en la travesía normal, de A:
-        // si A no suena, primero se lanza A y el fundido cruzado empieza cuando ya suena.
+        // From the Net it starts from what is playing (landscape or not); in the normal journey, from A:
+        // if A is not playing, A is launched first and the crossfade starts once it is.
         if soundingA || fromRed {
             sendMorph(plan, superseding: superseding)
         } else {
             launch(plan.scenes[0], tracks: nil)
         }
-        trace("scapes", "travesía con fundido cruzado", ["from": from ?? -1, "to": to ?? -1, "steps": plan.scenes.count,
+        trace("scapes", "journey with crossfade", ["from": from ?? -1, "to": to ?? -1, "steps": plan.scenes.count,
                                                         "stepBeats": stepBeats, "red": fromRed, "sent": morphSent])
         recorder.objectWillChange.send()
         return true
@@ -498,7 +498,7 @@ public final class Traveler {
         for t in 0..<SessionController.tracks {
             let col = plan.scenes.map { $0[t] }
             let still = col.allSatisfy { $0 == col[0] } && col[0] == (session.playingSlot[t] ?? -1) && session.queuedSlot[t] == nil
-            // Lo que no cambia se queda como está (salvo si venía de otro morphing a medias).
+            // What does not change stays as it is (unless it came from another morph midway).
             if still && !(superseding && morphTracks.contains(t)) { continue }
             let clips = col.map { sc -> ClipBuffer? in
                 let id = SlotID(track: t, scene: max(0, sc))
@@ -510,7 +510,7 @@ public final class Traveler {
         morphTracks = tracks
         morphSent = true
         guard !lanes.isEmpty else {
-            // Nada que cambie: ya está.
+            // Nothing to change: done.
             finishMorph(plan.scenes.count - 1)
             return
         }
@@ -543,7 +543,7 @@ public final class Traveler {
         }
     }
 
-    /// Eventos del mezclador (`Session.pump`): por dónde va el morphing y cuándo acaba.
+    /// Mixer events (`Session.pump`): where the morph is and when it ends.
     func morphEvent(_ e: MixerEvent) {
         switch e {
         case .morphMoved(let id, let x, let steps, let manual):
@@ -565,7 +565,7 @@ public final class Traveler {
         }
     }
 
-    /// El mezclador acabó en el paso `k`: B (el último), A (0, se soltó el crossfader en A) o cortado (-1).
+    /// The mixer ended on step `k`: B (the last), A (0, crossfader released at A) or cut off (-1).
     private func finishMorph(_ k: Int) {
         guard let plan else { return }
         let n = plan.scenes.count
@@ -583,7 +583,7 @@ public final class Traveler {
             let a = plan.result.path[0].id
             recorder.arrived(at: a >= 0 ? a : nil)
         }
-        trace("scapes", "fundido cruzado terminado", ["step": k, "steps": n, "to": to ?? -1, "beat": session.live.beat])
+        trace("scapes", "crossfade finished", ["step": k, "steps": n, "to": to ?? -1, "beat": session.live.beat])
         recorder.objectWillChange.send()
     }
 
@@ -597,11 +597,11 @@ public final class Traveler {
             faderManual = false
         }
         restore()
-        trace("scapes", "travesía parada", ["step": step])
+        trace("scapes", "journey stopped", ["step": step])
         recorder.objectWillChange.send()
     }
 
-    /// Volumen y filtro de cada pista, como los tiene la sesión.
+    /// Volume and filter of each track, as the session has them.
     private func restore() {
         for t in dipTracks {
             session.mixer.send(.setVolume(track: t, gain: dbToGain(session.mix[t].volumeDb)))
@@ -612,7 +612,7 @@ public final class Traveler {
         dipTracks = []
     }
 
-    /// Cada `pump()`.
+    /// On each `pump()`.
     func tick(now: Double, transport: Bool) {
         guard playing, let plan else { return }
         if morphRun { return tickMorph(now: now, transport: transport) }
@@ -622,11 +622,11 @@ public final class Traveler {
                 nextSend += 1
                 return
             }
-            // Hasta que llega el primer tiempo del transporte nuevo (el de antes puede ir muy adelante).
+            // Until the first beat of the new transport arrives (the previous one may be far ahead).
             guard transport, now < bounds[0] + stepBeats else { return }
             waitingTransport = false
         } else if !transport {
-            // Se paró el transporte: se acaba la travesía.
+            // The transport stopped: the journey ends.
             stop()
             return
         }
@@ -635,7 +635,7 @@ public final class Traveler {
             launch(plan.scenes[s.step], tracks: s.track.map { [$0] })
             nextSend += 1
         }
-        // Fundidos.
+        // Fades.
         for t in dipTracks {
             var dip = 0.0
             for d in dips where d.track == t {
@@ -646,8 +646,8 @@ public final class Traveler {
             let base = dbToGain(session.mix[t].volumeDb)
             if let s = filterSlot[t] {
                 let baseAmount = Float(session.effects[t][s].effectiveAmount)
-                // Nunca a cero del todo mientras dura: a cero el filtro deja de procesar y al volver
-                // tendría que reengancharse en mitad del sonido.
+                // Never fully to zero while it lasts: at zero the filter stops processing and on return
+                // it would have to re-engage in the middle of the sound.
                 let amount = max(baseAmount, 0.001, Float(dip) * 0.85)
                 let gain = base * Float(1 - 0.35 * dip)
                 send(t, gain: gain, filter: (s, amount))
@@ -655,7 +655,7 @@ public final class Traveler {
                 send(t, gain: base * Float(1 - dip), filter: nil)
             }
         }
-        // Paso y progreso (se publican una vez por compás).
+        // Step and progress (published once per bar).
         let n = plan.scenes.count
         var k = firstStep
         for i in firstStep..<n where now >= bounds[i] { k = i }
@@ -673,7 +673,7 @@ public final class Traveler {
             progress = 1
             step = n - 1
             recorder.arrived(at: plan.result.path[n - 1].id)
-            trace("scapes", "travesía terminada", ["to": to ?? -1, "beat": now])
+            trace("scapes", "journey finished", ["to": to ?? -1, "beat": now])
             recorder.objectWillChange.send()
         }
     }
@@ -691,7 +691,7 @@ public final class Traveler {
         }
     }
 
-    /// Lanza (cuantizado) las pistas de `scenes` que no suenan así ya; `tracks`: solo esas.
+    /// Launches (quantized) the tracks of `scenes` not already playing so; `tracks`: only those.
     private func launch(_ scenes: [Int], tracks only: [Int]?) {
         var entries: [SceneBatch.Entry] = []
         for t in only ?? Array(0..<SessionController.tracks) {
@@ -707,7 +707,7 @@ public final class Traveler {
         if !entries.isEmpty { session.mixer.send(.launchScene(SceneBatch(scene: -1, entries: entries))) }
     }
 
-    // MARK: - Lo que viaja
+    // MARK: - What travels
 
     var remote: RemoteTravel? {
         guard from != nil || to != nil || playing else { return nil }

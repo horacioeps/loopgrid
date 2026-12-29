@@ -1,20 +1,20 @@
 import Foundation
 import LoopGridRemote
 
-/// `drums-test`, segunda parte: trozos por ataques (cortes, reconstrucción, cambio de tempo) y
-/// lecciones (catálogo, dedos, subida de tempo y nota).
+/// `drums-test`, second part: slices by onsets (cuts, reconstruction, tempo change) and
+/// lessons (catalog, fingers, tempo ramp-up and score).
 extension DrumsTest {
     // MARK: - Material
 
-    /// Un golpe de prueba: 0 bombo, 1 caja, 2 charles. Ataque de 0,2 ms.
+    /// A test hit: 0 kick, 1 snare, 2 hi-hat. 0.2 ms attack.
     struct Hit {
         var beat: Double
         var kind: Int
         var gain: Float
     }
 
-    /// Loop sintético con los golpes en `hits` sobre un colchón suave (220 Hz a −34 dB), para que
-    /// el silencio entre golpes no sea cero. Devuelve el audio y el fotograma de cada golpe.
+    /// Synthetic loop with the hits in `hits` over a soft pad (220 Hz at −34 dB), so that
+    /// the silence between hits is not zero. Returns the audio and the frame of each hit.
     static func attackLoop(bpm: Double, beats: Double, hits: [Hit]) -> (buffer: StereoBuffer, frames: [Int]) {
         let fpb = framesPerBeat(bpm)
         let total = Int((beats * fpb).rounded())
@@ -43,15 +43,15 @@ extension DrumsTest {
                     prev = n
                 }
                 let a: Float = i < ramp ? Float(i) / Float(ramp) : 1
-                let k = (s + i) % total // el loop da la vuelta: la cola del último cae al principio
+                let k = (s + i) % total // the loop wraps around: the tail of the last one falls at the start
                 out[k] += v * a * h.gain
             }
         }
         return (StereoBuffer(left: out, right: out, sampleRate: sr), frames)
     }
 
-    /// El loop de los trozos: 12 ataques en 4 tiempos a 120 BPM, cuatro fuera de la rejilla, una
-    /// nota fantasma y un flam (dos golpes a 12 ms, que tienen que quedar en un solo trozo).
+    /// The slicing loop: 12 onsets in 4 beats at 120 BPM, four off the grid, a
+    /// ghost note and a flam (two hits 12 ms apart, which must stay in a single slice).
     static let sliceHits: [Hit] = [
         Hit(beat: 0, kind: 0, gain: 1), Hit(beat: 0, kind: 2, gain: 0.6), Hit(beat: 0.5, kind: 2, gain: 0.6),
         Hit(beat: 0.75, kind: 1, gain: 0.3), Hit(beat: 1, kind: 1, gain: 1), Hit(beat: 1.5, kind: 2, gain: 0.6),
@@ -60,7 +60,7 @@ extension DrumsTest {
         Hit(beat: 3.37, kind: 0, gain: 0.7), Hit(beat: 3.75, kind: 2, gain: 0.5),
     ]
 
-    /// Ataques distintos de `sliceHits` (lo que debería salir), en tiempos.
+    /// Distinct onsets of `sliceHits` (what should come out), in beats.
     static let sliceTruth: [Double] = [0, 0.5, 0.75, 1, 1.5, 1.62, 2, 2.5, 2.83, 3, 3.37, 3.75]
 
     static func correlation(_ a: [Float], _ b: [Float]) -> Double {
@@ -69,7 +69,7 @@ extension DrumsTest {
         return DSP.pearson(a.prefix(n).map(Double.init), b.prefix(n).map(Double.init))
     }
 
-    /// RMS en ventanas de 2,5 ms.
+    /// RMS in 2.5 ms windows.
     static func rmsEnvelope(_ x: [Float]) -> [Float] {
         let w = Int(0.0025 * sr)
         return stride(from: 0, to: x.count - w, by: w).map { a in
@@ -79,7 +79,7 @@ extension DrumsTest {
         }
     }
 
-    /// Escribe el loop de los trozos y lo carga en la casilla 1·1 de la sesión del `rig`.
+    /// Writes the slicing loop and loads it into cell 1·1 of the `rig`'s session.
     static func loadSliceLoop(_ rig: Rig, dir: URL) -> SlotID? {
         let (buf, _) = attackLoop(bpm: 120, beats: 4, hits: sliceHits)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -90,13 +90,13 @@ extension DrumsTest {
         return rig.session.slot(id).status == .ready ? id : nil
     }
 
-    // MARK: - Trozos
+    // MARK: - Slices
 
     static func slicesTests(tempDir: URL) -> [CheckResult] {
         var out: [CheckResult] = []
 
-        // T1. Los cortes caen en los ataques (un poco antes, en un cruce por cero) y el flam
-        //     queda en un solo trozo.
+        // T1. The cuts fall on the onsets (slightly before, at a zero crossing) and the flam
+        //     stays in a single slice.
         do {
             let (buf, _) = attackLoop(bpm: 120, beats: 4, hits: sliceHits)
             let fpb = framesPerBeat(120)
@@ -109,18 +109,18 @@ extension DrumsTest {
                 errs.append(Double(c - t) / sr * 1000)
             }
             let worst = errs.map(abs).max() ?? 99
-            out.append(CheckResult("trozos: cortes en los ataques", pass: !r.even && r.cuts.count == truth.count && unmatched == 0 && worst <= 2,
-                                   value: worst, limit: "≤ 2 ms, \(truth.count) trozos",
-                                   "\(r.cuts.count) trozos; error por ataque (ms): \(errs.map { String(format: "%+.2f", $0) }.joined(separator: " "))"))
+            out.append(CheckResult("slices: cuts on the attacks", pass: !r.even && r.cuts.count == truth.count && unmatched == 0 && worst <= 2,
+                                   value: worst, limit: "≤ 2 ms, \(truth.count) slices",
+                                   "\(r.cuts.count) slices; error per attack (ms): \(errs.map { String(format: "%+.2f", $0) }.joined(separator: " "))"))
             let flam = Int((2.024 * fpb).rounded())
-            out.append(CheckResult("trozos: el flam (12 ms) no parte trozo", pass: !r.cuts.contains { abs($0 - flam) < Int(0.006 * sr) },
-                                   "cortes cerca del 3: \(r.cuts.filter { abs($0 - flam) < Int(0.05 * sr) })"))
+            out.append(CheckResult("slices: the flam (12 ms) doesn't split a slice", pass: !r.cuts.contains { abs($0 - flam) < Int(0.006 * sr) },
+                                   "cuts near beat 3: \(r.cuts.filter { abs($0 - flam) < Int(0.05 * sr) })"))
             let late = errs.filter { $0 > 0.05 }.count
-            out.append(CheckResult("trozos: el corte va antes del golpe", pass: late == 0, value: Double(late), limit: "0 tarde",
-                                   "media \(String(format: "%.2f", errs.reduce(0, +) / Double(max(1, errs.count)))) ms"))
+            out.append(CheckResult("slices: the cut comes before the hit", pass: late == 0, value: Double(late), limit: "0 late",
+                                   "average \(String(format: "%.2f", errs.reduce(0, +) / Double(max(1, errs.count)))) ms"))
         }
 
-        // T2. Muchos golpes (fusas, fuertes y flojos alternos): como mucho 16 trozos, los fuertes.
+        // T2. Many hits (32nd notes, alternating loud and soft): at most 16 slices, the loud ones.
         do {
             var hits: [Hit] = []
             for k in 0..<32 { hits.append(Hit(beat: Double(k) / 8, kind: k % 2 == 0 ? (k % 4 == 0 ? 0 : 1) : 2, gain: k % 2 == 0 ? 1 : 0.15)) }
@@ -128,25 +128,25 @@ extension DrumsTest {
             let r = Slicer.attacks(buf.mono, sampleRate: sr, beatFrames: framesPerBeat(120))
             let strong = stride(from: 0, to: 32, by: 2).map { frames[$0] }
             let onStrong = r.cuts.filter { c in strong.contains { abs($0 - c) < Int(0.003 * sr) } }.count
-            out.append(CheckResult("trozos: como mucho 16, los golpes fuertes", pass: r.cuts.count == 16 && onStrong == 16,
-                                   value: Double(onStrong), limit: "16 de 16", "\(r.cuts.count) trozos en fusas \(r.cuts.map { String(format: "%.2f", Double($0) / (framesPerBeat(120) / 8)) })"))
+            out.append(CheckResult("slices: 16 at most, the loud hits", pass: r.cuts.count == 16 && onStrong == 16,
+                                   value: Double(onStrong), limit: "16 of 16", "\(r.cuts.count) slices in thirty-second notes \(r.cuts.map { String(format: "%.2f", Double($0) / (framesPerBeat(120) / 8)) })"))
         }
 
-        // T3. Sin ataques (un tono seguido): 16 partes iguales.
+        // T3. No onsets (a continuous tone): 16 equal parts.
         do {
             let tone = Synth.tone(midi: 57, seconds: 2, sampleRate: sr)
             let r = Slicer.attacks(tone.mono, sampleRate: sr, beatFrames: framesPerBeat(120))
-            out.append(CheckResult("trozos: sin ataques, partes iguales", pass: r.even && r.cuts.count == 16, "\(r.cuts.count) trozos"))
+            out.append(CheckResult("slices: no attacks, equal parts", pass: r.even && r.cuts.count == 16, "\(r.cuts.count) slices"))
         }
 
-        // T4. Por la sesión: armar la casilla, activar, y la lección «Reconstruir» suena como el loop.
+        // T4. Through the session: arm the cell, activate, and the "Rebuild" lesson sounds like the loop.
         let dir = tempDir.appendingPathComponent("trozos-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: dir) }
         do {
             let rig = Rig(block: 64)
             rig.mixer.send(.drumVolume(1))
             guard let id = loadSliceLoop(rig, dir: dir), let clip = rig.session.clipBuffer(id) else {
-                out.append(CheckResult("trozos: cargar el loop de prueba", pass: false, "no carga"))
+                out.append(CheckResult("slices: load the test loop", pass: false, "it doesn't load"))
                 return out
             }
             let d = rig.session.drums
@@ -154,15 +154,15 @@ extension DrumsTest {
             let armedOK = d.armed == id && RemoteAdapter.drums(rig.session).slices?.armed == [0, 0]
             let activated = d.sliceArmed()
             let n = d.sliceStarts.filter { $0 >= 0 }.count
-            out.append(CheckResult("trozos: armar y activar", pass: armedOK && activated && d.armed == nil && d.sliceSource == id && n == sliceTruth.count
+            out.append(CheckResult("slices: arm and activate", pass: armedOK && activated && d.armed == nil && d.sliceSource == id && n == sliceTruth.count
                                    && d.kitName.hasPrefix(DrumKits.slicePrefix) && d.padWaves.filter { !$0.isEmpty }.count == n,
-                                   "\(n) trozos, banco «\(d.kitName)», formas de onda \(d.padWaves.filter { !$0.isEmpty }.count)"))
+                                   "\(n) slices, kit “\(d.kitName)”, waveforms \(d.padWaves.filter { !$0.isEmpty }.count)"))
             let starts = d.sliceStarts.filter { $0 >= 0 }
             let errBeats = zip(starts, sliceTruth).map { abs($0 - $1) }.max() ?? 9
-            out.append(CheckResult("trozos: en el clip de la parrilla, en su sitio", pass: errBeats * 500 <= 3,
-                                   value: errBeats * 500, limit: "≤ 3 ms", "inicios \(starts.map { String(format: "%.3f", $0) })"))
+            out.append(CheckResult("slices: on the grid's clip, in their place", pass: errBeats * 500 <= 3,
+                                   value: errBeats * 500, limit: "≤ 3 ms", "starts \(starts.map { String(format: "%.3f", $0) })"))
 
-            // Demostración de la lección: los pads en el orden original, en su sitio exacto.
+            // Demonstration of the lesson: the pads in the original order, in their exact place.
             d.setLessonRamp(false)
             d.startLesson(DrumCatalog.sliceLessonID)
             d.setMetronome(false)
@@ -172,12 +172,12 @@ extension DrumsTest {
             let loop2 = Array(rig.out.left[Int(fpb * 4)..<Int(fpb * 8)])
             let orig = (0..<clip.frames).map { clip.left[$0] }
             let corr = correlation(loop2, orig)
-            out.append(CheckResult("trozos: la lección en orden reconstruye el loop", pass: d.lesson == DrumCatalog.sliceLessonID && corr >= 0.99,
-                                   value: corr, limit: "≥ 0,99", "correlación con el clip de la parrilla"))
+            out.append(CheckResult("slices: the lesson in order rebuilds the loop", pass: d.lesson == DrumCatalog.sliceLessonID && corr >= 0.99,
+                                   value: corr, limit: "≥ 0.99", "correlation with the clip in the grid"))
         }
 
-        // T5. Tocado con los dedos (golpes en el bloque más cercano, 8 fotogramas): nota 100 % y
-        //     el audio casi igual al loop.
+        // T5. Played with fingers (hits on the nearest block, 8 frames): score 100 % and
+        //     the audio almost equal to the loop.
         do {
             let rig = Rig(block: 8)
             rig.mixer.send(.drumVolume(1))
@@ -185,7 +185,7 @@ extension DrumsTest {
             let d = rig.session.drums
             d.slice(id)
             d.setLessonRamp(false)
-            d.startLesson(DrumCatalog.sliceLessonID) // parado: arranca y cuenta desde el tiempo 4
+            d.startLesson(DrumCatalog.sliceLessonID) // stopped: starts and counts from beat 4
             d.setMetronome(false)
             let fpb = framesPerBeat(120)
             let starts = d.sliceStarts.enumerated().filter { $0.element >= 0 }
@@ -196,23 +196,23 @@ extension DrumsTest {
                     d.hit(pad: pad)
                 }
             }
-            // Hasta el final de la segunda vuelta (la tercera, sin tocar, aún no cuenta).
+            // Up to the end of the second pass (the third, unplayed, doesn't count yet).
             rig.until(Int(fpb * 12) / 8 * 8)
             let s = d.stats
             let loop2 = Array(rig.out.left[Int(fpb * 8)..<Int(fpb * 12)])
             let orig = (0..<clip.frames).map { clip.left[$0] }
-            // Muestra a muestra, el ruido de charles y cajas se descorrela con 1-4 muestras de
-            // desfase; la envolvente (RMS en 2,5 ms) dice si el loop se oye igual.
+            // Sample by sample, the noise of hi-hats and snares decorrelates with 1-4 samples of
+            // offset; the envelope (RMS over 2.5 ms) says whether the loop sounds the same.
             let corr = correlation(loop2, orig)
             let envCorr = correlation(rmsEnvelope(loop2), rmsEnvelope(orig))
-            out.append(CheckResult("trozos: con los dedos, nota y sonido", pass: s.score == 100 && s.hits == 2 * starts.count && envCorr >= 0.98,
-                                   value: envCorr, limit: "nota 100 %, envolvente ≥ 0,98",
-                                   "nota \(s.score) %, aciertos \(s.hits), justos \(s.perfect), sin tocar \(s.missed), de más \(s.extra); "
-                                       + "correlación muestra a muestra \(String(format: "%.3f", corr))"))
+            out.append(CheckResult("slices: with your fingers, score and sound", pass: s.score == 100 && s.hits == 2 * starts.count && envCorr >= 0.98,
+                                   value: envCorr, limit: "score 100%, envelope ≥ 0.98",
+                                   "score \(s.score)%, hits \(s.hits), spot on \(s.perfect), not played \(s.missed), extra \(s.extra); "
+                                       + "sample-by-sample correlation \(String(format: "%.3f", corr))"))
         }
 
-        // T6. Cambiar el tempo: la parrilla vuelve a estirar el clip y los trozos se recortan
-        //     solos en los mismos tiempos; la lección sigue sonando como el loop.
+        // T6. Change the tempo: the grid stretches the clip again and the slices are re-cut
+        //     by themselves at the same beats; the lesson still sounds like the loop.
         do {
             let rig = Rig(block: 64)
             rig.mixer.send(.drumVolume(1))
@@ -221,7 +221,7 @@ extension DrumsTest {
             d.slice(id)
             let before = d.sliceStarts
             rig.session.setBpm(100)
-            rig.render(64) // el siguiente `pump` ve el clip nuevo
+            rig.render(64) // the next `pump` sees the new clip
             guard let clip = rig.session.clipBuffer(id) else { return out }
             d.setLessonRamp(false)
             d.startLesson(DrumCatalog.sliceLessonID)
@@ -230,26 +230,26 @@ extension DrumsTest {
             let fpb = framesPerBeat(100)
             let start = rig.out.frames
             rig.render(Int(fpb * 8) + 64)
-            // El transporte arrancó en el bloque siguiente a `start`.
+            // The transport started in the block after `start`.
             let loop2 = Array(rig.out.left[(start + Int(fpb * 4))..<(start + Int(fpb * 8))])
             let corr = correlation(loop2, (0..<clip.frames).map { clip.left[$0] })
-            out.append(CheckResult("trozos: al cambiar el tempo se recortan solos",
+            out.append(CheckResult("slices: when the tempo changes they are cut again by themselves",
                                    pass: d.recutCount == 1 && d.sliceStarts == before && corr >= 0.98 && abs(clip.renderedBpm - 100) < 0.01,
-                                   value: corr, limit: "≥ 0,98 a 100 BPM", "recortes \(d.recutCount), clip a \(clip.renderedBpm) BPM"))
+                                   value: corr, limit: "≥ 0.98 at 100 BPM", "re-cuts \(d.recutCount), clip at \(clip.renderedBpm) BPM"))
         }
         return out
     }
 
-    // MARK: - Lecciones
+    // MARK: - Lessons
 
-    /// Reloj de prueba: avanza el `rig` bloque a bloque sabiendo en qué tiempo está (el tempo
-    /// puede cambiar entre bloques: la lección lo sube).
+    /// Test clock: advances the `rig` block by block knowing which beat it is at (the tempo
+    /// can change between blocks: the lesson raises it).
     final class Clock {
         let rig: Rig
         var beat = 0.0
         init(_ rig: Rig) { self.rig = rig }
 
-        /// Avanza hasta el bloque cuyo principio está más cerca de `b` y deja ahí el golpe.
+        /// Advances to the block whose start is closest to `b` and places the hit there.
         func hit(_ pad: Int, at b: Double) {
             advance(to: b)
             rig.session.drums.hit(pad: pad)
@@ -265,8 +265,8 @@ extension DrumsTest {
         }
     }
 
-    /// Toca `passes` vueltas de la lección `l` (desde el tiempo `start`) con lo que diga `play`
-    /// para cada nota: nil = no tocarla; un número = desfase en ms.
+    /// Plays `passes` passes of lesson `l` (from beat `start`) with whatever `play` says
+    /// for each note: nil = don't play it; a number = offset in ms.
     static func perform(_ clock: Clock, lesson l: DrumCatalog.Lesson, start: Double, passes: Int,
                         play: (Int, Int) -> Double? = { _, _ in 0 }, extra: [(beat: Double, pad: Int)] = []) {
         let names = clock.rig.session.drums.padNames
@@ -277,8 +277,8 @@ extension DrumsTest {
                 events.append((start + Double(p) * l.beats + n.beat, n.pad(names: names), ms))
             }
         }
-        // El desfase en ms se pasa a tiempos con el tempo de cada momento (al llegar), y se
-        // toca en el orden de los golpes (uno pronto puede ir antes que otro de su mismo tiempo).
+        // The offset in ms is converted to beats with the tempo of each moment (on arrival), and
+        // played in the order of the hits (an early one may go before another of its same beat).
         var all = events.map { (beat: $0.beat, pad: $0.pad, ms: $0.ms) } + extra.map { (beat: $0.beat, pad: $0.pad, ms: 0.0) }
         all.sort { $0.beat + $0.ms / 1000 < $1.beat + $1.ms / 1000 }
         for e in all {
@@ -292,8 +292,8 @@ extension DrumsTest {
         var out: [CheckResult] = []
         let synth = DrumKits.synth(sampleRate: sr).names
 
-        // L1. Catálogo: 25-30 lecciones por niveles, todas válidas con el banco sintético (pads
-        //     que existen, notas dentro del compás, rejillas conocidas, sin notas repetidas).
+        // L1. Catalog: 25-30 lessons by level, all valid with the synthetic kit (pads
+        //     that exist, notes within the bar, known grids, no repeated notes).
         do {
             let ls = DrumCatalog.lessons
             var bad: [String] = []
@@ -301,14 +301,14 @@ extension DrumsTest {
             let ids = Set(ls.map(\.id))
             let perLevel = (1...DrumCatalog.levels.count).map { DrumCatalog.lessons(level: $0).count }
             let triplets = ls.filter { $0.divisions.contains { abs($0 - 1.0 / 6) < 1e-9 || abs($0 - 1.0 / 3) < 1e-9 } }.count
-            out.append(CheckResult("lecciones: todas válidas", pass: bad.isEmpty && ids.count == ls.count && (25...30).contains(ls.count)
+            out.append(CheckResult("lessons: all valid", pass: bad.isEmpty && ids.count == ls.count && (25...30).contains(ls.count)
                                    && perLevel.allSatisfy { $0 >= 3 } && triplets >= 3,
-                                   value: Double(ls.count), limit: "25-30, ≥ 3 por nivel",
-                                   bad.isEmpty ? "por nivel \(perLevel), con tresillos \(triplets)" : bad.prefix(6).joined(separator: "; ")))
+                                   value: Double(ls.count), limit: "25-30, ≥ 3 per level",
+                                   bad.isEmpty ? "per level \(perLevel), with triplets \(triplets)" : bad.prefix(6).joined(separator: "; ")))
         }
 
-        // L2. Dedos: cada pad de cada lección tiene mano y dedo, y dos golpes a la vez nunca
-        //     piden el mismo dedo de la misma mano.
+        // L2. Fingers: each pad of each lesson has a hand and finger, and two simultaneous hits never
+        //     ask for the same finger of the same hand.
         do {
             var bad: [String] = []
             for l in DrumCatalog.lessons {
@@ -316,29 +316,29 @@ extension DrumsTest {
                 var at: [Int: [Int]] = [:]
                 for n in l.notes {
                     let p = n.pad(names: synth)
-                    if f[p] == nil { bad.append("\(l.id): pad \(p + 1) sin dedo") }
+                    if f[p] == nil { bad.append("\(l.id): pad \(p + 1) has no finger") }
                     at[Int((n.beat * 1000).rounded()), default: []].append(p)
                 }
                 for (_, pads) in at where pads.count > 1 {
                     let used = pads.compactMap { f[$0] }.map { "\($0.hand)\($0.finger)" }
-                    if Set(used).count < used.count { bad.append("\(l.id): \(used) a la vez") }
+                    if Set(used).count < used.count { bad.append("\(l.id): \(used) at the same time") }
                 }
             }
             let rock = DrumCatalog.fingering(DrumCatalog.lesson(3)!, names: synth)
             let hat = DrumCatalog.pad(for: .hatClosed, names: synth), kick = DrumCatalog.pad(for: .kick, names: synth)
-            out.append(CheckResult("lecciones: un dedo por pad, sin choques", pass: bad.isEmpty && rock[hat]?.hand == .right && rock[kick]?.hand == .left,
-                                   bad.isEmpty ? "rock: charles \(rock[hat]?.title ?? "–"), bombo \(rock[kick]?.title ?? "–")" : bad.prefix(5).joined(separator: "; ")))
+            out.append(CheckResult("lessons: one finger per pad, no clashes", pass: bad.isEmpty && rock[hat]?.hand == .right && rock[kick]?.hand == .left,
+                                   bad.isEmpty ? "rock: hi-hat \(rock[hat]?.title ?? "–"), kick \(rock[kick]?.title ?? "–")" : bad.prefix(5).joined(separator: "; ")))
         }
 
-        // L3. Subida de tempo: con la sesión a 120 BPM, la lección empieza al 65 % (78) y, tocada
-        //     perfecta, sube de 6 en 6 hasta 120; tocada mal (nada), baja; al salir, 120 otra vez.
+        // L3. Tempo ramp-up: with the session at 120 BPM, the lesson starts at 65 % (78) and, played
+        //     perfectly, rises by 6 up to 120; played badly (nothing), drops; on exit, 120 again.
         do {
             let rig = Rig(block: 64)
             let d = rig.session.drums
             d.selectKit(DrumKits.synthName)
             d.setLessonTempo(.session)
             d.setLessonRamp(true)
-            d.startLesson(3) // parado: arranca, cuenta desde el tiempo 4
+            d.startLesson(3) // stopped: starts, counts from beat 4
             d.setMetronome(false)
             let startBpm = rig.session.bpm
             let clock = Clock(rig)
@@ -352,21 +352,21 @@ extension DrumsTest {
             if seen.last != rig.session.bpm { seen.append(rig.session.bpm) }
             let top = rig.session.bpm
             let coach = RemoteAdapter.drums(rig.session).coach
-            out.append(CheckResult("lecciones: el tempo empieza lento y sube", pass: startBpm == 78 && top == 120 && seen == [78, 84, 90, 96, 102, 108, 114, 120]
+            out.append(CheckResult("lessons: the tempo starts slow and goes up", pass: startBpm == 78 && top == 120 && seen == [78, 84, 90, 96, 102, 108, 114, 120]
                                    && coach?.bpm == 120 && coach?.target == 120,
-                                   value: top, limit: "78 → 120", "tempos \(seen.map { Int($0) }), vueltas \(d.passes), nota \(d.stats.score) %"))
-            // Cuatro vueltas sin tocar: baja dos escalones.
+                                   value: top, limit: "78 → 120", "tempos \(seen.map { Int($0) }), passes \(d.passes), score \(d.stats.score)%"))
+            // Four passes without playing: drops two steps.
             clock.advance(to: 4 + 22 * 4 + 0.5)
             let down = rig.session.bpm
             d.stopLesson()
-            out.append(CheckResult("lecciones: si va mal, baja; al salir, el tempo de antes", pass: down == 108 && rig.session.bpm == 120,
-                                   value: down, limit: "108 y luego 120", "tras 4 vueltas sin tocar \(down), al salir \(rig.session.bpm)"))
+            out.append(CheckResult("lessons: if it goes badly, it slows down; on exit, the earlier tempo", pass: down == 108 && rig.session.bpm == 120,
+                                   value: down, limit: "108 and then 120", "after 4 passes without playing \(down), on exit \(rig.session.bpm)"))
             let today = d.progress.first { $0.lesson == 3 && $0.day == DrumController.dayString() }
-            out.append(CheckResult("lecciones: progreso del día", pass: today?.bpm == 120 && (today?.passes ?? 0) >= 20 && (today?.score ?? 0) >= 90,
-                                   "hoy: nota \(today?.score ?? -1) %, tempo \(today?.bpm ?? -1), vueltas \(today?.passes ?? -1)"))
+            out.append(CheckResult("lessons: the day's progress", pass: today?.bpm == 120 && (today?.passes ?? 0) >= 20 && (today?.score ?? 0) >= 90,
+                                   "today: score \(today?.score ?? -1)%, tempo \(today?.bpm ?? -1), passes \(today?.passes ?? -1)"))
         }
 
-        // L4. Nota: tres vueltas perfectas del breakbeat (dos compases) dan 100 %.
+        // L4. Score: three perfect passes of the breakbeat (two bars) give 100 %.
         do {
             let rig = Rig(block: 64)
             let d = rig.session.drums
@@ -378,19 +378,19 @@ extension DrumsTest {
             let l = DrumCatalog.lesson(8)!
             let clock = Clock(rig)
             perform(clock, lesson: l, start: 4, passes: 3)
-            // Hasta el final de la tercera vuelta: sus notas ya están juzgadas, las de la cuarta
-            // aún no (y la tercera se cierra cuando pasa el margen de 120 ms).
+            // Up to the end of the third pass: its notes are already judged, those of the fourth
+            // not yet (and the third closes when the 120 ms margin passes).
             clock.advance(to: 4 + 3 * l.beats)
             let s = d.stats
             let n = l.notes.count * 3
-            out.append(CheckResult("lecciones: nota de una vuelta perfecta", pass: rig.session.bpm == 100 && s.hits == n && s.perfect == n && s.missed == 0
+            out.append(CheckResult("lessons: score of a perfect pass", pass: rig.session.bpm == 100 && s.hits == n && s.perfect == n && s.missed == 0
                                    && s.extra == 0 && s.score == 100 && d.passes == 2 && d.lastPassScore == 100,
-                                   value: Double(s.score), limit: "100 %", "\(s.hits)/\(n) aciertos, \(d.passes) vueltas a \(Int(rig.session.bpm)) BPM"))
+                                   value: Double(s.score), limit: "100%", "\(s.hits)/\(n) hits, \(d.passes) passes at \(Int(rig.session.bpm)) BPM"))
             d.stopLesson()
         }
 
-        // L5. Nota con errores conocidos: 5 notas sin tocar, 4 tarde (+40 ms), 2 pronto (−40 ms)
-        //     y 3 golpes de más en un pad que no toca (el crash).
+        // L5. Score with known errors: 5 notes unplayed, 4 late (+40 ms), 2 early (−40 ms)
+        //     and 3 extra hits on a pad that isn't called for (the crash).
         do {
             let rig = Rig(block: 64)
             let d = rig.session.drums
@@ -416,10 +416,10 @@ extension DrumsTest {
             let wantHits = n - 5
             let want = Int((Double(wantHits) / Double(wantHits + 5 + 3) * 100).rounded())
             let kinds = Dictionary(grouping: d.marks, by: \.kind).mapValues(\.count)
-            out.append(CheckResult("lecciones: nota con errores", pass: s.hits == wantHits && s.missed == 5 && s.extra == 3 && s.late == 4
+            out.append(CheckResult("lessons: score with mistakes", pass: s.hits == wantHits && s.missed == 5 && s.extra == 3 && s.late == 4
                                    && s.early == 2 && s.score == want && kinds[.missed] == 5 && kinds[.extra] == 3,
-                                   value: Double(s.score), limit: "= \(want) %",
-                                   "aciertos \(s.hits), sin tocar \(s.missed), de más \(s.extra), tarde \(s.late), pronto \(s.early), media \(s.meanMs) ms"))
+                                   value: Double(s.score), limit: "= \(want)%",
+                                   "hits \(s.hits), not played \(s.missed), extra \(s.extra), late \(s.late), early \(s.early), average \(s.meanMs) ms"))
             d.stopLesson()
         }
         return out

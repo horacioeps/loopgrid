@@ -1,9 +1,9 @@
 import LoopGridRemote
 import SwiftUI
 
-/// Armar un clip de la parrilla y llevar sus trozos a los pads: ARMAR (tocar un clip lo arma en
-/// lugar de lanzarlo) y TROCEAR (la tecla de activación). La misma pieza en el Mac, el iPad y
-/// el iPhone; `activated` cambia a la página PADS.
+/// Arm a clip from the grid and take its slices to the pads: ARM (tapping a clip arms it
+/// instead of launching it) and SLICE (the activation key). The same piece on the Mac, the iPad and
+/// the iPhone; `activated` switches to the PADS page.
 public struct SliceArmControls: View {
     @ObservedObject var player: DrumPlayer
     let slices: RemoteSlices?
@@ -27,7 +27,7 @@ public struct SliceArmControls: View {
             Button { player.armMode.toggle() } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "scissors")
-                    if !compact { Text("ARMAR").fontWeight(.heavy) }
+                    if !compact { Text("ARM").fontWeight(.heavy) }
                 }
                 .font(.lg(size: font, weight: .semibold))
                 .padding(.horizontal, compact ? 8 : 10)
@@ -38,14 +38,14 @@ public struct SliceArmControls: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .lgHelp("ARMAR: el siguiente clip que toques queda armado (no se lanza). TROCEAR lleva sus trozos a los pads")
+            .lgHelp("ARM: the next clip you tap gets armed (it is not launched). SLICE takes its slices to the pads")
             if let name = slices?.armedName {
                 Button {
                     player.activateArmed()
                     activated()
                 } label: {
                     HStack(spacing: 4) {
-                        Text(compact ? "TROCEAR" : "TROCEAR ▸ PADS").fontWeight(.heavy)
+                        Text(compact ? "SLICE" : "SLICE ▸ PADS").fontWeight(.heavy)
                         if !compact { Text(name).lgFit().frame(maxWidth: 120) }
                     }
                     .font(.lg(size: font, weight: .semibold))
@@ -57,14 +57,14 @@ public struct SliceArmControls: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .lgHelp("Trocea «\(name)» por sus ataques en los pads y abre PADS (⌘T en el Mac)")
+                .lgHelp("Slices “\(name)” by its attacks onto the pads and opens PADS (⌘T on the Mac)")
             }
         }
         .fixedSize()
     }
 }
 
-/// Marca de la casilla: armada (borde ámbar a trazos y tijeras) o troceada ahora en los pads.
+/// Cell mark: armed (dashed amber border and scissors) or currently sliced onto the pads.
 public struct SliceArmMark: View {
     let armed: Bool
     let inPads: Bool
@@ -112,7 +112,7 @@ public struct SliceArmMark: View {
     }
 }
 
-/// Forma de onda de un trozo en su pad: barras simétricas, de 0 a 255 por tramo.
+/// Waveform of a slice on its pad: symmetrical bars, from 0 to 255 per segment.
 struct PadWaveShape: Shape {
     let peaks: [UInt8]
 
@@ -121,7 +121,7 @@ struct PadWaveShape: Shape {
         guard !peaks.isEmpty else { return p }
         let w = rect.width / CGFloat(peaks.count)
         for (i, v) in peaks.enumerated() {
-            // Raíz: lo flojo también se ve.
+            // Root: the quiet parts show too.
             let h = max(1, rect.height * CGFloat((Double(v) / 255).squareRoot()))
             p.addRect(CGRect(x: rect.minX + CGFloat(i) * w, y: rect.midY - h / 2, width: max(1, w - 1), height: h))
         }

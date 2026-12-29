@@ -1,23 +1,23 @@
 import Foundation
 
-/// Lo que comparten el Mac y el iPad/iPhone para la página PADS (finger drumming):
-/// las lecciones, qué pad hace de bombo o de charles en cada banco, la escala del modo
-/// NOTAS y las opciones de cuantización. El motor de los pads está en `LoopGridCore`
-/// (`DrumEngine`, `DrumController`); aquí solo lo que hace falta para pintar y mandar.
+/// What the Mac and the iPad/iPhone share for the PADS page (finger drumming):
+/// the lessons, which pad is kick or hat in each kit, the scale of NOTES
+/// mode and the quantization options. The pad engine is in `LoopGridCore`
+/// (`DrumEngine`, `DrumController`); here only what's needed to draw and send commands.
 public enum DrumCatalog {
     public static let padCount = 16
 
-    /// Opciones de cuantización al grabar (en tiempos; 0 = tal cual se toca).
+    /// Quantization options when recording (in beats; 0 = exactly as played).
     public static let quantizeOptions: [(value: Double, title: String)] = [
-        (0, "Libre"), (1, "1/4"), (0.5, "1/8"), (0.25, "1/16"), (0.125, "1/32"), (1.0 / 3, "1/8T"), (1.0 / 6, "1/16T"),
+        (0, "Free"), (1, "1/4"), (0.5, "1/8"), (0.25, "1/16"), (0.125, "1/32"), (1.0 / 3, "1/8T"), (1.0 / 6, "1/16T"),
     ]
 
-    /// Cada cuánto repite un pad mantenido con REPEAT.
+    /// How often a held pad repeats with REPEAT.
     public static let repeatOptions: [(value: Double, title: String)] = [
         (0.5, "1/8"), (1.0 / 3, "1/8T"), (0.25, "1/16"), (1.0 / 6, "1/16T"), (0.125, "1/32"),
     ]
 
-    public static let lengthOptions: [(value: Double, title: String)] = [(4, "1 compás"), (8, "2 compases"), (16, "4 compases")]
+    public static let lengthOptions: [(value: Double, title: String)] = [(4, "1 bar"), (8, "2 bars"), (16, "4 bars")]
 
     public static func quantizeTitle(_ v: Double) -> String {
         quantizeOptions.first { abs($0.value - v) < 1e-6 }?.title ?? "1/16"
@@ -27,8 +27,8 @@ public enum DrumCatalog {
         repeatOptions.first { abs($0.value - v) < 1e-6 }?.title ?? "1/16"
     }
 
-    /// Teclas del Mac para los 16 pads: la fila de arriba del teclado es la de arriba de los pads.
-    /// Códigos físicos (no letras), así vale igual con teclado español o inglés.
+    /// Mac keys for the 16 pads: the top row of the keyboard is the top row of the pads.
+    /// Physical codes (not letters), so it works the same with a Spanish or English keyboard.
     ///   1 2 3 4  → pads 12-15
     ///   Q W E R  → pads 8-11
     ///   A S D F  → pads 4-7
@@ -41,30 +41,30 @@ public enum DrumCatalog {
     ]
     public static let keyLabels = ["Z", "X", "C", "V", "A", "S", "D", "F", "Q", "W", "E", "R", "1", "2", "3", "4"]
 
-    // MARK: - Modo NOTAS (escalas)
+    // MARK: - NOTES mode (scales)
 
-    /// Grados de la escala de cada pad en modo NOTAS: de abajo a la izquierda hacia arriba,
-    /// cuatro grados seguidos por fila. 16 pads = dos octavas y un poco.
+    /// Scale degrees of each pad in NOTES mode: from bottom left upwards,
+    /// four consecutive degrees per row. 16 pads = two octaves and a bit.
     public static func scaleDegree(pad: Int) -> Int { pad }
 
     public static func intervals(minor: Bool) -> [Int] { minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11] }
 
-    /// Nota MIDI que da el pad `pad` en modo NOTAS, con la tónica `tonic` (0 = Do) en la octava
-    /// más cercana por debajo (o igual) del sample, más `octave` octavas.
+    /// MIDI note that pad `pad` gives in NOTES mode, with tonic `tonic` (0 = C) in the octave
+    /// closest below (or equal to) the sample, plus `octave` octaves.
     public static func noteMidi(pad: Int, tonic: Int, minor: Bool, samplePitch: Double?, octave: Int) -> Int {
         let base: Int
         if let p = samplePitch, p > 0 {
             let r = Int(p.rounded())
             base = r - ((r - tonic) % 12 + 12) % 12
         } else {
-            base = 48 + tonic // sin altura conocida: el sample suena como la tónica (Do3 + tónica)
+            base = 48 + tonic // no known pitch: the sample sounds as the tonic (C3 + tonic)
         }
         let iv = intervals(minor: minor)
         let d = scaleDegree(pad: pad)
         return base + 12 * octave + iv[d % 7] + 12 * (d / 7)
     }
 
-    /// Semitonos que hay que mover el sample para que suene `midi`.
+    /// Semitones the sample has to be shifted to sound `midi`.
     public static func semis(toMidi midi: Int, samplePitch: Double?, tonic: Int) -> Int {
         if let p = samplePitch, p > 0 { return midi - Int(p.rounded()) }
         return midi - (48 + tonic)
@@ -73,28 +73,28 @@ public enum DrumCatalog {
     public static let noteNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     public static func noteName(_ midi: Int) -> String { "\(noteNames[((midi % 12) + 12) % 12])\(midi / 12 - 1)" }
 
-    // MARK: - Papeles de cada pad
+    // MARK: - Roles of each pad
 
     public enum Role: String, CaseIterable, Sendable {
         case kick, snare, clap, rim, hatClosed, hatOpen, tomLow, tomHigh, crash, ride, perc
 
         public var title: String {
             switch self {
-            case .kick: return "bombo"
-            case .snare: return "caja"
-            case .clap: return "palmas"
-            case .rim: return "aro"
-            case .hatClosed: return "charles cerrado"
-            case .hatOpen: return "charles abierto"
-            case .tomLow: return "tom grave"
-            case .tomHigh: return "tom agudo"
+            case .kick: return "kick"
+            case .snare: return "snare"
+            case .clap: return "clap"
+            case .rim: return "rim"
+            case .hatClosed: return "closed hi-hat"
+            case .hatOpen: return "open hi-hat"
+            case .tomLow: return "low tom"
+            case .tomHigh: return "high tom"
             case .crash: return "crash"
             case .ride: return "ride"
-            case .perc: return "percusión"
+            case .perc: return "percussion"
             }
         }
 
-        /// Dónde está en un Drum Rack de Ableton por la nota General MIDI (pad 0 = nota 36).
+        /// Where it sits in an Ableton Drum Rack by General MIDI note (pad 0 = note 36).
         var gmPad: Int {
             switch self {
             case .kick: return 0
@@ -112,8 +112,8 @@ public enum DrumCatalog {
         }
     }
 
-    /// El pad que hace de `role` en un banco, por el nombre de sus pads; si ninguno lo dice,
-    /// el sitio de General MIDI (el de los Drum Racks de Ableton).
+    /// The pad that plays `role` in a kit, by the names of its pads; if none says so,
+    /// the General MIDI place (that of Ableton's Drum Racks).
     public static func pad(for role: Role, names: [String]) -> Int {
         let lower = names.map { $0.lowercased() }
         func find(_ test: (String) -> Bool) -> Int? { lower.firstIndex(where: test) }
@@ -134,10 +134,10 @@ public enum DrumCatalog {
         }
         if let f = found { return f }
         let gm = role.gmPad
-        // Sin nombre que lo diga y con el sitio de GM vacío: el primer pad con sonido.
+        // No name saying it and the GM place empty: the first pad with a sound.
         if gm < names.count, !names[gm].isEmpty { return gm }
         return names.firstIndex { !$0.isEmpty } ?? gm
     }
 
-    // Lecciones: `DrumLessons.swift` (modelo y catálogo) y `DrumFingering.swift` (dedos).
+    // Lessons: `DrumLessons.swift` (model and catalogue) and `DrumFingering.swift` (fingers).
 }

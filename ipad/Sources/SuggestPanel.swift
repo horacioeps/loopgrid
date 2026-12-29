@@ -3,8 +3,8 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// «¿Y ahora?» en el iPad y el iPhone: una bombilla en la barra de arriba abre una ventana
-/// flotante con las tarjetas. Las calcula quien suena: el Mac en Mando, el iPad en Autónomo.
+/// "What next?" on iPad and iPhone: a light bulb in the top bar opens a floating
+/// window with the cards. Whoever is playing computes them: Mac in Remote, iPad in Standalone.
 struct SuggestButton: View {
     @ObservedObject var model: PadModel
     var compact = false
@@ -37,7 +37,7 @@ struct SuggestPopover: View {
         let s = model.state?.suggestions ?? RemoteSuggestions(cards: [], note: "")
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("¿Y ahora?").font(.lg(size: compact ? 15 : 18, weight: .bold))
+                Text("What next?").font(.lg(size: compact ? 15 : 18, weight: .bold))
                 Spacer()
                 Text(s.note).font(.lg(size: compact ? 11 : 12)).foregroundColor(PadColor.secondary).lgFit()
             }
@@ -53,8 +53,8 @@ struct SuggestPopover: View {
     }
 }
 
-/// Modo Autónomo: el índice de parecidos se hace en el iPad, solo con lo copiado del Mac, y se
-/// pone al día (solo lo nuevo) cada vez que se abre una sesión.
+/// Standalone mode: the similarity index is built on the iPad, only with what's copied from the
+/// Mac, and updated (only what's new) each time a session is opened.
 enum SuggestLocal {
     static func attach(_ session: SessionController) {
         let library = session.suggest.library

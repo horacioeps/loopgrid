@@ -1,21 +1,21 @@
 import Foundation
 import LoopGridCore
 
-/// `search` y `search-test`: buscar en la librería con frases normales desde la terminal.
+/// `search` and `search-test`: search the library with plain phrases from the terminal.
 enum SearchCLI {
-    /// El índice de `--index` (o el de siempre); si está vacío, uno temporal hecho con las
-    /// sesiones y las parrillas (solo lectura: el de verdad no se toca).
+    /// The `--index` index (or the usual one); if empty, a temporary one built from the
+    /// sessions and grids (read only: the real one is not touched).
     static func loadIndex(_ rest: [String]) -> SampleIndex {
         let url = SimilarCLI.indexURL(rest)
         var index = SampleIndex.load(url)
         if index.entries.isEmpty {
             let (sessions, folders) = SimilarCLI.library(rest)
-            print("sin índice en \(url.path): midiendo las sesiones y las parrillas (solo lectura)…")
+            print("no index at \(url.path): measuring the sessions and grids (read-only)…")
             index = SampleIndex.update(SampleIndex(), sources: SampleIndex.sources(sessionDirs: sessions, folders: folders),
                                        workers: max(2, ProcessInfo.processInfo.activeProcessorCount - 2)).0
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("loopgrid-similares-\(CLI.stamp()).json")
             try? index.save(tmp)
-            print("índice temporal: \(tmp.path)")
+            print("temporary index: \(tmp.path)")
         }
         return index
     }
@@ -47,12 +47,12 @@ enum SearchCLI {
         let t1 = Date()
         let (q, results) = searcher.search(phrase, context: ctx, count: count)
         let t2 = Date()
-        print("«\(phrase)» → \(q.understood.isEmpty ? "nada concreto" : q.understood.joined(separator: " · "))")
-        print(String(format: "%d samples · preparar %.1f ms · buscar %.1f ms", index.entries.count,
+        print("“\(phrase)” → \(q.understood.isEmpty ? "nothing specific" : q.understood.joined(separator: " · "))")
+        print(String(format: "%d samples · prepare %.1f ms · search %.1f ms", index.entries.count,
                      t1.timeIntervalSince(t0) * 1000, t2.timeIntervalSince(t1) * 1000))
         for (i, r) in results.enumerated() {
             let e = r.item.features
-            print(String(format: "%2d. %3d  ", i + 1, r.fit) + "\(e.role.title) · \(e.group) · «\(e.name)» · \(SimilarCLI.fmt(e))")
+            print(String(format: "%2d. %3d  ", i + 1, r.fit) + "\(e.role.title) · \(e.group) · “\(e.name)” · \(SimilarCLI.fmt(e))")
             print("          " + r.why)
         }
         return results.isEmpty ? 1 : 0
@@ -67,7 +67,7 @@ enum SearchCLI {
         return checks.allSatisfy(\.pass) ? 0 : 1
     }
 
-    /// `column-map SESION.json PISTA [--index F] [-n 8]`: la red de una columna en texto.
+    /// `column-map SESION.json PISTA [--index F] [-n 8]`: a column's Net as text.
     static func columnMap(_ rest: [String]) throws -> Int32 {
         let pos = CLI.positional(rest)
         guard pos.count >= 2, let t = Int(pos[1]), t >= 1, t <= 8 else { throw CLI.usage }
@@ -91,11 +91,11 @@ enum SearchCLI {
         let graph = ColumnMap.build(title: name, column: column, role: role, items: index.entries.map { LibraryClip(features: $0) },
                                     bpm: file.bpm, key: MusicalKey.parse(file.key), exclude: exclude,
                                     localCount: Int(CLI.option(rest, "-n") ?? "8") ?? 8)
-        print(String(format: "«%@» (%@): %d nodos, %d transiciones en %.1f ms", name, role.title, graph.nodes.count,
+        print(String(format: "“%@” (%@): %d nodes, %d transitions in %.1f ms", name, role.title, graph.nodes.count,
                      graph.edges.count, Date().timeIntervalSince(t0) * 1000))
         for n in graph.nodes {
-            let tag = n.group == .column ? "casilla \((n.scene ?? 0) + 1)" : "candidato \(n.fit ?? 0)"
-            print("  [\(tag)] \(n.label) — \(n.detail) · energía \(String(format: "%.1f", n.level))")
+            let tag = n.group == .column ? "cell \((n.scene ?? 0) + 1)" : "candidate \(n.fit ?? 0)"
+            print("  [\(tag)] \(n.label) — \(n.detail) · energy \(String(format: "%.1f", n.level))")
         }
         let label = Dictionary(graph.nodes.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         for e in graph.edges.prefix(20) {

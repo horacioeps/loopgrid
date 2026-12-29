@@ -1,7 +1,7 @@
 import Foundation
 import LoopGridCore
 
-/// `lcxl3-test`, parte de AUTO: Shift + fila de solos = meta-botones, Shift + fila de abajo = estrellas.
+/// `lcxl3-test`, AUTO part: Shift + solo row = meta-buttons, Shift + bottom row = stars.
 extension LaunchControlTest {
     static func autoChecks() -> [CheckResult] {
         var checks: [CheckResult] = []
@@ -10,14 +10,14 @@ extension LaunchControlTest {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         guard let file = try? ImproTest.material(dir: dir, sampleRate: 48000) else {
-            check("material de prueba", false, "no se pudo escribir en \(dir.path)")
+            check("test material", false, "could not write to \(dir.path)")
             return checks
         }
         let session = SessionController(mixer: Mixer(sampleRate: 48000), synchronous: true)
         session.restore(file)
-        session.auto.learning = false // nada a Application Support
+        session.auto.learning = false // nothing to Application Support
         session.auto.seed = 1
-        let lc = LaunchControlXL3(session: session) { "Prueba AUTO" }
+        let lc = LaunchControlXL3(session: session) { "AUTO test" }
         var sent: [[UInt8]] = []
         lc.sink = { sent.append($0) }
         func cc(_ ch: UInt8, _ n: UInt8, _ v: UInt8) { lc.handle([0xB0 | (ch - 1), n, v]) }
@@ -29,38 +29,38 @@ extension LaunchControlTest {
         }
 
         cc(7, 63, 127) // Shift
-        check("con Shift, la fila de arriba enseña AUTO (apagado, verde tenue)", ledSent(37, [0, 19, 3]))
+        check("with Shift, the top row shows AUTO (off, dim green)", ledSent(37, [0, 19, 3]))
         sent.removeAll()
         cc(1, 39, 127)
-        check("Shift + 3 con AUTO apagado no hace nada", !session.auto.on && session.auto.bias == 0 && screen("AUTO apagado"))
+        check("Shift + 3 with AUTO off does nothing", !session.auto.on && session.auto.bias == 0 && screen("AUTO off"))
         cc(1, 37, 127); cc(1, 37, 0)
-        check("Shift + 1 enciende AUTO", session.auto.on && screen("AUTO"))
-        check("LED de AUTO verde vivo", ledSent(37, [0, 127, 20]))
-        check("Shift + solo no cambia el solo", !session.mix[0].solo)
+        check("Shift + 1 turns on AUTO", session.auto.on && screen("AUTO"))
+        check("AUTO LED bright green", ledSent(37, [0, 127, 20]))
+        check("Shift + solo does not change the solo", !session.mix[0].solo)
         cc(1, 39, 127)
-        check("Shift + 3 = más intensidad", session.auto.bias > 0 && ledSent(39, [127, 50, 0]), "bias \(session.auto.bias)")
+        check("Shift + 3 = more intensity", session.auto.bias > 0 && ledSent(39, [127, 50, 0]), "bias \(session.auto.bias)")
         cc(1, 38, 127); cc(1, 38, 127)
-        check("Shift + 2 dos veces = menos intensidad", session.auto.bias < 0 && ledSent(38, [0, 40, 127]), "bias \(session.auto.bias)")
+        check("Shift + 2 twice = less intensity", session.auto.bias < 0 && ledSent(38, [0, 40, 127]), "bias \(session.auto.bias)")
         cc(1, 40, 127)
-        check("Shift + 4 = quieto", session.auto.hold && ledSent(40, [127, 127, 127]))
+        check("Shift + 4 = hold still", session.auto.hold && ledSent(40, [127, 127, 127]))
         cc(1, 40, 127)
-        check("Shift + 4 otra vez = quieto no", !session.auto.hold)
+        check("Shift + 4 again = no longer holding still", !session.auto.hold)
         let before = session.auto.improviser?.events.count ?? 0
         cc(1, 41, 127); cc(1, 42, 127); cc(1, 43, 127)
         let kinds = session.auto.improviser?.events.dropFirst(before).map(\.detail) ?? []
-        check("Shift + 5, 6, 7 = cambia ya, drop, break", kinds == ["cambia ya", "drop", "break"], "\(kinds)")
+        check("Shift + 5, 6, 7 = change now, drop, break", kinds == ["change now", "drop", "break"], "\(kinds)")
         cc(1, 48, 127)
-        check("Shift + abajo 4 = 4 estrellas", session.auto.stars == 4 && ledSent(48, [127, 80, 0]) && ledSent(49, [20, 12, 0]))
-        check("Shift + abajo no hace mute", !session.mix[3].mute)
+        check("Shift + bottom 4 = 4 stars", session.auto.stars == 4 && ledSent(48, [127, 80, 0]) && ledSent(49, [20, 12, 0]))
+        check("Shift + bottom does not mute", !session.mix[3].mute)
         cc(1, 44, 127)
-        check("Shift + 8 = me gusta (5 estrellas)", session.auto.stars == 5 && ledSent(44, [127, 80, 0]))
-        cc(7, 63, 0) // suelta Shift
-        check("sin Shift, vuelven los LEDs de solo y mute", ledSent(37, [8, 8, 8]) && sent.contains { $0.count == 13 && $0[8] == 48 && $0[9...11] != [127, 80, 0] })
+        check("Shift + 8 = I like it (5 stars)", session.auto.stars == 5 && ledSent(44, [127, 80, 0]))
+        cc(7, 63, 0) // lets go of Shift
+        check("without Shift, the solo and mute LEDs come back", ledSent(37, [8, 8, 8]) && sent.contains { $0.count == 13 && $0[8] == 48 && $0[9...11] != [127, 80, 0] })
         cc(1, 37, 127)
-        check("sin Shift, el botón es solo otra vez", session.mix[0].solo && session.auto.on)
+        check("without Shift, the button is solo again", session.mix[0].solo && session.auto.on)
         cc(1, 37, 127)
         cc(7, 63, 127); cc(1, 37, 127); cc(7, 63, 0)
-        check("Shift + 1 apaga AUTO", !session.auto.on)
+        check("Shift + 1 turns off AUTO", !session.auto.on)
         return checks
     }
 }

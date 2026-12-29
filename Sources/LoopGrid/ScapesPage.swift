@@ -3,8 +3,8 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// Página PAISAJES del Mac (⌘4): la vista compartida con el iPad. El motor está aquí mismo: las
-/// órdenes van directas a la sesión.
+/// LANDSCAPES page on the Mac (⌘4): the view shared with the iPad. The engine is right here:
+/// commands go straight to the session.
 struct ScapesPage: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -17,7 +17,7 @@ struct ScapesPage: View {
                 .id(model.deckIdentity)
         }
         .frame(minWidth: 8 * cellWidth + 7 * gap + 60, minHeight: 9 * cellHeight + 8 * gap + 150)
-        .lgHelpArea("PAISAJES: las combinaciones de clips que ya han sonado en esta canción. Clic en una y vuelve a sonar.")
+        .lgHelpArea("LANDSCAPES: the combinations of clips that have already played in this song. Click one and it plays again.")
     }
 }
 
@@ -32,9 +32,9 @@ private struct ScapesContent: View {
     }
 
     private var played: some View {
-        LandscapesPage(scapes: scapes.remote, slots: RemoteAdapter.shortNames(RemoteAdapter.slots(session), title: model.deckTitle(model.deck) ?? ""), trackNames: session.mix.map(\.name),
+        LandscapesPage(scapes: scapes.remote, slots: RemoteAdapter.shortNames(RemoteAdapter.slots(session), title: model.deckTitle(model.deck) ?? ""), trackNames: session.mix.map(\.title),
                        metrics: .mac, ui: model.scapesUI) { RemoteAdapter.apply($0, to: session) }
-            // El crossfader de MORPHING, en directo desde el motor.
+            // The MORPHING crossfader, live from the engine.
             .environment(\.lgMorphLive) { [scapes] in scapes.travel.fader }
     }
 }

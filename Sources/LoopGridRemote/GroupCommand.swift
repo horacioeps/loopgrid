@@ -1,18 +1,18 @@
 import Foundation
 
-/// SELEC: una orden para varias casillas de la parrilla a la vez. Va en un solo mensaje (y en
-/// una sola orden al mezclador) para que todas arranquen, o se suelten, en la misma muestra.
+/// SELECT: one command for several grid cells at once. It goes in a single message (and in
+/// a single command to the mixer) so that all start, or are released, on the same sample.
 public struct GroupCommand: Codable, Sendable, Equatable {
     public enum Action: String, Codable, Sendable {
-        /// Lanzar juntas, con el mismo arranque cuantizado.
+        /// Launch together, with the same quantized start.
         case launch
-        /// Parar sus pistas, en el mismo compás.
+        /// Stop their tracks, on the same bar.
         case stop
-        /// Variación: el modo de STUTTER elegido (y su tamaño) en todas a la vez.
+        /// Variation: the chosen STUTTER mode (and its size) on all at once.
         case perform
-        /// Quitar la variación: vuelven a tempo.
+        /// Remove the variation: they return to tempo.
         case release
-        /// El mismo efecto, con el mismo mando, en las pistas de todas.
+        /// The same effect, with the same knob, on the tracks of all of them.
         case effect
     }
 
@@ -27,13 +27,13 @@ public struct GroupCommand: Codable, Sendable, Equatable {
 
     public var action: Action
     public var cells: [Cell]
-    /// Efecto: número de `EffectCatalog`.
+    /// Effect: number in `EffectCatalog`.
     public var kind: Int?
-    /// Efecto: mando, 0...1.
+    /// Effect: knob, 0...1.
     public var amount: Double?
-    /// Efecto: hueco (0...2) que se usa si la pista no lo tiene ya puesto.
+    /// Effect: slot (0...2) used if the track doesn't already have it.
     public var slot: Int?
-    /// Efecto: el otro efecto del grupo; su hueco no se pisa.
+    /// Effect: the group's other effect; its slot is not overwritten.
     public var avoid: Int?
 
     public init(_ action: Action, _ cells: [Cell], kind: Int? = nil, amount: Double? = nil, slot: Int? = nil, avoid: Int? = nil) {
@@ -46,19 +46,19 @@ public struct GroupCommand: Codable, Sendable, Equatable {
     }
 }
 
-/// Lo que hay marcado en SELEC, igual en el Mac y en el iPad. Una casilla por pista: una pista
-/// solo suena un clip a la vez, y los efectos y la variación van por pista. Marcar otra casilla
-/// de la misma pista mueve la marca.
+/// What is marked in SELECT, the same on the Mac and the iPad. One cell per track: a track
+/// only plays one clip at a time, and effects and variation go per track. Marking another cell
+/// of the same track moves the mark.
 public struct GroupSelection: Equatable, Sendable {
     public static let tracks = 8
 
-    /// Escena marcada en cada pista.
+    /// Marked scene on each track.
     public private(set) var scenes: [Int?] = Array(repeating: nil, count: GroupSelection.tracks)
-    /// FIJO: la variación sigue sin el dedo hasta quitarla.
+    /// HOLD: the variation carries on without the finger until removed.
     public private(set) var latched = false
-    /// VARIAR mantenido con el dedo (o el ratón).
+    /// VARY held with the finger (or the mouse).
     public private(set) var held = false
-    /// Los dos mandos de efecto del grupo (X e Y del Pad 2D): efecto y valor.
+    /// The group's two effect knobs (X and Y of the 2D pad): effect and value.
     public private(set) var fxKinds = [1, 3]
     public private(set) var fxAmounts = [0.0, 0.0]
 
@@ -69,14 +69,14 @@ public struct GroupSelection: Equatable, Sendable {
     }
     public var isEmpty: Bool { scenes.allSatisfy { $0 == nil } }
     public var count: Int { scenes.compactMap { $0 }.count }
-    /// La variación está sonando (con el dedo o fija).
+    /// The variation is playing (with the finger or held).
     public var active: Bool { latched || held }
 
     public func contains(track: Int, scene: Int) -> Bool {
         scenes.indices.contains(track) && scenes[track] == scene
     }
 
-    /// Marca o desmarca. Con la variación sonando, la casilla nueva entra en ella y la que sale la deja.
+    /// Marks or unmarks. With the variation playing, the new cell joins it and the outgoing one leaves.
     public mutating func toggle(track: Int, scene: Int) -> [GroupCommand] {
         guard scenes.indices.contains(track) else { return [] }
         let cell = GroupCommand.Cell(track: track, scene: scene)
@@ -88,7 +88,7 @@ public struct GroupSelection: Equatable, Sendable {
         return active ? [GroupCommand(.perform, [cell])] : []
     }
 
-    /// Limpiar: fuera las marcas, y la variación si sonaba.
+    /// Clear: marks gone, and the variation if it was playing.
     public mutating func clear() -> [GroupCommand] {
         let out = active && !isEmpty ? [GroupCommand(.release, cells)] : []
         scenes = Array(repeating: nil, count: Self.tracks)
@@ -99,7 +99,7 @@ public struct GroupSelection: Equatable, Sendable {
 
     public func launch() -> [GroupCommand] { isEmpty ? [] : [GroupCommand(.launch, cells)] }
 
-    /// Parar: las pistas paran en su compás y la variación se quita ya.
+    /// Stop: tracks stop on their bar and the variation is removed at once.
     public mutating func stop() -> [GroupCommand] {
         guard !isEmpty else { return [] }
         var out = active ? [GroupCommand(.release, cells)] : []
@@ -109,7 +109,7 @@ public struct GroupSelection: Equatable, Sendable {
         return out
     }
 
-    /// VARIAR: mientras se mantiene. Con FIJO puesto, soltar no la quita.
+    /// VARY: while held. With HOLD on, releasing doesn't remove it.
     public mutating func hold(_ on: Bool) -> [GroupCommand] {
         let wasActive = active
         held = on
@@ -117,7 +117,7 @@ public struct GroupSelection: Equatable, Sendable {
         return latched || isEmpty ? [] : [GroupCommand(.release, cells)]
     }
 
-    /// FIJO: la variación enganchada hasta quitarla.
+    /// HOLD: the variation locked until removed.
     public mutating func setLatched(_ on: Bool) -> [GroupCommand] {
         let wasActive = active
         latched = on
@@ -125,8 +125,8 @@ public struct GroupSelection: Equatable, Sendable {
         return held || isEmpty ? [] : [GroupCommand(.release, cells)]
     }
 
-    /// Cambiar el efecto de un mando (0 = X, 1 = Y): el de antes vuelve a cero y el nuevo
-    /// toma el valor del mando.
+    /// Change a knob's effect (0 = X, 1 = Y): the previous one goes back to zero and the new one
+    /// takes the knob's value.
     public mutating func setEffect(_ i: Int, kind: Int) -> [GroupCommand] {
         guard fxKinds.indices.contains(i), kind != fxKinds[i], kind != fxKinds[1 - i] else { return [] }
         var out: [GroupCommand] = []
@@ -142,7 +142,7 @@ public struct GroupSelection: Equatable, Sendable {
         return effect(i).map { [$0] } ?? []
     }
 
-    /// El mando X va al tercer hueco si la pista no tiene ese efecto; el Y, al segundo.
+    /// The X knob goes to the third slot if the track lacks that effect; the Y, to the second.
     func effect(_ i: Int, amount: Double? = nil) -> GroupCommand? {
         isEmpty ? nil : GroupCommand(.effect, cells, kind: fxKinds[i], amount: amount ?? fxAmounts[i], slot: i == 0 ? 2 : 1,
                                      avoid: fxKinds[1 - i])

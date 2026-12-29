@@ -1,18 +1,20 @@
 import AVFoundation
 import Foundation
 
-/// El mezclador conectado a la salida de audio real.
+/// The mixer connected to the real audio output.
 public final class AudioHost {
     public let engine = AVAudioEngine()
     public let mixer: Mixer
-    /// Plato A (`mixer`) y, si hay, el B, sumados con el crossfader (`Decks.swift`). Sin B suena
-    /// exactamente el A. La suma sale por un solo nodo (`source`): grabar ahí capta los dos.
+    /// Deck A (`mixer`) and, if present, B, summed with the crossfader (`Decks.swift`). Without B it sounds
+    /// exactly like A. The sum comes out of a single node (`source`): recording there captures both.
     public let bus: DeckBus
-    /// Lo último que ha sonado, para compartir un trozo sin haber grabado.
+    /// The last thing that played, to share a slice without having recorded.
     public let recent: RecentAudio
-    /// Las dos salidas (altavoces y auriculares). De serie, una sola.
+    /// The two outputs (speakers and headphones). By default, only one.
     public let phones: PhonesTap
     private var source: AVAudioSourceNode!
+    private var splitSource: AVAudioSourceNode?
+    public private(set) var isSplit = false
     private var recordFile: AVAudioFile?
     private var recordedFrames: Int64 = 0
     private let recordLock = NSLock()
@@ -20,7 +22,7 @@ public final class AudioHost {
 
     public init() throws {
         #if os(iOS)
-        // En el iPad: que suene aunque el interruptor de silencio esté puesto, y sin mezclar con otras apps.
+        // On the iPad: play even with the silent switch on, and without mixing with other apps.
         let audioSession = AVAudioSession.sharedInstance()
         try audioSession.setCategory(.playback, mode: .default)
         try audioSession.setPreferredIOBufferDuration(0.005)
@@ -33,7 +35,7 @@ public final class AudioHost {
         recent = RecentAudio(sampleRate: sr)
         phones = PhonesTap(sampleRate: sr)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else {
-            throw Warper.WarpError.engine("formato de salida")
+            throw Warper.WarpError.engine("output format")
         }
         let bus = self.bus, recent = self.recent, phones = self.phones
         source = AVAudioSourceNode(format: format) { _, timestamp, frameCount, bufferList -> OSStatus in
@@ -42,7 +44,7 @@ public final class AudioHost {
                   let l = list[0].mData?.assumingMemoryBound(to: Float.self),
                   let r = list[1].mData?.assumingMemoryBound(to: Float.self)
             else { return noErr }
-            // La hora del bloque, para que SEGUIR sepa cuándo sale cada tiempo (0 si no la trae).
+            // The block's time, so FOLLOW knows when each beat goes out (0 if it doesn't carry it).
             let ts = timestamp.pointee
             let host = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : 0
             phones.render(bus, frames: Int(frameCount), left: l, right: r, hostTime: host, recent: recent)
@@ -52,7 +54,7 @@ public final class AudioHost {
         engine.connect(source, to: engine.mainMixerNode, format: format)
         engine.mainMixerNode.outputVolume = 1
         try engine.start()
-        trace("engine", "audio arrancado", [
+        trace("engine", "audio started", [
             "sampleRate": sr, "outputDevice": hw.description,
             "ioBufferDuration": engine.outputNode.presentationLatency,
         ])
@@ -62,14 +64,40 @@ public final class AudioHost {
         ) { [weak self] _ in
             guard let self else { return }
             let newRate = self.engine.outputNode.outputFormat(forBus: 0).sampleRate
-            trace("engine", "cambio de dispositivo de audio", ["newSampleRate": newRate, "mixerRate": sr])
+            trace("engine", "audio device changed", ["newSampleRate": newRate, "mixerRate": sr])
             do { try self.engine.start() } catch {
-                trace("error", "no se pudo rearrancar el audio", ["error": "\(error)"])
+                trace("error", "could not restart the audio", ["error": "\(error)"])
             }
         }
     }
 
-    /// Pruebas sin que suene nada por los altavoces: la grabación se toma antes de la salida.
+    /// Speakers on the left and headphones on the right of the same output, for a DJ split cable. The mix stays
+    /// in `source`, silent but still running: recordings and shared clips keep their stereo.
+    public func setSplit(_ on: Bool) {
+        guard on != isSplit else { return }
+        if on, splitSource == nil {
+            let phones = self.phones, format = source.outputFormat(forBus: 0)
+            let node = AVAudioSourceNode(format: format) { _, _, frameCount, bufferList -> OSStatus in
+                let list = UnsafeMutableAudioBufferListPointer(bufferList)
+                guard list.count >= 2,
+                      let l = list[0].mData?.assumingMemoryBound(to: Float.self),
+                      let r = list[1].mData?.assumingMemoryBound(to: Float.self)
+                else { return noErr }
+                phones.readSplit(l, r, Int(frameCount))
+                return noErr
+            }
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            splitSource = node
+        }
+        isSplit = on
+        phones.setSplit(on)
+        source.volume = on ? 0 : 1
+        splitSource?.volume = on ? 1 : 0
+        trace("engine", "split output (speakers left, headphones right)", ["on": on])
+    }
+
+    /// Tests with nothing sounding on the speakers: the recording is taken before the output.
     public private(set) var isSilent = false
     var onSilent: ((Bool) -> Void)?
 
@@ -77,14 +105,14 @@ public final class AudioHost {
         isSilent = silent
         onSilent?(silent)
         engine.mainMixerNode.outputVolume = silent ? 0 : 1
-        trace("engine", silent ? "salida silenciada (prueba)" : "salida activa")
+        trace("engine", silent ? "output silenced (test)" : "output active")
     }
 
-    /// Graba lo que sale del mezclador a WAV: lo mismo que se oye, después del master y sus
-    /// efectos (el limitador incluido), y antes del volumen de salida (así también en `--silent`).
-    /// De serie, coma flotante de 32 bits (las pruebas del Mac, `--record`); el botón ● REC del
-    /// iPad graba a 24 bits enteros. El hilo de audio no hace nada nuevo: el tap lo entrega
-    /// AVAudioEngine en un hilo suyo, y ahí se escribe el fichero.
+    /// Records what comes out of the mixer to WAV: the same as is heard, after the master and its
+    /// effects (limiter included), and before the output volume (so also in `--silent`).
+    /// By default, 32-bit float (the Mac tests, `--record`); the iPad's ● REC
+    /// button records in 24-bit integer. The audio thread does nothing new: AVAudioEngine
+    /// delivers the tap on a thread of its own, and the file is written there.
     public func startRecording(to url: URL, bitDepth: Int = 32) throws {
         stopRecording()
         let format = source.outputFormat(forBus: 0)
@@ -114,7 +142,7 @@ public final class AudioHost {
             try? file.write(from: buffer)
             self.recordedFrames += Int64(buffer.frameLength)
         }
-        trace("engine", "grabando salida", ["path": url.path, "bits": bitDepth, "sampleRate": format.sampleRate])
+        trace("engine", "recording output", ["path": url.path, "bits": bitDepth, "sampleRate": format.sampleRate])
     }
 
     public var isRecording: Bool {
@@ -122,7 +150,7 @@ public final class AudioHost {
         return recordFile != nil
     }
 
-    /// Cierra el fichero (cabecera WAV con su tamaño final). Devuelve los cuadros escritos.
+    /// Closes the file (WAV header with its final size). Returns the frames written.
     @discardableResult
     public func stopRecording() -> Int64 {
         recordLock.lock()
@@ -135,7 +163,7 @@ public final class AudioHost {
         recordFile = nil
         let frames = recordedFrames
         recordLock.unlock()
-        trace("engine", "grabación cerrada", ["frames": frames])
+        trace("engine", "recording closed", ["frames": frames])
         return frames
     }
 }

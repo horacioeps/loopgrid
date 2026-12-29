@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Prototipo: loops de batería y bajo parecidos a otros, sintetizados a partir de lo que se mide en ellos.
+"""Prototype: drum and bass loops similar to others, synthesised from what is measured in them.
 
     python3 scripts/imitate_loops.py CARPETA_DE_LA_CANCION [--out DIR] [--semilla 1]
 
-De cada loop se miden los golpes o las notas (dónde, cuánto y cuál) y, entre todos los de la canción, cómo
-suena cada golpe (espectro y caída) o cada nota (fuerza de sus armónicos en el tiempo). Con eso se vuelve a
-tocar desde cero, con senos y ruido: del audio original no se copia ni una muestra. Tres versiones de cada uno:
+From each loop the hits or notes are measured (where, how much and which) and, across all the song's, how
+each hit sounds (spectrum and decay) or each note (strength of its harmonics over time). With that it is
+played again from scratch, with sines and noise: not one sample of the original audio is copied. Three versions of each:
 
-    casi igual   lo mismo, tocado con los sonidos calculados
-    parecida     los golpes o notas fuertes en su sitio y lo demás cambiado; sonido algo distinto
-    libre        otro ritmo y otras notas con el mismo aire (compás, densidad, escala, registro)
+    casi igual   the same, played with the computed sounds
+    parecida     the strong hits or notes in place and the rest changed; somewhat different sound
+    libre        another rhythm and other notes with the same feel (time signature, density, scale, register)
 
-No pisa nada: carpeta nueva `<canción>-imitada_vN`. Solo necesita numpy.
+Overwrites nothing: new folder `<canción>-imitada_vN`. Only needs numpy.
 """
 import argparse
 import json
 import multiprocessing
 import re
+import subprocess
+import tempfile
 import unicodedata
 import wave
 from pathlib import Path
@@ -24,10 +26,10 @@ from pathlib import Path
 import numpy as np
 
 EPS = 1e-9
-# Batería: tres capas por frecuencia, cada una con sus golpes. Así un bombo y un plato a la vez no se estorban.
+# Drums: three layers by frequency, each with its hits. So a kick and a cymbal at once don't get in the way.
 LAYERS = {"grave": (20, 170), "medio": (170, 5000), "agudo": (5000, 18000)}
-HIT = {"grave": 0.45, "medio": 0.32, "agudo": 0.22}      # segundos que se miden de cada golpe
-KINDS = {"grave": 2, "medio": 4, "agudo": 3}             # sonidos distintos por capa
+HIT = {"grave": 0.45, "medio": 0.32, "agudo": 0.22}      # seconds measured from each hit
+KINDS = {"grave": 2, "medio": 4, "agudo": 3}             # distinct sounds per layer
 VERSIONS = ["casi igual", "parecida", "libre"]
 
 
@@ -48,7 +50,7 @@ def load(path):
 
 
 def save(path, x, sr):
-    """24 bits, estéreo."""
+    """24 bits, stereo."""
     v = np.clip(np.round(x * 8388607), -8388608, 8388607).astype("<i4")
     with open(path, "xb") as f, wave.open(f, "wb") as w:
         w.setnchannels(x.shape[1])
@@ -58,14 +60,14 @@ def save(path, x, sr):
 
 
 def band(x, sr, lo, hi):
-    """Filtro sin fase y circular: el loop sigue cerrando."""
+    """Zero-phase, circular filter: the loop still closes."""
     f = np.fft.rfftfreq(len(x), 1 / sr)
     g = lambda c, up: 0.5 * (1 + np.tanh(np.clip(np.log2(np.maximum(f, 1) / c) * (8 if up else -8), -20, 20)))
     return np.fft.irfft(np.fft.rfft(x) * g(lo, True) * g(hi, False), len(x))
 
 
 def smooth(x, n):
-    """Media móvil de n muestras, dos pasadas (ventana en triángulo); en los bordes, con lo que haya."""
+    """Moving average of n samples, two passes (triangular window); at the edges, with what there is."""
     h = max(1, n // 4)
     lo, hi = np.maximum(np.arange(len(x)) - h, 0), np.minimum(np.arange(len(x)) + h + 1, len(x))
     for _ in range(2):
@@ -88,10 +90,10 @@ def put(buf, x, start):
     np.add.at(buf, (int(start) + np.arange(len(x))) % len(buf), x)
 
 
-# Batería: medir ---------------------------------------------------------------------------------------
+# Drums: measuring ------------------------------------------------------------------------------------
 
 def hits(x, sr, layer, steps):
-    """Golpes de una capa: [paso, desvío en pasos, fuerza, muestra de inicio]."""
+    """Hits of a layer: [step, offset in steps, strength, start sample]."""
     e = envelope(x, sr, 8 if layer != "grave" else 22)
     hop = 64
     e = e[: len(e) // hop * hop].reshape(-1, hop).mean(1)
@@ -104,7 +106,7 @@ def hits(x, sr, layer, steps):
             break
         if any(min(abs(i - j), len(rise) - abs(i - j)) < gap for j, _ in out):
             continue
-        # Una subida que no destaca sobre lo que ya sonaba es cola, no golpe.
+        # A rise that doesn't stand out over what was already playing is tail, not a hit.
         if rise[i] > 0.25 * e[i]:
             out.append((i, rise[i]))
     res = []
@@ -137,7 +139,7 @@ def cluster(F, k, rng):
 
 
 def learn_drums(loops, rng):
-    """Los sonidos de la canción, entre todos sus loops: espectro fino medio y caída por bandas."""
+    """The song's sounds, across all its loops: mean fine spectrum and decay by bands."""
     layers = {}
     for name, (lo, hi) in LAYERS.items():
         all_hits = []
@@ -158,7 +160,7 @@ def learn_drums(loops, rng):
                 continue
             for i in m:
                 all_hits[i][1]["kind"] = j
-            # Los más limpios (los que más se apagan) mandan: menos cola de otros golpes.
+            # The cleanest ones (those that die away most) rule: less tail from other hits.
             tail = [np.sqrt((segs[i][n // 2:] ** 2).mean()) / (np.sqrt((segs[i][: n // 4] ** 2).mean()) + EPS) for i in m]
             best = m[np.argsort(tail)[: max(2, int(np.ceil(len(m) * 0.6)))]]
             voices.append(measure_voice(segs[best], [all_hits[i][1]["vel"] for i in best], sr, name))
@@ -167,7 +169,7 @@ def learn_drums(loops, rng):
 
 
 def typical(envs, sr):
-    """Caída típica: la mediana en el ataque y, luego, lo más bajo (lo demás son otros golpes que vienen)."""
+    """Typical decay: the median on the attack and then the lowest (the rest is other hits coming)."""
     E = np.array(envs)
     n = E.shape[1]
     w = np.clip((np.arange(n) / sr - 0.03) / 0.06, 0, 1)
@@ -181,7 +183,7 @@ def measure_voice(S, vel, sr, name):
     lo, hi = LAYERS[name]
     v = {"n": n}
     if name == "grave":
-        # Un seno que baja: la frecuencia sale de los cruces por cero, golpe a golpe.
+        # A falling sine: the frequency comes from the zero crossings, hit by hit.
         tracks = []
         for s in S:
             s = s - s.mean()
@@ -197,17 +199,17 @@ def measure_voice(S, vel, sr, name):
         return v
     mag = np.sqrt((np.abs(np.fft.rfft(S * np.hanning(2 * n)[n:], axis=1)) ** 2).mean(0))
     v["mag"] = mag
-    # Caída propia de cada banda.
+    # Own decay for each band.
     edges = np.geomspace(lo, hi, 9 if name == "medio" else 5)
     v["edges"] = edges
     v["envs"] = [typical([envelope(band(np.pad(s, (0, n)), sr, a, b), sr, 5)[:n] for s in S], sr) for a, b in zip(edges[:-1], edges[1:])]
     return v
 
 
-# Batería: tocar ---------------------------------------------------------------------------------------
+# Drums: playing --------------------------------------------------------------------------------------
 
 def drum_voice(v, sr, name, rng, tune=1.0, decay=1.0):
-    """Un golpe nuevo cada vez: el ruido sale distinto, como cuando toca alguien."""
+    """A new hit every time: the noise comes out different, as when someone plays."""
     n = v["n"]
     t = np.minimum(np.arange(n) / decay, n - 1)
     fade = np.minimum(1, (n - np.arange(n)) / (0.03 * sr)) * np.minimum(1, np.arange(n) / (0.0008 * sr))
@@ -232,7 +234,7 @@ def play_drums(lp, pattern, layers, rng, kit):
             v = layers[name][h["kind"]]
             if v is None:
                 continue
-            key = (name, h["kind"], i % 3)      # tres tomas de cada sonido, por turnos
+            key = (name, h["kind"], i % 3)      # three takes of each sound, in turns
             if key not in takes:
                 takes[key] = drum_voice(v, sr, name, rng, *kit[key[:2]])
             y = takes[key] * h["vel"]
@@ -253,7 +255,7 @@ def vary_drums(lp, loops, version, rng):
     for b in range(bars):
         for beat in range(4):
             steps = range(b * 16 + beat * 4, b * 16 + beat * 4 + 4)
-            # Libre: cada tiempo sale de otro compás de la canción, a menudo de dos (graves de uno, agudos de otro).
+            # Libre: each beat comes from another bar of the song, often from two (lows from one, highs from another).
             pick = {}
             for name in src:
                 o, ob = others[rng.integers(len(others))]
@@ -265,10 +267,10 @@ def vary_drums(lp, loops, version, rng):
                     for h in here:
                         weak = h["vel"] < 0.55 * peak
                         if weak and rng.random() < 0.35:
-                            if rng.random() < 0.6:      # se mueve una semicorchea
+                            if rng.random() < 0.6:      # moves by a sixteenth
                                 h["step"] = (h["step"] + rng.choice([-1, 1])) % lp["steps"]
                             else:
-                                continue                # o se calla
+                                continue                # or goes silent
                         h["vel"] *= rng.uniform(0.8, 1.2) if weak else rng.uniform(0.92, 1.08)
                         out[name].append(h)
                     if name != "grave" and rng.random() < 0.35:
@@ -283,7 +285,7 @@ def vary_drums(lp, loops, version, rng):
                             if s and rng.random() < 0.3:
                                 s = int(rng.integers(1, 4))
                             out[name].append({"step": steps[0] + s, "off": h["off"], "vel": h["vel"] * scale * rng.uniform(0.85, 1.1), "kind": h["kind"]})
-    for name, hs in out.items():     # dos golpes iguales en el mismo sitio: se queda el fuerte
+    for name, hs in out.items():     # two equal hits in the same spot: the strong one stays
         seen = {}
         for h in sorted(hs, key=lambda h: h["vel"]):
             seen[h["step"]] = h
@@ -300,7 +302,7 @@ def make_kit(layers, version, rng):
 # Bajo: medir ------------------------------------------------------------------------------------------
 
 def pitch_track(x, sr, hop=256, fmin=36, fmax=330):
-    """YIN a un cuarto de la frecuencia; circular. Columnas: Hz, aperiodicidad, nivel."""
+    """YIN at a quarter of the frequency; circular. Columns: Hz, aperiodicity, level."""
     q = 4
     y, r = band(x, sr, 25, 1500)[::q], sr / q
     t0, t1, w = int(r / fmax), int(r / fmin), 1024
@@ -323,17 +325,17 @@ def pitch_track(x, sr, hop=256, fmin=36, fmax=330):
 
 
 def notes(lp):
-    """[paso, desvío, duración en pasos, nota MIDI con decimales, fuerza, envolvente propia]."""
+    """[step, offset, duration in steps, MIDI note with decimals, strength, own envelope]."""
     x, sr, hop = lp["mono"], lp["sr"], 256
     T = lp["track"] = pitch_track(x, sr, hop)
     midi = 69 + 12 * np.log2(T[:, 0] / 440)
     e = envelope(x, sr, 12)[::hop][: len(midi)]
-    slow = envelope(x, sr, 45)[::hop][: len(midi)]      # más larga que un ciclo de la nota más grave
+    slow = envelope(x, sr, 45)[::hop][: len(midi)]      # longer than one cycle of the lowest note
     lag = 6
     attack = (slow - np.roll(slow, lag)) > 0.2 * slow.max()
     ok = (T[:, 1] < 0.25) & (T[:, 2] > 0.07 * T[:, 2].max()) | (T[:, 1] < 0.5) & (T[:, 2] > 0.3 * T[:, 2].max())
     m = len(midi)
-    # Se empieza en el hueco (o el ataque) más claro, para no partir una nota en la costura del loop.
+    # Starts at the clearest gap (or attack), so as not to split a note at the loop's seam.
     first = int(np.argmin(e))
     order = (first + np.arange(m)) % m
     segs, cur = [], []
@@ -350,7 +352,7 @@ def notes(lp):
     for s in segs:
         if len(s) * hop < 0.055 * sr:
             continue
-        # El ataque de verdad: donde más sube el nivel, cerca de donde se empieza a oír la nota.
+        # The real attack: where the level rises most, near where the note begins to be heard.
         near = np.arange(s[0] - int(0.06 * sr / hop), s[0] + int(0.05 * sr / hop))
         rise = np.maximum(0, np.roll(e, -2) - np.roll(e, 2))[near % m]
         at = near[int(rise.argmax())] if rise.max() > 0.12 * e.max() else s[0]
@@ -369,7 +371,7 @@ HARMONICS, FRAME = 28, 0.01
 
 
 def learn_bass(loops):
-    """Fuerza de cada armónico según el tiempo desde el ataque, entre todas las notas de la canción."""
+    """Strength of each harmonic by time since the attack, across all the song's notes."""
     grid = int(1.4 / FRAME)
     acc = []
     for lp in loops:
@@ -393,7 +395,7 @@ def learn_bass(loops):
         import warnings
         warnings.simplefilter("ignore")
         M = np.nanmedian(np.array(acc), 0)
-    for j in range(HARMONICS):          # donde no hay notas tan largas, sigue la caída
+    for j in range(HARMONICS):          # where there are no notes that long, the decay continues
         row = M[j]
         good = np.where(~np.isnan(row))[0]
         if not len(good):
@@ -414,11 +416,11 @@ def bass_note(h, M, sr, bright, rng, own_env):
     out = np.zeros(n)
     grid = np.arange(M.shape[1]) * FRAME
     for j in range(HARMONICS):
-        fj = f * (j + 1) * np.sqrt(1 + 6e-5 * (j + 1) ** 2)      # cuerda: los armónicos altos, un pelo agudos
+        fj = f * (j + 1) * np.sqrt(1 + 6e-5 * (j + 1) ** 2)      # string: the upper harmonics, a hair sharp
         if fj > 0.42 * sr:
             break
         out += np.interp(t, grid, M[j]) * (j + 1) ** bright * np.sin(2 * np.pi * fj * t + rng.uniform(0, 2 * np.pi))
-    if own_env is not None:             # sigue la dinámica medida de esa nota
+    if own_env is not None:             # follows the measured dynamics of that note
         now = envelope(np.r_[out, np.zeros(len(out))], sr, 25)[:n]
         want = np.interp(np.arange(n), np.arange(len(own_env)) * 256 + 0.006 * sr, own_env)
         out *= np.clip(want / (now + 0.05 * now.max() + EPS), 0, 6)
@@ -455,15 +457,15 @@ def vary_bass(lp, loops, scale, tuning, version, rng):
             h["vel"] *= rng.uniform(0.88, 1.1)
             h["env"] = None
             out.append(h)
-            if h["len"] > 3 and rng.random() < 0.5:   # una nota de paso antes de la siguiente
+            if h["len"] > 3 and rng.random() < 0.5:   # a passing note before the next one
                 cut = 1.0
                 h["len"] -= cut
                 h["n"] = int(h["len"] * step)
                 out.append({"step": int(h["step"] + round(h["len"])) % steps, "off": 0.0, "len": cut * 0.85, "n": int(0.85 * step),
                             "midi": near(h["midi"], int(rng.choice([-1, 1, 2]))), "vel": h["vel"] * 0.75})
         return out
-    # Libre: ritmo sorteado con la costumbre de la canción (cuánto se ataca en cada semicorchea) y notas por
-    # pasos cortos en su escala; en cada compás manda una de las notas largas de la canción.
+    # Libre: rhythm drawn from the song's habit (how often each sixteenth is struck) and notes by
+    # short steps in its scale; in each bar one of the song's long notes rules.
     prob = np.zeros(16)
     for o in loops:
         for h in o["notes"]:
@@ -501,7 +503,7 @@ def vary_bass(lp, loops, scale, tuning, version, rng):
 # Comparar ---------------------------------------------------------------------------------------------
 
 def grid(x, sr, steps):
-    """Ataques por semicorchea en tres bandas."""
+    """Onsets per sixteenth in three bands."""
     out = []
     for lo, hi in LAYERS.values():
         e = envelope(band(x, sr, lo, hi), sr, 12)
@@ -514,20 +516,20 @@ def grid(x, sr, steps):
 
 
 def alike(a, b, sr, steps):
-    """0-1: ritmo (correlación de ataques) y timbre (distancia entre espectros en 24 bandas)."""
+    """0-1: rhythm (onset correlation) and timbre (distance between spectra in 24 bands)."""
     rhythm = float(np.mean(grid(a, sr, steps) * grid(b, sr, steps)))
     d = 10 * (spectrum_shape(a, sr) - spectrum_shape(b, sr))
     return max(0, rhythm), float(np.exp(-np.sqrt((d ** 2).mean()) / 12))
 
 
 def alike_bass(lp, y):
-    """0-1: nota (a la vez la misma, pesando lo fuerte) y timbre."""
+    """0-1: note (the same one at the same time, weighting the strong) and timbre."""
     a, b = lp["track"], pitch_track(y, lp["sr"])
     n = min(len(a), len(b))
     a, b = a[:n], b[:n]
     on = (a[:, 1] < 0.25) & (a[:, 2] > 0.07 * a[:, 2].max())
     same = (np.abs(12 * np.log2(a[:, 0] / b[:, 0])) < 0.5) & (b[:, 2] > 0.05 * b[:, 2].max())
-    # Donde el original calla, callar también cuenta.
+    # Where the original is silent, being silent also counts.
     quiet = a[:, 2] < 0.05 * a[:, 2].max()
     hush = quiet & (b[:, 2] < 0.1 * b[:, 2].max())
     w = np.where(on, a[:, 2], 0) + quiet * a[:, 2].mean()
@@ -535,11 +537,14 @@ def alike_bass(lp, y):
     return float((w * ((on & same) | hush)).sum() / w.sum()), float(np.exp(-np.sqrt((d ** 2).mean()) / 12))
 
 
-# Todo junto -------------------------------------------------------------------------------------------
+# All together ----------------------------------------------------------------------------------------
 
 def match_level(y, ref):
-    """El mismo volumen que el original; si el pico se pasa, un limitador suave."""
-    y = y * np.sqrt((ref ** 2).mean() / ((y ** 2).mean() + EPS))
+    """The same volume as the original; if the peak overshoots, a soft limiter."""
+    if y.shape == ref.shape and y.ndim == 2:     # each side as loud as in the original: it stays where it was
+        y = y * np.sqrt((ref ** 2).mean(0) / ((y ** 2).mean(0) + EPS))
+    else:
+        y = y * np.sqrt((ref ** 2).mean() / ((y ** 2).mean() + EPS))
     over = np.abs(y).max()
     if over > 0.89:
         y = np.where(np.abs(y) > 0.6, np.sign(y) * (0.6 + 0.29 * np.tanh((np.abs(y) - 0.6) / 0.29)), y)
@@ -555,7 +560,7 @@ def read_loops(folder, word):
     return out
 
 
-G = {}      # lo medido, para los procesos que tocan
+G = {}      # what was measured, for the processes that play
 
 
 def imitate(job):
@@ -576,13 +581,13 @@ def imitate(job):
                 bright = {"casi igual": 0, "parecida": rng.uniform(-0.25, 0.15), "libre": rng.uniform(-0.5, 0.3)}[version]
                 y = play_bass(lp, ev, G["M"], rng, bright)
                 r, t = alike_bass(lp, y[:, 0])
-            # Lo que se busca en cada versión: lo mismo, a medias o apenas.
+            # What is sought in each version: the same, halfway or barely.
             score = -abs(r - {"casi igual": 1.0, "parecida": 0.68, "libre": 0.3}[version]) + 0.4 * t
             if best is None or score > best[0]:
                 best = (score, y, r, t, ev)
         _, y, r, t, ev = best
         y = match_level(y, lp["audio"])
-        name = re.sub(rf".*{kind} {num}", f"{kind} {num} {version}", lp["path"].name)
+        name = f"{kind} {version} {G['stem']}.wav" if G.get("stem") else re.sub(rf".*{kind} {num}", f"{kind} {num} {version}", unicodedata.normalize("NFC", lp["path"].name))
         save(G["out"] / name, y, lp["sr"])
         n = sum(map(len, ev.values())) if kind == "Batería" else len(ev)
         report.append({"file": name, "original": lp["path"].name, "version": version, "ritmo o notas": round(r, 2), "timbre": round(t, 2),
@@ -591,7 +596,7 @@ def imitate(job):
 
 
 def write_sessions(source, song, out, base, report):
-    """Dos loops por sesión: escenas 1-4 (original, casi igual, parecida, libre) y 5-8 (lo mismo con otro loop)."""
+    """Two loops per session: scenes 1-4 (original, casi igual, parecida, libre) and 5-8 (same with another loop)."""
     d = json.loads(source.read_text(encoding="utf-8"))
     groups = {k: list(dict.fromkeys(r["original"] for r in report if f" {k} " in r["original"])) for k in ("Batería", "Bajo")}
     for part in range(0, max(map(len, groups.values())), 2):
@@ -600,7 +605,7 @@ def write_sessions(source, song, out, base, report):
             for i, original in enumerate(groups[k][part: part + 2]):
                 files = [song / original] + [out / r["file"] for r in report if r["original"] == original]
                 slots += [{"track": t, "scene": i * 4 + j, "path": str(f), "kind": "loop", "autoPitch": False} for j, f in enumerate(files)]
-        # Acompañamiento de la canción, igual en todas las escenas: se oye cada versión en su sitio.
+        # Song accompaniment, equal in all scenes: each version is heard in its place.
         for t, k in enumerate(("Guitarra", "Resto", "Voz"), 2):
             f = next(iter(sorted(song.glob(f"*{k} 1 *.wav"))), None)
             if f:
@@ -611,11 +616,11 @@ def write_sessions(source, song, out, base, report):
         while (target := source.parent / f"{base}-imitada {letter} (v{n}).json").exists():
             n += 1
         target.write_text(json.dumps({k: d[k] for k in ("bpm", "key", "quantum", "masterDb", "tracks", "slots")}, ensure_ascii=False, indent=2), encoding="utf-8")
-        print("sesión:", target)
+        print("session:", target)
 
 
 def write_variants(source, song, out, report):
-    """Copia de la sesión, con el loop real y sus imitaciones en la misma casilla (en LoopGrid se cambia con un clic)."""
+    """Copy of the session, with the real loop and its clones in the same cell (in LoopGrid it's swapped with a click)."""
     d = json.loads(source.read_text(encoding="utf-8"))
     n = 0
     for s in d["slots"]:
@@ -624,26 +629,111 @@ def write_variants(source, song, out, report):
             s["variants"] = [{"label": "Real", "path": s["path"]}] + [{"label": v.capitalize(), "path": str(files[v])} for v in VERSIONS if v in files]
             n += 1
     if not n:
-        raise SystemExit("ningún loop de esa sesión tiene imitaciones en esa carpeta")
+        raise SystemExit("no loop in that session has clones in that folder")
     base, v = re.sub(r" \(v\d+\)$", "", source.stem), 1
     while (target := source.parent / f"{base} (v{v}).json").exists():
         v += 1
     with open(target, "x", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
-    print(f"sesión: {target} · {n} casillas con versiones")
+    print(f"session: {target} · {n} cells with versions")
+
+
+def clone_clip(clip, kind, bars, root, seed, seconds=None):
+    """One clip of any origin, for the app's “Clone this clip”. In a song folder the sounds are learned from
+    all its loops of that kind; anywhere else, from the clip alone. Last line of the output: JSON."""
+    word = {"drums": "Batería", "bass": "Bajo"}[kind]
+    clip = clip.expanduser().resolve()
+    stem = unicodedata.normalize("NFC", clip.stem)
+    song = re.search(rf"^(.*) {word} (\d+)\b.* (\d+)c$", stem)
+    with tempfile.TemporaryDirectory() as tmp:
+        loops = []
+        if song:
+            for p in sorted(clip.parent.glob("*.wav")):
+                p = clip if p.samefile(clip) else p     # accents: the same name can come written in two ways
+                m = re.search(rf"^(.*) {word} (\d+)\b.* (\d+)c$", unicodedata.normalize("NFC", p.stem))
+                if m and m[1] == song[1]:
+                    loops.append(loop_of(p, int(m[3]) if p != clip else bars, int(m[2]), tmp))
+            rate = next(l["sr"] for l in loops if l["path"] == clip)
+            loops = [l for l in loops if l["sr"] == rate]
+        else:
+            loops.append(loop_of(clip, bars, 1, tmp))
+    for l in loops:     # a loop with a tail: only the whole bars
+        if l["path"] == clip and seconds and round(seconds * l["sr"]) < len(l["mono"]) - 1:
+            l["audio"] = l["audio"][: round(seconds * l["sr"])]
+            l["mono"] = l["audio"].mean(1)
+    num = next(l["num"] for l in loops if l["path"] == clip)
+    if max(float(np.abs(l["mono"]).max()) for l in loops if l["path"] == clip) < 1e-3:
+        raise SystemExit("the clip is silent")
+    G.update(drums=[], bass=[], layers=None, M=None, tuning=0.0, scale=set(), seed=seed, stem=None if song else stem)
+    if kind == "drums":
+        G.update(drums=loops, layers=learn_drums(loops, np.random.default_rng(seed)))
+        if not any(next(l for l in loops if l["num"] == num)["hits"].values()):
+            raise SystemExit("no hits found in the clip")
+    else:
+        M = learn_bass(loops)
+        if not next(l for l in loops if l["num"] == num)["notes"]:
+            raise SystemExit("no clear notes found in the clip")
+        loops = [l for l in loops if l["notes"]]
+        tuning, scale = bass_scale(loops)
+        G.update(bass=loops, M=M, tuning=tuning, scale=scale)
+    root = root.expanduser()
+    root.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while True:
+        out = root / f"{stem}_v{n}"
+        try:
+            out.mkdir()
+            break
+        except FileExistsError:
+            n += 1
+    G["out"] = out
+    report = imitate((word, num))
+    (out / "imitacion.json").write_text(json.dumps({"origen": clip.parent.name, "semilla": seed, "loops": report}, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"folder": str(out), "clones": [{"label": r["version"].capitalize(), "path": str(out / r["file"]),
+                      "match": r["ritmo o notas"], "sound": r["timbre"]} for r in report]}, ensure_ascii=False))
+
+
+def loop_of(p, bars, num, tmp):
+    try:
+        a, sr = load(p)
+    except (wave.Error, SystemExit, EOFError):      # mp3, AIFF, float…: macOS converts it
+        w = Path(tmp) / f"{num}.wav"
+        subprocess.run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI24", str(p), str(w)], check=True, capture_output=True)
+        a, sr = load(w)
+    return {"path": p, "audio": a, "mono": a.mean(1), "sr": sr, "steps": 16 * bars, "bands": {}, "hits": {}, "num": num}
+
+
+def bass_scale(bass):
+    every = np.array([h["midi"] for lp in bass for h in lp["notes"]])
+    long = np.array([h["len"] for lp in bass for h in lp["notes"]])
+    tuning = float(np.angle((long * np.exp(2j * np.pi * every)).sum()) / 2 / np.pi)
+    count = np.zeros(12)
+    for m, l in zip(every, long):
+        count[int(round(m - tuning)) % 12] += l
+    scale = {i for i in range(12) if count[i] > 0.02 * count.sum()}
+    key = re.search(r" ([A-G][#b]?)(m?) \d+c\.wav$", bass[0]["path"].name)
+    if key:         # and the five notes of the key's pentatonic
+        tonic = ("C D EF G A B".index(key[1][0]) + {"#": 1, "b": -1}.get(key[1][1:], 0)) % 12
+        scale |= {(tonic + i) % 12 for i in ((0, 3, 5, 7, 10) if key[2] else (0, 2, 4, 7, 9))}
+    return tuning, scale
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("song", type=Path)
-    ap.add_argument("--out", type=Path, help="carpeta donde se crea <canción>-imitada_vN (por defecto, junto a la canción)")
+    ap.add_argument("song", type=Path, help="song folder; with --kind, the clip")
+    ap.add_argument("--kind", choices=["drums", "bass"], help="clone just one clip (what the app does)")
+    ap.add_argument("--bars", type=int, default=4, help="with --kind: how many bars the clip lasts")
+    ap.add_argument("--out", type=Path, help="folder where <song>-imitada_vN is created (by default, next to the song)")
     ap.add_argument("--baterias", default="1,2,3,5")
     ap.add_argument("--bajos", default="1,2,3,5")
-    ap.add_argument("--sesion", type=Path, help="sesión de LoopGrid de la canción: hace otras con el original y sus versiones al lado")
-    ap.add_argument("--versiones", type=Path, help="sesión de LoopGrid: hace otra igual, con las imitaciones dentro de cada casilla (real ↔ imitado con un clic)")
-    ap.add_argument("--de", type=Path, help="con --versiones: usa las imitaciones ya hechas de esta carpeta, sin volver a tocarlas")
+    ap.add_argument("--sesion", type=Path, help="LoopGrid session of the song: makes others with the original and its versions side by side")
+    ap.add_argument("--versiones", type=Path, help="LoopGrid session: makes a copy with the clones inside each cell (real ↔ clone with one click)")
+    ap.add_argument("--de", type=Path, help="with --versiones: uses the clones already made in this folder, without playing them again")
     ap.add_argument("--semilla", type=int, default=1)
+    ap.add_argument("--seconds", type=float, help="with --kind: how much of the file those bars are (all of it by default)")
     a = ap.parse_args()
+    if a.kind:
+        return clone_clip(a.song, a.kind, a.bars, a.out or Path("~/Music/LoopGrid/Clones"), a.semilla, a.seconds)
     if a.de:
         done = a.de.expanduser().resolve()
         return write_variants(a.versiones.expanduser(), a.song.expanduser(), done, json.loads((done / "imitacion.json").read_text(encoding="utf-8"))["loops"])
@@ -657,17 +747,7 @@ def main():
     out.mkdir(parents=True)
     drums, bass = read_loops(song, "Batería"), read_loops(song, "Bajo")
     layers, M = learn_drums(drums, np.random.default_rng(a.semilla)), learn_bass(bass)
-    every = np.array([h["midi"] for lp in bass for h in lp["notes"]])
-    long = np.array([h["len"] for lp in bass for h in lp["notes"]])
-    tuning = float(np.angle((long * np.exp(2j * np.pi * every)).sum()) / 2 / np.pi)
-    count = np.zeros(12)
-    for m, l in zip(every, long):
-        count[int(round(m - tuning)) % 12] += l
-    scale = {i for i in range(12) if count[i] > 0.02 * count.sum()}
-    key = re.search(r" ([A-G][#b]?)(m?) \d+c\.wav$", bass[0]["path"].name)
-    if key:         # y las cinco notas de la pentatónica del tono
-        tonic = ("C D EF G A B".index(key[1][0]) + {"#": 1, "b": -1}.get(key[1][1:], 0)) % 12
-        scale |= {(tonic + i) % 12 for i in ((0, 3, 5, 7, 10) if key[2] else (0, 2, 4, 7, 9))}
+    tuning, scale = bass_scale(bass)
     jobs = [("Batería", l["num"]) for l in drums if str(l["num"]) in a.baterias.split(",")]
     jobs += [("Bajo", l["num"]) for l in bass if str(l["num"]) in a.bajos.split(",")]
     G.update(drums=drums, bass=bass, layers=layers, M=M, tuning=tuning, scale=scale, out=out, seed=a.semilla)
@@ -682,7 +762,7 @@ def main():
         write_sessions(a.sesion.expanduser(), song, out, base, report)
     if a.versiones:
         write_variants(a.versiones.expanduser(), song, out, report)
-    print("escala del bajo:", " ".join(info["notas del bajo"]), f"· afinación {tuning * 100:+.0f} cents")
+    print("bass scale:", " ".join(info["notas del bajo"]), f"· tuning {tuning * 100:+.0f} cents")
     print(out)
 
 

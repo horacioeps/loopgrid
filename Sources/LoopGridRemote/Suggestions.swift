@@ -1,19 +1,19 @@
 import Foundation
 
-/// «¿Y ahora?»: dos o tres caminos para seguir con lo que suena, calculados por quien suena
-/// (el Mac en modo Mando, el iPad en Autónomo). Van en `RemoteState.suggestions`; un toque
-/// aplica uno con `param("suggest/apply", id)` y `param("suggest/more", 1)` pide otros.
+/// “What next?”: two or three ways to carry on from what is playing, computed by whoever plays
+/// (the Mac in Remote mode, the iPad in Standalone). They go in `RemoteState.suggestions`; a tap
+/// applies one with `param("suggest/apply", id)` and `param("suggest/more", 1)` asks for others.
 public struct RemoteSuggestions: Codable, Sendable, Equatable {
     public struct Card: Codable, Sendable, Equatable, Identifiable {
         public var id: Int
-        /// "arranca", "entra", "cambia", "trae" o "quita".
+        /// "arranca", "entra", "cambia", "trae" or "quita".
         public var kind: String
         public var title: String
-        /// Por qué, en una frase: qué falta o qué sobra en lo que suena.
+        /// Why, in one sentence: what is missing or what is too much in what is playing.
         public var reason: String
         public var track: Int
-        /// El resto del porqué, en trozos cortos: energía, densidad, tonalidad, cuánto lleva
-        /// sin cambiar, parecido con lo que suena, estrellas. Sin valor: un Mac de antes.
+        /// The rest of the why, in short pieces: energy, density, key, how long it has gone
+        /// unchanged, similarity to what is playing, stars. No value: an older Mac.
         public var detail: [String]?
 
         public init(id: Int, kind: String, title: String, reason: String, track: Int, detail: [String]? = nil) {
@@ -27,7 +27,7 @@ public struct RemoteSuggestions: Codable, Sendable, Equatable {
     }
 
     public var cards: [Card]
-    /// De dónde salen los samples nuevos: «1.858 samples», «indexando 120/400»…
+    /// Where the new samples come from: «1.858 samples», «indexando 120/400»…
     public var note: String
 
     public init(cards: [Card], note: String) {
@@ -38,7 +38,7 @@ public struct RemoteSuggestions: Codable, Sendable, Equatable {
     public static func apply(_ id: Int) -> RemoteCommand { .param(target: "suggest/apply", value: Double(id)) }
     public static var more: RemoteCommand { .param(target: "suggest/more", value: 1) }
 
-    /// Icono (SF Symbols) de cada tipo de camino.
+    /// Icon (SF Symbols) of each kind of path.
     public static func symbol(_ kind: String) -> String {
         switch kind {
         case "arranca": return "play.circle"

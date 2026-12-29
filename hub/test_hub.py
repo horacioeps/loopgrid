@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Pruebas del HUB: arranca loopgrid_hub.py en un temporal con tokens aleatorios y prueba
-permisos, subidas sin pisar, rangos, huellas, rutas malas y la subida inicial (hub_push.py).
+"""HUB tests: starts loopgrid_hub.py in a temp dir with random tokens and tests
+permissions, uploads without overwriting, ranges, hashes, bad paths and first upload (hub_push.py).
 
     python3 hub/test_hub.py
 """
@@ -111,19 +111,19 @@ class HubTest(unittest.TestCase):
         self.assertEqual(self.put("canciones/prueba_v1/Batería 1 120 bpm.wav", b"otra cosa")[0], 409)
         code, got, h = self.req("GET", "/v1/file/" + urllib.parse.quote("canciones/prueba_v1/Batería 1 120 bpm.wav"))
         self.assertEqual((code, got, h["X-Sha256"]), (200, data, sha(data)))
-        # Huella que no cuadra, sin huella, sin nada en el hub.
+        # Hash that doesn't match, no hash, nothing in the hub.
         self.assertEqual(self.put("sesiones/mala.json", b"{}", digest="0" * 64)[0], 422)
         self.assertEqual(self.req("PUT", "/v1/file/sesiones/sin.json", body=b"{}")[0], 400)
         self.assertNotIn("sesiones/mala.json", self.manifest())
         self.assertEqual(os.listdir(self.root / ".tmp"), [])
 
     def test_02b_grabaciones(self):
-        # Lo que graba el botón ● REC del iPad: grabaciones/<aparato>/<sesión> AAAA-MM-DD HHMM.wav.
+        # What the iPad's ● REC button records: grabaciones/<aparato>/<sesión> AAAA-MM-DD HHMM.wav.
         rel = "grabaciones/iPad/tema 2026-11-27 1830.wav"
         data = os.urandom(20_000)
         self.assertEqual(self.put(rel, data)[0], 201)
-        self.assertEqual(self.put(rel, data)[0], 200)            # la misma otra vez: no se duplica
-        self.assertEqual(self.put(rel, b"otra toma")[0], 409)    # otra con ese nombre: _vN
+        self.assertEqual(self.put(rel, data)[0], 200)            # the same one again: not duplicated
+        self.assertEqual(self.put(rel, b"otra toma")[0], 409)    # another with that name: _vN
         self.assertEqual(self.put("grabaciones/iPad/tema 2026-11-27 1830_v2.wav", b"otra toma")[0], 201)
         self.assertEqual(self.manifest()[rel]["sha256"], sha(data))
         self.assertEqual(self.put("grabaciones/x.exe", b"abc")[0], 415)
@@ -136,7 +136,7 @@ class HubTest(unittest.TestCase):
         self.assertEqual((f["size"], f["sha256"]), (len(data), sha(data)))
         self.assertGreater(f["modified"], time.time() - 60)
         self.assertFalse(any(p.startswith(".") for p in m))
-        # Cambio por fuera (con otra fecha): la huella cacheada se renueva.
+        # Change from outside (with another date): the cached hash is renewed.
         p = self.root / "sesiones" / "Una sesión_v1.json"
         p.write_bytes(b'{"bpm": 121}')
         os.utime(p, (time.time() + 5, time.time() + 5))
@@ -157,7 +157,7 @@ class HubTest(unittest.TestCase):
         self.assertEqual((code, got), (206, data[100:]))
         self.assertEqual(self.req("GET", url, headers={"Range": f"bytes={len(data)}-"})[0], 416)
         self.assertEqual(self.req("GET", url, headers={"Range": "bytes=abc"})[0], 416)
-        # Reanudar: a trozos sale lo mismo.
+        # Resume: in chunks it comes out the same.
         parts = b"".join(self.req("GET", url, headers={"Range": f"bytes={a}-{a + 9999}"})[1] for a in range(0, len(data), 10000))
         self.assertEqual(sha(parts), sha(data))
         code, got, h = self.req("HEAD", url)
@@ -185,7 +185,7 @@ class HubTest(unittest.TestCase):
         os.unlink(self.root / "otros")
 
     def test_06_size_limit(self):
-        # Se corta en la cabecera, sin leer el cuerpo.
+        # Cut off at the header, without reading the body.
         s = socket.create_connection(("127.0.0.1", self.port))
         s.sendall((f"PUT /v1/file/canciones/g/grande.wav HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {self.ipad}\r\n"
                    f"X-Sha256: {'a' * 64}\r\nContent-Length: {5 << 20}\r\n\r\n").encode())
@@ -201,7 +201,7 @@ class HubTest(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(os.stat(os.path.join(dirpath, f)).st_mode) & 0o077, 0, f)
 
     def test_08_concurrent_same_name(self):
-        # Diez subidas a la vez con contenidos distintos: gana una y las demás dan 409.
+        # Ten uploads at once with different contents: one wins and the rest get 409.
         import threading
         codes = []
         def one(i):
@@ -243,7 +243,7 @@ class HubTest(unittest.TestCase):
                                      env=env, capture_output=True, text=True, timeout=60)
         r = run()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(src.read_bytes(), before)  # el original no se toca
+        self.assertEqual(src.read_bytes(), before)  # the original is not touched
         m = self.manifest()
         for n, b in wavs.items():
             self.assertEqual(m[f"canciones/tema_v1/{n}"]["sha256"], sha(b))
@@ -257,14 +257,14 @@ class HubTest(unittest.TestCase):
         self.assertEqual(paths[:4], ["canciones/tema_v1/tema Bajo 1 100 bpm Cm 4c.wav", "canciones/tema_v1/tema Batería 1 100 bpm 4c.wav",
                                      "otros/Otra/Guitarra.wav", f"externos/Kick 808 [{digest}].wav"])
         self.assertEqual(hs["hub"]["origen"]["otros/Otra/Guitarra.wav"]["mac"], str(lib / "Otra" / "Guitarra.wav"))
-        self.assertIn("no están en el Mac", r.stdout)
+        self.assertIn("are not on the Mac", r.stdout)
 
-        # Otra vez: nada nuevo.
+        # Again: nothing new.
         r = run()
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("Subidos 0", r.stdout)
+        self.assertIn("Uploaded 0", r.stdout)
 
-        # Sesión cambiada en el Mac: va como _v2, sin pisar la del hub.
+        # Session changed on the Mac: goes as _v2, without overwriting the hub one.
         session["bpm"] = 101
         src.write_text(json.dumps(session))
         r = run()
@@ -273,14 +273,14 @@ class HubTest(unittest.TestCase):
         self.assertIn("sesiones/tema (v1)_v2.json", m)
         self.assertEqual(json.loads(self.req("GET", "/v1/file/" + urllib.parse.quote("sesiones/tema (v1).json"))[1])["bpm"], 100)
 
-        # Un sample cambiado con el mismo nombre: conflicto, no se pisa, sale con error.
+        # A sample changed under the same name: conflict, not overwritten, exits with error.
         (song / "tema Bajo 1 100 bpm Cm 4c.wav").write_bytes(os.urandom(50_000))
         r = run()
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("conflictos 1", r.stdout)
+        self.assertIn("conflicts 1", r.stdout)
         self.assertEqual(self.manifest()["canciones/tema_v1/tema Bajo 1 100 bpm Cm 4c.wav"]["sha256"], sha(wavs["tema Bajo 1 100 bpm Cm 4c.wav"]))
 
-        # Token que no vale.
+        # Invalid token.
         bad = subprocess.run([sys.executable, str(PUSH), "--url", f"http://127.0.0.1:{self.port}", "--library", str(lib)],
                              env=dict(os.environ, LOOPGRID_HUB_TOKEN="z" * 40), capture_output=True, text=True, timeout=60)
         self.assertNotEqual(bad.returncode, 0)
@@ -289,7 +289,7 @@ class HubTest(unittest.TestCase):
         data = json.dumps({"bpm": 136, "mashup": {"kind": "columnas"}}).encode()
         self.assertEqual(self.put("mashups/A x B.json", data)[0], 201)
         self.assertEqual(self.put("mashups/A x B.json", data)[0], 200)
-        self.assertEqual(self.put("mashups/A x B.json", b'{"otra": 1}')[0], 409)  # nunca se pisa: _vN
+        self.assertEqual(self.put("mashups/A x B.json", b'{"otra": 1}')[0], 409)  # never overwritten: _vN
         self.assertEqual(self.put("mashups/A x B_v2.json", b'{"otra": 1}')[0], 201)
         m = self.manifest()
         self.assertEqual(m["mashups/A x B.json"]["sha256"], sha(data))
@@ -298,9 +298,9 @@ class HubTest(unittest.TestCase):
     def test_10_log(self):
         self.log.flush()
         text = (self.tmp / "hub.log").read_text()
-        self.assertIn("hub en marcha", text)
-        self.assertIn("quien=ipad", text)
-        self.assertNotIn(self.ipad, text)  # el token no sale en el log
+        self.assertIn("hub running", text)
+        self.assertIn("who=ipad", text)
+        self.assertNotIn(self.ipad, text)  # the token doesn't show in the log
 
 
     def test_90_share(self):
@@ -311,12 +311,12 @@ class HubTest(unittest.TestCase):
         self.assertEqual(up(token=None)[0], 401)
         self.assertEqual(up(name="trozo.html")[0], 415)
         self.assertEqual(up(digest="0" * 64)[0], 422)
-        self.assertEqual(list((self.root / ".share").iterdir()), [])          # nada a medias
+        self.assertEqual(list((self.root / ".share").iterdir()), [])          # nothing half done
         code, body, _ = up()
         self.assertEqual(code, 201, body)
         info = json.loads(body)
         page = info["page"]
-        # Público con el enlace; sin buscadores y con el título escapado.
+        # Public with the link; no search engines and with the title escaped.
         code, body, h = self.req("GET", page, token=None)
         self.assertEqual(code, 200)
         self.assertIn("Título &lt;b&gt;&amp;".encode(), body)
@@ -326,14 +326,14 @@ class HubTest(unittest.TestCase):
         self.assertEqual((code, body, h["Content-Type"]), (200, data, "video/mp4"))
         code, body, _ = self.req("GET", page + "/media", token=None, headers={"Range": "bytes=100-199"})
         self.assertEqual((code, body), (206, data[100:200]))
-        # Nada más se abre sin token, ni el id sirve para salir de su carpeta.
+        # Nothing else opens without a token, nor can the id be used to get out of its folder.
         for bad in ("/v1/c/", "/v1/c/../manifest", "/v1/c/" + "a" * 22, page + "/info.json", page + "/../../.cache/sha256.json",
                     "/v1/c/%2e%2e/media", "/v1/c"):
             self.assertIn(self.req("GET", bad, token=None)[0], (401, 404), bad)
         self.assertEqual(self.req("DELETE", "/v1/share/" + info["id"], token=None)[0], 401)
         self.assertEqual(self.req("DELETE", "/v1/file/sesiones/a.json")[0], 405)
         self.assertFalse(any(".share" in p for p in self.manifest()))
-        # Caducado: ya no se ve, y se borra solo en la siguiente subida.
+        # Expired: no longer visible, and deleted on its own on the next upload.
         f = self.root / ".share" / info["id"] / "info.json"
         f.write_text(json.dumps(dict(info, expires=1)))
         self.assertEqual(self.req("GET", page, token=None)[0], 404)

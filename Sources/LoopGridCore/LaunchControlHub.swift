@@ -2,25 +2,25 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// A quién maneja el Launch Control XL 3, esté enchufado donde esté.
+/// Whom the Launch Control XL 3 controls, wherever it's plugged in.
 ///
-/// | enchufado a | maneja el Mac | maneja el iPad (Autónomo) |
+/// | plugged into | controls the Mac | controls the iPad (Standalone) |
 /// |---|---|---|
-/// | Mac | directo | por el cable USB o la wifi |
-/// | iPad | por el cable USB o la wifi | directo |
+/// | Mac | direct | over USB cable or wifi |
+/// | iPad | over USB cable or wifi | direct |
 ///
-/// Hay uno en cada aparato. El del lado donde está enchufado (`device`) decide: lleva la elección
-/// (`target`, `deck`), pasa lo que llega del mando a quien toque y le devuelve los LEDs y la pantalla.
-/// Toda la lógica del mando (`LaunchControlXL3`) corre siempre en el lado que suena: por el enlace
-/// solo van los mensajes MIDI.
+/// There's one in each device. The side where it's plugged in (`device`) decides: it holds the choice
+/// (`target`, `deck`), passes what comes from the controller to whoever and returns LEDs and screen to it.
+/// All the controller logic (`LaunchControlXL3`) always runs on the side that plays: only
+/// MIDI messages go over the link.
 public final class LaunchControlHub: ObservableObject {
-    /// El otro aparato, conectado.
+    /// The other device, connected.
     public final class Peer {
         public let id: ObjectIdentifier
         public let transport: () -> String
         public let send: (RemoteMessage) -> Void
         public internal(set) var status: LCStatus?
-        /// Por el cable (2 ms de ida y vuelta) y no por la wifi (25, con picos).
+        /// Over the cable (2 ms round trip) and not over wifi (25, with spikes).
         public var cabled: Bool { transport() != "wifi" && transport() != "red" }
         init(id: ObjectIdentifier, transport: @escaping () -> String, send: @escaping (RemoteMessage) -> Void) {
             self.id = id
@@ -32,7 +32,7 @@ public final class LaunchControlHub: ObservableObject {
     public enum Destination: Equatable {
         case here
         case peer(ObjectIdentifier)
-        /// Elegido a mano, pero no está: no se maneja otra cosa sin querer.
+        /// Chosen by hand, but it's not there: nothing else gets controlled by accident.
         case nobody(String)
         case none
     }
@@ -41,7 +41,7 @@ public final class LaunchControlHub: ObservableObject {
     private let name: String
     private let device: LaunchControlDevice
     private let defaults: UserDefaults?
-    /// La sesión de aquí para un plato (nil: aquí no suena nada propio, el iPad en Mando).
+    /// This side's session for a deck (nil: nothing of its own plays here, the iPad in Remote).
     public var session: (LCDeck) -> SessionController? = { _ in nil }
     public var title: () -> String = { "LoopGrid" }
     public var hasB: () -> Bool = { false }
@@ -50,19 +50,19 @@ public final class LaunchControlHub: ObservableObject {
     @Published public private(set) var deck: LCDeck
     @Published public private(set) var destination = Destination.none
     @Published public private(set) var peers: [Peer] = []
-    /// JUNTOS: cuál suena (en automático, el mando va a ese).
+    /// TOGETHER: which one plays (in automatic, the controller goes to that one).
     public var together: LinkSide? { didSet { if together != oldValue { route() } } }
-    /// Cambia algo del otro lado o del mando (para lo que no es SwiftUI).
+    /// Something on the other side or the controller changes (for non-SwiftUI things).
     public var onPeersChanged: (() -> Void)?
 
-    /// El mando de aquí manejando lo de aquí, y el de allí manejando lo de aquí.
+    /// Controller here controlling here, and the one there controlling here.
     private var own: LaunchControlXL3?
     private var guest: LaunchControlXL3?
     private var guestPeer: ObjectIdentifier?
     private var guestDeck = LCDeck.visible
     private var guestQueue: [[UInt8]] = []
     private var autoPeer: ObjectIdentifier?
-    /// Automático: los que ya se decidió si manejar o no (una vez por cada llegada).
+    /// Automatic: those already decided whether to control or not (once per arrival).
     private var considered: Set<ObjectIdentifier> = []
     private var shift = false
     private var lastStatus: LCStatus?
@@ -101,24 +101,24 @@ public final class LaunchControlHub: ObservableObject {
         device.stop()
     }
 
-    // MARK: - Estado
+    // MARK: - State
 
     public var hasDevice: Bool { device.connected }
-    /// El mejor de los conectados: con tema abierto y por cable, primero.
+    /// The best of the connected ones: with an open song and by cable, first.
     public var bestPeer: Peer? {
         let good = peers.filter { $0.status?.side == side.other }
         return good.first { $0.status?.ready == true && $0.cabled } ?? good.first { $0.status?.ready == true } ?? good.first
     }
-    /// Dónde está enchufado, si en alguno.
+    /// Where it is plugged in, if anywhere.
     public var deviceSide: LinkSide? {
         if device.connected { return side }
         return peers.contains { $0.status?.device == true } ? side.other : nil
     }
     private var devicePeer: Peer? { peers.first { $0.status?.device == true } }
-    /// Lo elegido, esté enchufado aquí o allí.
+    /// What's chosen, whether plugged in here or there.
     public var shownTarget: LCTarget { device.connected ? target : devicePeer?.status?.target ?? target }
     public var shownDeck: LCDeck { device.connected ? deck : devicePeer?.status?.deck ?? deck }
-    /// A quién maneja ahora mismo.
+    /// Whom it controls right now.
     public var controlled: LinkSide? {
         guard device.connected else { return devicePeer?.status?.controls }
         switch destination {
@@ -128,18 +128,18 @@ public final class LaunchControlHub: ObservableObject {
         }
     }
 
-    /// Una frase para el botón y el panel.
+    /// One sentence for the button and the panel.
     public var summary: String {
-        guard let d = deviceSide else { return "Launch Control sin enchufar" }
+        guard let d = deviceSide else { return "Launch Control not plugged in" }
         func n(_ s: LinkSide) -> String { s == .mac ? "Mac" : "iPad" }
         guard let c = controlled else {
             if case .nobody(let why) = destination { return why }
-            return "Launch Control: nada que manejar"
+            return "Launch Control: nothing to control"
         }
         return c == d ? "Launch Control → \(n(c))" : "Launch Control (\(n(d))) → \(n(c))"
     }
 
-    // MARK: - Elegir
+    // MARK: - Choosing
 
     public func choose(target t: LCTarget? = nil, deck d: LCDeck? = nil) {
         if !device.connected, let p = devicePeer {
@@ -158,35 +158,35 @@ public final class LaunchControlHub: ObservableObject {
             if case .peer(let id) = destination { peer(id)?.send(.launchControl(.attach(d))) }
             if destination == .here { refreshDeck() }
         }
-        trace("midi", "mando: elección", ["target": target.rawValue, "deck": deck.rawValue])
+        trace("midi", "controller: choice", ["target": target.rawValue, "deck": deck.rawValue])
         route()
         changed()
     }
 
     private func peer(_ id: ObjectIdentifier) -> Peer? { peers.first { $0.id == id } }
 
-    /// Dónde va ahora lo que llega del mando de aquí.
+    /// Where what comes from the controller here goes now.
     private func resolve() -> Destination {
         guard device.connected else { return .none }
         let here = session(deck) != nil
         let other = bestPeer.flatMap { $0.status?.ready == true ? $0 : nil }
         func there() -> Destination {
             if let other { return .peer(other.id) }
-            // El iPad en Mando maneja lo mismo que el Mac: es lo de aquí.
+            // The iPad in Remote controls the same as the Mac: it's this side's.
             if side == .mac, here, let b = bestPeer, b.status?.ready == false { return .here }
-            return .nobody(side == .mac ? "iPad sin conexion" : "Mac sin conexion")
+            return .nobody(side == .mac ? "iPad not connected" : "Mac not connected")
         }
         switch target {
         case .mac: return side == .mac ? (here ? .here : .none) : there()
-        case .pad: return side == .pad ? (here ? .here : .nobody("Abre un tema")) : there()
+        case .pad: return side == .pad ? (here ? .here : .nobody("Open a song")) : there()
         case .auto:
             if let t = together {
                 if t == side { return here ? .here : .none }
                 if let other { return .peer(other.id) }
             }
             if side == .pad { return here ? .here : other.map { .peer($0.id) } ?? .none }
-            // Mac: al iPad por cable que tenga un tema abierto, salvo que el Mac ya estuviera sonando
-            // cuando llegó. Se decide al llegar y no cambia a mitad, para no saltar sin avisar.
+            // Mac: to the cabled iPad with an open song, unless the Mac was already playing
+            // when it arrived. Decided on arrival and unchanged midway, to avoid jumping without warning.
             if let a = autoPeer, let p = peer(a), p.cabled, p.status?.ready == true { return .peer(a) }
             autoPeer = nil
             considered = considered.filter { peer($0)?.status?.ready == true }
@@ -199,7 +199,7 @@ public final class LaunchControlHub: ObservableObject {
         }
     }
 
-    /// Recalcula a quién maneja y, si cambia, suelta a uno y coge al otro.
+    /// Recomputes whom it controls and, if it changes, releases one and takes the other.
     private func route() {
         let next = resolve()
         guard next != destination else { return }
@@ -218,11 +218,11 @@ public final class LaunchControlHub: ObservableObject {
             peer(id)?.send(.launchControl(.attach(deck)))
         case .nobody(let why):
             dark()
-            screen("Mando", why)
+            screen("Controller", why)
         case .none:
             dark()
         }
-        trace("midi", "el mando maneja", ["destination": controlled?.rawValue ?? "nadie", "from": side.rawValue, "target": target.rawValue,
+        trace("midi", "the controller drives", ["destination": controlled?.rawValue ?? "nobody", "from": side.rawValue, "target": target.rawValue,
                                           "transport": { if case .peer(let id) = next { return peer(id)?.transport() ?? "" }; return "" }()])
         changed()
     }
@@ -235,13 +235,13 @@ public final class LaunchControlHub: ObservableObject {
         }
     }
 
-    /// Plato a la vista que cambia, tema nuevo, plato B quitado…
+    /// Visible deck changing, new song, deck B removed…
     private func refreshDeck() {
         if destination == .here, let s = session(deck) { own?.use(s) }
         if guestPeer != nil, let s = session(guestDeck) { guest?.use(s) }
     }
 
-    // MARK: - El mando de aquí
+    // MARK: - The controller here
 
     private func input(_ m: [UInt8]) {
         guard m.count == 3 else { return }
@@ -263,30 +263,30 @@ public final class LaunchControlHub: ObservableObject {
         switch destination {
         case .here: own?.handle(m)
         case .peer(let id): peer(id)?.send(.launchControl(.input(m)))
-        case .nobody(let why): if pressed { screen("Mando", why) }
+        case .nobody(let why): if pressed { screen("Controller", why) }
         case .none: break
         }
     }
 
-    /// Shift + Mute/Select: del Mac al iPad y al revés.
+    /// Shift + Mute/Select: from the Mac to the iPad and back.
     private func swapTarget() {
         let to = (controlled ?? side).other
         if to != side, bestPeer?.status?.ready != true {
-            screen(to == .pad ? "iPad" : "Mac", "sin conexion")
+            screen(to == .pad ? "iPad" : "Mac", "not connected")
             return
         }
-        if to == side, session(deck) == nil { screen("Aqui", "abre un tema"); return }
+        if to == side, session(deck) == nil { screen("Here", "open a song"); return }
         choose(target: to == .mac ? .mac : .pad)
-        screen("Mando", to == .mac ? "Mac" : "iPad")
+        screen("Controller", to == .mac ? "Mac" : "iPad")
     }
 
     /// Shift + Track ‹ / ›: plato A / B.
     private func pickDeck(_ d: LCDeck) {
         let b: Bool
         if case .peer(let id) = destination { b = peer(id)?.status?.hasB ?? false } else { b = hasB() }
-        if d == .b, !b { screen("Plato B", "vacio"); return }
+        if d == .b, !b { screen("Deck B", "empty"); return }
         choose(deck: d)
-        screen("Mando", d == .b ? "Plato B" : "Plato A")
+        screen("Controller", d == .b ? "Deck B" : "Deck A")
     }
 
     private func screen(_ a: String, _ b: String) {
@@ -304,7 +304,7 @@ public final class LaunchControlHub: ObservableObject {
         }
     }
 
-    // MARK: - El otro lado
+    // MARK: - The other side
 
     public func peerUp(_ id: ObjectIdentifier, transport: @escaping () -> String, send: @escaping (RemoteMessage) -> Void) {
         guard peer(id) == nil else { return }
@@ -345,7 +345,7 @@ public final class LaunchControlHub: ObservableObject {
                 lc.use(s)
                 lc.activate(pickup: true)
             }
-            trace("midi", "maneja esta sesión un mando del otro aparato", ["deck": d.rawValue, "transport": p.transport()])
+            trace("midi", "a controller on the other device drives this session", ["deck": d.rawValue, "transport": p.transport()])
         case .detach:
             if guestPeer == id { dropGuest() }
         case .choose(let t, let d):
@@ -360,7 +360,7 @@ public final class LaunchControlHub: ObservableObject {
         guestQueue = []
     }
 
-    /// LEDs y pantalla hacia el otro lado: lo de una vuelta del bucle, junto en un mensaje.
+    /// LEDs and screen to the other side: one loop turn's worth, bundled in one message.
     private func queueGuest(_ bytes: [UInt8]) {
         guestQueue.append(bytes)
         guard guestQueue.count == 1 else { return }
@@ -372,7 +372,7 @@ public final class LaunchControlHub: ObservableObject {
         }
     }
 
-    // MARK: - Contarlo
+    // MARK: - Telling it
 
     private func status() -> LCStatus {
         let s = session(.a)
@@ -381,7 +381,7 @@ public final class LaunchControlHub: ObservableObject {
                         target: target, deck: deck, controls: device.connected ? controlled : nil)
     }
 
-    /// Algo de aquí cambió (tema, plato a la vista, transporte): se recalcula y se avisa al otro.
+    /// Something here changed (song, visible deck, transport): recompute and tell the other.
     public func changed() {
         if let s = session(.a), s !== watched {
             watched = s

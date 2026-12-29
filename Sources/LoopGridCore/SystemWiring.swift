@@ -3,7 +3,7 @@ import CoreAudio
 import CoreMIDI
 import Foundation
 
-/// Lo que macOS sabe de la salida de audio y de los aparatos MIDI: nombre, por dónde van y cuánto tardan.
+/// What macOS knows about the audio output and MIDI devices: name, route and latency.
 public enum SystemWiring {
     public struct Output: Equatable, Sendable {
         public var name: String
@@ -12,7 +12,7 @@ public enum SystemWiring {
         public var bluetooth: Bool
         public var sampleRate: Double
         public var bufferFrames: Int
-        /// Del mezclador al altavoz según macOS: búfer + margen + lo que declara el aparato.
+        /// From the mixer to the speaker according to macOS: buffer + margin + what the device declares.
         public var latencyMs: Double
     }
 
@@ -36,7 +36,7 @@ public enum SystemWiring {
         return AudioObjectGetPropertyData(id, &a, 0, nil, &n, &cf) == noErr ? cf?.takeRetainedValue() as String? : nil
     }
 
-    /// Un aparato por el que puede salir sonido. `uid` no cambia al desenchufarlo.
+    /// A device sound can come out of. `uid` does not change when unplugged.
     public struct Device: Equatable, Sendable, Identifiable {
         public var id: AudioDeviceID
         public var uid: String
@@ -44,12 +44,12 @@ public enum SystemWiring {
         public var bluetooth: Bool
     }
 
-    /// La salida por defecto del sistema.
+    /// The system default output.
     public static var defaultOutput: AudioDeviceID? {
         Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)).flatMap { $0 == 0 ? nil : $0 }
     }
 
-    /// Los aparatos con salida, por nombre. Sin los que otros programas crean solo para ellos.
+    /// Devices with output, by name. Without those other programs create only for themselves.
     public static func outputs() -> [Device] {
         var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -67,10 +67,10 @@ public enum SystemWiring {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Cómo es una salida (sin decir cuál, la del sistema).
+    /// What an output is like (without saying which, the system one).
     public static func output(_ device: AudioDeviceID? = nil) -> Output? {
         guard let id = device ?? defaultOutput else { return nil }
-        let name = text(id, kAudioObjectPropertyName) ?? "Salida de audio"
+        let name = text(id, kAudioObjectPropertyName) ?? "Audio output"
         let out = kAudioObjectPropertyScopeOutput
         let sr = get(id, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, Float64(0)) ?? 48000
         let buffer = get(id, kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, UInt32(0)) ?? 512
@@ -87,18 +87,18 @@ public enum SystemWiring {
         let bt = t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE
         let way: String
         switch t {
-        case kAudioDeviceTransportTypeBuiltIn: way = "integrado"
-        case kAudioDeviceTransportTypeUSB: way = "cable USB"
-        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: way = "cable de la pantalla"
-        case kAudioDeviceTransportTypeThunderbolt: way = "cable Thunderbolt"
+        case kAudioDeviceTransportTypeBuiltIn: way = "built-in"
+        case kAudioDeviceTransportTypeUSB: way = "USB cable"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: way = "display cable"
+        case kAudioDeviceTransportTypeThunderbolt: way = "Thunderbolt cable"
         case kAudioDeviceTransportTypeAirPlay: way = "AirPlay (wifi)"
-        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: way = "virtual, dentro del Mac"
-        default: way = bt ? "Bluetooth" : "otro"
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: way = "virtual, inside the Mac"
+        default: way = bt ? "Bluetooth" : "other"
         }
         return Output(name: name, way: way, bluetooth: bt, sampleRate: sr, bufferFrames: Int(buffer), latencyMs: sr > 0 ? Double(frames) / sr * 1000 : 0)
     }
 
-    /// Los aparatos MIDI encendidos (sin los buses internos del Mac).
+    /// The MIDI devices that are on (without the Mac's internal buses).
     public static func midi() -> [MIDIDevice] {
         func text(_ o: MIDIObjectRef, _ k: CFString) -> String {
             var s: Unmanaged<CFString>?
@@ -110,9 +110,9 @@ public enum SystemWiring {
             let driver = text(d, kMIDIPropertyDriverOwner), name = text(d, kMIDIPropertyName)
             guard off == 0, !name.isEmpty, !driver.contains("IAC"), MIDIDeviceGetNumberOfEntities(d) > 0 else { return nil }
             let bt = driver.contains("Bluetooth"), net = driver.contains("RTP") || driver.contains("Network")
-            // La sesión de red del Mac sale siempre, aunque nadie la use.
+            // The Mac's network session always shows up, even if nobody uses it.
             if net { return nil }
-            return MIDIDevice(name: name, maker: text(d, kMIDIPropertyManufacturer), way: bt ? "Bluetooth" : "cable USB", bluetooth: bt)
+            return MIDIDevice(name: name, maker: text(d, kMIDIPropertyManufacturer), way: bt ? "Bluetooth" : "USB cable", bluetooth: bt)
         }
     }
 }

@@ -1,20 +1,20 @@
 import Foundation
 
-/// El índice de parecidos vivo en la app: se lee del disco y se pone al día en segundo plano,
-/// sin prisa (un hilo, prioridad baja). Se consulta en el hilo principal.
+/// The live similarity index in the app: read from disk and updated in the background,
+/// with no hurry (one thread, low priority). Queried on the main thread.
 public final class SampleLibrary {
     public let indexURL: URL
     public let sessionDirs: [URL]
     public let folders: [URL]
     public private(set) var entries: [SampleFeatures] = []
     private var byPath: [String: Int] = [:]
-    /// Medidas de clips que no están en el índice (sesión nueva, sample suelto): solo en memoria.
+    /// Measures of clips not in the index (new session, loose sample): in memory only.
     private var extra: [String: SampleFeatures] = [:]
-    /// «2.143 samples» o «indexando 120/400».
-    public private(set) var status = "sin índice"
+    /// “2143 samples” or “indexing 120/400”.
+    public private(set) var status = "no index"
     public private(set) var updating = false
-    /// Se llama en el hilo principal cuando cambia el índice.
-    /// Avisos de que el índice ha cambiado: uno por sesión (con DOS PLATOS, la comparten el A y el B).
+    /// Called on the main thread when the index changes.
+    /// Notices that the index has changed: one per session (with TWO DECKS, A and B share it).
     private var observers: [() -> Void] = []
     public func observe(_ f: @escaping () -> Void) { observers.append(f) }
 
@@ -28,7 +28,7 @@ public final class SampleLibrary {
     public static var musicDir: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid", isDirectory: true)
     }
-    /// La del Mac: las sesiones guardadas y las parrillas de canciones.
+    /// The Mac one: the saved sessions and the song grids.
     public static func standard() -> SampleLibrary {
         SampleLibrary(sessionDirs: [musicDir.appendingPathComponent("Sesiones", isDirectory: true)],
                       folders: [musicDir.appendingPathComponent("Canciones", isDirectory: true)])
@@ -45,7 +45,7 @@ public final class SampleLibrary {
         if byPath[f.path] == nil { extra[f.path] = f }
     }
 
-    /// Para las pruebas: un índice ya hecho, sin disco.
+    /// For the tests: a ready-made index, without disk.
     public func use(_ index: SampleIndex) {
         install(index)
     }
@@ -58,7 +58,7 @@ public final class SampleLibrary {
         observers.forEach { $0() }
     }
 
-    /// Lee el índice guardado y lo pone al día en segundo plano.
+    /// Reads the saved index and updates it in the background.
     public func start(workers: Int = 1) {
         guard !updating else { return }
         updating = true
@@ -69,7 +69,7 @@ public final class SampleLibrary {
             let sources = SampleIndex.sources(sessionDirs: dirs, folders: folders)
             let (index, report) = SampleIndex.update(old, sources: sources, workers: workers) { done, total in
                 guard done % 20 == 0 else { return }
-                DispatchQueue.main.async { self?.status = "indexando \(done)/\(total)" }
+                DispatchQueue.main.async { self?.status = "indexing \(done)/\(total)" }
             }
             if report.computed > 0 || report.removed > 0 || old.entries.isEmpty { try? index.save(url) }
             DispatchQueue.main.async {

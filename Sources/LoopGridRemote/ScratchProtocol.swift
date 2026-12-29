@@ -1,16 +1,16 @@
 import Foundation
 
-/// Superficie de SCRATCH: el clip elegido, para pintarlo (`RemoteState.scratch`).
+/// SCRATCH surface: the chosen clip, to draw it (`RemoteState.scratch`).
 public struct RemoteScratch: Codable, Sendable, Equatable {
     public var track: Int
     public var scene: Int
     public var name: String
-    /// Forma de onda fina: `ScratchWave.points` picos de 0 a 255, en base64.
+    /// Fine waveform: `ScratchWave.points` peaks from 0 to 255, in base64.
     public var wave: String
-    /// Largo en tiempos (0 en un golpe suelto) y en segundos al tempo de ahora.
+    /// Length in beats (0 for a one-shot hit) and in seconds at the current tempo.
     public var beats: Double
     public var seconds: Double
-    /// El clip suena en su pista (el cabezal avanza solo cuando no hay dedo).
+    /// The clip is playing on its track (the playhead moves on its own when there is no finger).
     public var playing: Bool
 
     public init(track: Int, scene: Int, name: String, wave: String, beats: Double, seconds: Double, playing: Bool) {
@@ -27,26 +27,26 @@ public struct RemoteScratch: Codable, Sendable, Equatable {
 }
 
 public enum ScratchWave {
-    /// Picos de la forma de onda fina: con 1 compás en pantalla y un clip de 8, 64 por compás.
+    /// Peaks of the fine waveform: with 1 bar on screen and an 8-bar clip, 64 per bar.
     public static let points = 2048
 }
 
-/// Órdenes de la superficie de SCRATCH.
+/// Commands of the SCRATCH surface.
 ///
-/// El dedo no manda posiciones absolutas, sino cuánto ha movido el disco desde que lo tocó
-/// (`d`, en fracciones del clip, positivo = hacia delante): así, al tocar, el disco se queda
-/// donde estaba y no salta. Cada muestra lleva la hora del aparato que la manda (`t`, segundos
-/// de su reloj): el motor la reproduce con un retraso fijo (`delay`) y une los puntos con rectas,
-/// de modo que lo que llega a trompicones por la red suena con el ritmo del dedo.
+/// The finger doesn't send absolute positions, but how far it has moved the record since it
+/// touched it (`d`, in fractions of the clip, positive = forward): that way, on touch, the record
+/// stays where it was and doesn't jump. Each sample carries the time of the sending device (`t`,
+/// seconds on its clock): the engine plays it with a fixed delay (`delay`) and joins the points
+/// with straight lines, so what arrives in bursts over the network sounds with the finger's rhythm.
 public enum ScratchCommand: Codable, Sendable, Equatable {
-    /// Elegir el clip (abre la superficie; aún no cambia lo que suena).
+    /// Choose the clip (opens the surface; what is playing doesn't change yet).
     case arm(track: Int, scene: Int)
-    /// Dedo en el disco: se para en ~12 ms. `fader` 0...1 (el corte del eje Y).
+    /// Finger on the record: it stops in ~12 ms. `fader` 0...1 (the Y axis cut).
     case grab(t: Double, fader: Double, delay: Double)
     case move(t: Double, d: Double, fader: Double)
-    /// Al soltar, vuelve con un fundido a lo que suena debajo, que siguió a tempo.
+    /// On release, it fades back to what is playing underneath, which kept going in tempo.
     case release(t: Double)
-    /// El corte sin dedo en el disco (botón CORTE con la otra mano): al momento.
+    /// The cut without a finger on the record (CUT button with the other hand): instantly.
     case fader(Double)
     case disarm
 }

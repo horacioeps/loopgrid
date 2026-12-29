@@ -1,12 +1,12 @@
 import Foundation
 
-/// Pruebas de las huellas (`fp-test`): casos con la respuesta conocida, sintéticos y con loops de verdad.
+/// Fingerprint tests (`fp-test`): cases with a known answer, synthetic and with real loops.
 public enum FingerprintTest {
     static let sr = 44_100.0
 
-    // MARK: - Material sintético
+    // MARK: - Synthetic material
 
-    /// Batería con un patrón (posiciones en semicorcheas de 1 compás) y un kit (0 o 1).
+    /// Drums with a pattern (positions in sixteenth notes of 1 bar) and a kit (0 or 1).
     static func drums(kick: [Int], snare: [Int], hat: [Int], kit: Int, bpm: Double = 120, bars: Int = 2) -> StereoBuffer {
         let step = 60 / bpm / 4 * sr
         let total = Int((Double(bars * 16) * step).rounded())
@@ -25,7 +25,7 @@ public enum FingerprintTest {
                     if kit == 0 {
                         add(at, 0.18) { _, t in Float(sin(2 * .pi * (50 + 100 * exp(-t * 30)) * t) * exp(-t * 14)) * 0.9 }
                     } else {
-                        // Bombo de 808 largo y grave, con clic.
+                        // Long, low 808 kick, with click.
                         add(at, 0.45) { _, t in Float(sin(2 * .pi * (42 + 160 * exp(-t * 60)) * t) * exp(-t * 6)) * 0.8 }
                     }
                 }
@@ -33,7 +33,7 @@ public enum FingerprintTest {
                     if kit == 0 {
                         add(at, 0.15) { _, t in (rng.next() * 0.5 + Float(sin(2 * .pi * 190 * t)) * 0.3) * Float(exp(-t * 25)) }
                     } else {
-                        // Palmada: tres ráfagas de ruido brillante.
+                        // Clap: three bursts of bright noise.
                         var prev: Float = 0
                         add(at, 0.12) { _, t in
                             let n = rng.next(), hp = n - prev
@@ -52,7 +52,7 @@ public enum FingerprintTest {
                             return hp * 0.25 * Float(exp(-t * 90))
                         }
                     } else {
-                        // Charles metálico: cuadradas desafinadas.
+                        // Metallic hi-hat: detuned square waves.
                         add(at, 0.07) { _, t in
                             var v = 0.0
                             for f in [3140.0, 4430, 5870, 7210] { v += sin(2 * .pi * f * t) > 0 ? 1 : -1 }
@@ -79,7 +79,7 @@ public enum FingerprintTest {
         return StereoBuffer(left: b.left.map { $0 * g }, right: b.right.map { $0 * g }, sampleRate: b.sampleRate)
     }
 
-    /// EQ: graves +6 dB por debajo de ~200 Hz y agudos −6 dB por encima de ~3 kHz (filtros de un polo).
+    /// EQ: low end +6 dB below ~200 Hz and highs −6 dB above ~3 kHz (one-pole filters).
     static func eq(_ b: StereoBuffer) -> StereoBuffer {
         func ch(_ x: [Float]) -> [Float] {
             let aLow = Float(exp(-2 * .pi * 200 / b.sampleRate)), aHigh = Float(exp(-2 * .pi * 3000 / b.sampleRate))
@@ -94,7 +94,7 @@ public enum FingerprintTest {
         return StereoBuffer(left: ch(b.left), right: ch(b.right), sampleRate: b.sampleRate)
     }
 
-    /// El mismo loop subido `st` semitonos con el TimePitch del sistema (lo que hace LoopGrid al transponer).
+    /// The same loop raised `st` semitones with the system's TimePitch (what LoopGrid does to transpose).
     static func transpose(_ b: StereoBuffer, semitones st: Int, bpm: Double, beats: Double) throws -> StereoBuffer {
         let plan = WarpPlan(kind: .loop, targetBpm: bpm, targetKey: MusicalKey(tonic: 0, mode: .major), sourceBpm: bpm,
                             beats: beats, sourceFrames: b.frames, outFrames: b.frames, rate: 1, semitones: st,
@@ -109,19 +109,19 @@ public enum FingerprintTest {
     static func f2(_ v: Double) -> String { String(format: "%.2f", v) }
 
     static func line(_ m: Fingerprints.Match) -> String {
-        "ritmo \(f2(m.rhythm)) (bits \(f2(m.rhythmBits)), conteos \(f2(m.rhythmCounts))) · timbre \(f2(m.timbre)) · "
-            + "armonía \(f2(m.harmony)) (\(m.shift >= 0 ? "+" : "")\(m.shift) st, sin transponer \(f2(m.harmonySameKey))) · "
-            + "dinámica \(f2(m.dynamics)) · exacto \(f2(m.exact)) (\(Int((m.exactBits * 100).rounded())) % bits)"
+        "rhythm \(f2(m.rhythm)) (bits \(f2(m.rhythmBits)), counts \(f2(m.rhythmCounts))) · timbre \(f2(m.timbre)) · "
+            + "harmony \(f2(m.harmony)) (\(m.shift >= 0 ? "+" : "")\(m.shift) st, not transposed \(f2(m.harmonySameKey))) · "
+            + "dynamics \(f2(m.dynamics)) · exact \(f2(m.exact)) (\(Int((m.exactBits * 100).rounded()))% bits)"
     }
 
-    // MARK: - Pruebas
+    // MARK: - Tests
 
-    /// `realFiles`: loops de verdad (si no hay, solo lo sintético).
+    /// `realFiles`: real loops (if there are none, only the synthetic material).
     public static func run(realFiles: [URL], saveDir: URL? = nil, log: (String) -> Void = { print($0) }) -> [CheckResult] {
         var out: [CheckResult] = []
         func sim(_ a: Fingerprints, _ b: Fingerprints) -> Fingerprints.Match { Fingerprints.similarity(a, b) }
 
-        // Sintético: acordes + batería.
+        // Synthetic: chords + drums.
         let drumsA = drums(kick: rockKick, snare: rockSnare, hat: rockHat, kit: 0)
         let chordsC = Synth.chords(key: MusicalKey(tonic: 0, mode: .major), bpm: 120, bars: 2, sampleRate: sr)
         let chordsEb = Synth.chords(key: MusicalKey(tonic: 3, mode: .major), bpm: 120, bars: 2, sampleRate: sr)
@@ -131,29 +131,29 @@ public enum FingerprintTest {
         let fC = fp(chordsC), fEb = fp(chordsEb), fAm = fp(chordsAm)
 
         let tr = sim(fC, fEb)
-        log("acordes C → Eb: " + line(tr))
-        out.append(CheckResult("sintético transpuesto +3: armonía alta y desplazamiento +3", pass: tr.harmony >= 0.8 && tr.shift == 3,
-                               value: tr.harmony, limit: "≥ 0,80 y +3 st", "desplazamiento \(tr.shift) st; sin transponer \(f2(tr.harmonySameKey))"))
-        out.append(CheckResult("sintético transpuesto +3: exacto bajo", pass: tr.exact <= 0.3, value: tr.exact, limit: "≤ 0,30",
-                               "\(Int((tr.exactBits * 100).rounded())) % bits iguales"))
+        log("chords C → Eb: " + line(tr))
+        out.append(CheckResult("synthetic transposed +3: high harmony and a +3 shift", pass: tr.harmony >= 0.8 && tr.shift == 3,
+                               value: tr.harmony, limit: "≥ 0.80 and +3 st", "shift \(tr.shift) st; not transposed \(f2(tr.harmonySameKey))"))
+        out.append(CheckResult("synthetic transposed +3: low exact", pass: tr.exact <= 0.3, value: tr.exact, limit: "≤ 0.30",
+                               "\(Int((tr.exactBits * 100).rounded()))% of bits equal"))
         let other = sim(fC, fAm)
-        log("acordes C → Am (otra progresión): " + line(other))
-        out.append(CheckResult("otra progresión: armonía por debajo de la transpuesta", pass: other.harmony < tr.harmony,
-                               value: other.harmony, limit: "< \(f2(tr.harmony))", "C (I vi IV V) frente a Am (i iv i v)"))
+        log("chords C → Am (another progression): " + line(other))
+        out.append(CheckResult("another progression: harmony below the transposed one", pass: other.harmony < tr.harmony,
+                               value: other.harmony, limit: "< \(f2(tr.harmony))", "C (I vi IV V) vs. Am (i iv i v)"))
 
         let quiet = sim(fLoop, fp(gain(loop, -12)))
         log("loop −12 dB: " + line(quiet))
-        out.append(CheckResult("sintético a −12 dB: exacto alto", pass: quiet.exact >= 0.9, value: quiet.exact, limit: "≥ 0,90",
-                               "\(Int((quiet.exactBits * 100).rounded())) % bits"))
+        out.append(CheckResult("synthetic at −12 dB: high exact", pass: quiet.exact >= 0.9, value: quiet.exact, limit: "≥ 0.90",
+                               "\(Int((quiet.exactBits * 100).rounded()))% bits"))
         let eqd = sim(fLoop, fp(eq(loop)))
-        log("loop con EQ: " + line(eqd))
-        out.append(CheckResult("sintético con EQ (graves +6, agudos −6): exacto alto", pass: eqd.exact >= 0.75, value: eqd.exact,
-                               limit: "≥ 0,75", "\(Int((eqd.exactBits * 100).rounded())) % bits"))
+        log("loop with EQ: " + line(eqd))
+        out.append(CheckResult("synthetic with EQ (lows +6, highs −6): high exact", pass: eqd.exact >= 0.75, value: eqd.exact,
+                               limit: "≥ 0.75", "\(Int((eqd.exactBits * 100).rounded()))% bits"))
         let copy = sim(fLoop, fp(loop))
-        out.append(CheckResult("copia exacta: exacto ≈ 1", pass: copy.exact >= 0.99 && copy.exactBits >= 0.999, value: copy.exactBits,
-                               limit: "≥ 0,999", line(copy)))
+        out.append(CheckResult("exact copy: exact ≈ 1", pass: copy.exact >= 0.99 && copy.exactBits >= 0.999, value: copy.exactBits,
+                               limit: "≥ 0.999", line(copy)))
 
-        // Dos kits con el mismo patrón, y un patrón distinto con el mismo kit.
+        // Two kits with the same pattern, and a different pattern with the same kit.
         let kitB = drums(kick: rockKick, snare: rockSnare, hat: rockHat, kit: 1)
         let patB = drums(kick: otherKick, snare: otherSnare, hat: otherHat, kit: 0)
         let fA = fp(drumsA), fKB = fp(kitB), fPB = fp(patB)
@@ -164,45 +164,45 @@ public enum FingerprintTest {
                               ("bateria-kitB", kitB), ("bateria-otro-patron", patB)] {
                 try? AudioIO.writeWAV(b, to: saveDir.appendingPathComponent("fp-\(name) 120 bpm.wav"))
             }
-            log("audios de prueba en \(saveDir.path)")
+            log("test audio in \(saveDir.path)")
         }
         let kits = sim(fA, fKB), pats = sim(fA, fPB)
-        log("mismo patrón, otro kit: " + line(kits))
-        log("otro patrón, mismo kit: " + line(pats))
-        out.append(CheckResult("dos kits, mismo patrón: ritmo alto", pass: kits.rhythm >= 0.7, value: kits.rhythm, limit: "≥ 0,70",
-                               "Tanimoto bits \(f2(kits.rhythmBits)), conteos \(f2(kits.rhythmCounts))"))
-        out.append(CheckResult("dos kits, mismo patrón: timbre bajo (menos que con el mismo kit)",
+        log("same pattern, another kit: " + line(kits))
+        log("another pattern, same kit: " + line(pats))
+        out.append(CheckResult("two kits, same pattern: high rhythm", pass: kits.rhythm >= 0.7, value: kits.rhythm, limit: "≥ 0.70",
+                               "Tanimoto bits \(f2(kits.rhythmBits)), counts \(f2(kits.rhythmCounts))"))
+        out.append(CheckResult("two kits, same pattern: low timbre (less than with the same kit)",
                                pass: kits.timbre <= 0.5 && kits.timbre < pats.timbre, value: kits.timbre,
-                               limit: "≤ 0,50 y < \(f2(pats.timbre))", "mismo kit con otro patrón: timbre \(f2(pats.timbre))"))
-        out.append(CheckResult("otro patrón: ritmo más bajo que el de los dos kits", pass: pats.rhythm < kits.rhythm - 0.2,
+                               limit: "≤ 0.50 and < \(f2(pats.timbre))", "same kit with another pattern: timbre \(f2(pats.timbre))"))
+        out.append(CheckResult("another pattern: lower rhythm than the two kits", pass: pats.rhythm < kits.rhythm - 0.2,
                                value: pats.rhythm, limit: "< \(f2(kits.rhythm - 0.2))", "bits \(f2(pats.rhythmBits))"))
-        // «Mismo ritmo, otro timbre» pone el otro kit por delante del mismo kit con otro patrón.
+        // “Same rhythm, other timbre” puts the other kit ahead of the same kit with another pattern.
         let w = Fingerprints.Weights.sameRhythmOtherTimbre
         let tk = Fingerprints.total(kits, w), tp = Fingerprints.total(pats, w)
-        out.append(CheckResult("«mismo ritmo, otro timbre» elige el otro kit", pass: tk > tp, value: tk, limit: "> \(f2(tp))",
-                               "pesos \(w.text)"))
+        out.append(CheckResult("“same rhythm, other timbre” picks the other kit", pass: tk > tp, value: tk, limit: "> \(f2(tp))",
+                               "weights \(w.text)"))
 
-        // Que no salgan copias donde no las hay.
+        // No copies should show up where there are none.
         let unrelated = [sim(fLoop, fA), sim(fLoop, fPB), sim(fA, fPB), sim(fC, fA), sim(fKB, fLoop)]
         let worst = unrelated.map(\.exact).max() ?? 0
-        out.append(CheckResult("sintético distinto: exacto bajo", pass: worst <= 0.3, value: worst, limit: "≤ 0,30",
-                               unrelated.map { "\(Int(($0.exactBits * 100).rounded())) %" }.joined(separator: " ")))
+        out.append(CheckResult("different synthetic: low exact", pass: worst <= 0.3, value: worst, limit: "≤ 0.30",
+                               unrelated.map { "\(Int(($0.exactBits * 100).rounded()))%" }.joined(separator: " ")))
 
-        // Tamaño y tiempo.
+        // Size and time.
         let t0 = Date()
         let reps = 10
         for _ in 0..<reps { _ = fp(loop) }
         let ms = Date().timeIntervalSince(t0) * 1000 / Double(reps)
-        out.append(CheckResult("tamaño de las huellas", pass: fLoop.bytes <= 400, value: Double(fLoop.bytes), limit: "≤ 400 bytes",
-                               "ritmo \(fLoop.rhythm.count) · timbre \(fLoop.timbre.count) · armonía \(fLoop.chroma.count) · "
-                               + "dinámica \(fLoop.dynamics.count) · exacta \(fLoop.exact.count)"))
-        out.append(CheckResult("tiempo por huella (loop de 4 s)", pass: ms < 150, value: ms, limit: "< 150 ms", "media de \(reps)"))
+        out.append(CheckResult("size of the fingerprints", pass: fLoop.bytes <= 400, value: Double(fLoop.bytes), limit: "≤ 400 bytes",
+                               "rhythm \(fLoop.rhythm.count) · timbre \(fLoop.timbre.count) · harmony \(fLoop.chroma.count) · "
+                               + "dynamics \(fLoop.dynamics.count) · exact \(fLoop.exact.count)"))
+        out.append(CheckResult("time per fingerprint (4 s loop)", pass: ms < 150, value: ms, limit: "< 150 ms", "average of \(reps)"))
 
         out += real(realFiles, log: log)
         return out
     }
 
-    // MARK: - Con loops de verdad
+    // MARK: - With real loops
 
     static func real(_ files: [URL], log: (String) -> Void) -> [CheckResult] {
         var out: [CheckResult] = []
@@ -218,7 +218,7 @@ public enum FingerprintTest {
             items.append(Item(url: url, buf: clip, f: f, ms: ms))
         }
         guard !items.isEmpty else {
-            return [CheckResult("loops de verdad", pass: true, "no hay loops en la librería: solo lo sintético")]
+            return [CheckResult("real loops", pass: true, "there are no loops in the library: synthetic only")]
         }
         let fpMs = items.map { it -> Double in
             let t0 = Date()
@@ -227,8 +227,8 @@ public enum FingerprintTest {
         }
         let avgAll = items.map(\.ms).reduce(0, +) / Double(items.count)
         let avgFp = fpMs.reduce(0, +) / Double(fpMs.count)
-        out.append(CheckResult("loops de verdad: tiempo de las huellas", pass: avgFp < 200, value: avgFp, limit: "< 200 ms",
-                               "\(items.count) loops; medida completa (análisis + espectro + huellas) \(Int(avgAll)) ms de media"))
+        out.append(CheckResult("real loops: fingerprint time", pass: avgFp < 200, value: avgFp, limit: "< 200 ms",
+                               "\(items.count) loops; full measurement (analysis + spectrum + fingerprints) \(Int(avgAll)) ms on average"))
 
         var copyMin = 1.0, quietMin = 1.0, eqMin = 1.0
         var trHits = 0, trN = 0, trExactMax = 0.0
@@ -240,28 +240,28 @@ public enum FingerprintTest {
             copyMin = min(copyMin, Fingerprints.similarity(f, fpOf(it.buf)).exactBits)
             quietMin = min(quietMin, Fingerprints.similarity(f, fpOf(gain(it.buf, -9))).exact)
             eqMin = min(eqMin, Fingerprints.similarity(f, fpOf(eq(it.buf))).exact)
-            // Transponer solo lo que tiene armonía clara.
+            // Transpose only what has clear harmony.
             if Fingerprints.isTonal(f.chroma), !it.f.role.percussive, trN < 6,
                let up = try? transpose(it.buf, semitones: 3, bpm: bpm, beats: beats) {
                 let m = Fingerprints.similarity(f, fpOf(up))
                 trN += 1
                 if m.shift == 3, m.harmony >= 0.7 { trHits += 1 }
                 trExactMax = max(trExactMax, m.exact)
-                trText.append("«\(it.f.name)» \(m.shift >= 0 ? "+" : "")\(m.shift) st \(f2(m.harmony))")
-                log("real transpuesto +3 «\(it.f.name)»: " + line(m))
+                trText.append("“\(it.f.name)” \(m.shift >= 0 ? "+" : "")\(m.shift) st \(f2(m.harmony))")
+                log("real transposed +3 “\(it.f.name)”: " + line(m))
             }
         }
-        out.append(CheckResult("real: copia exacta ≈ 1", pass: copyMin >= 0.999, value: copyMin, limit: "≥ 0,999",
-                               "bits iguales, el peor de \(items.count)"))
-        out.append(CheckResult("real a −9 dB: exacto alto", pass: quietMin >= 0.9, value: quietMin, limit: "≥ 0,90", "el peor de \(items.count)"))
-        out.append(CheckResult("real con EQ: exacto alto", pass: eqMin >= 0.7, value: eqMin, limit: "≥ 0,70", "el peor de \(items.count)"))
+        out.append(CheckResult("real: exact copy ≈ 1", pass: copyMin >= 0.999, value: copyMin, limit: "≥ 0.999",
+                               "equal bits, the worst of \(items.count)"))
+        out.append(CheckResult("real at −9 dB: high exact", pass: quietMin >= 0.9, value: quietMin, limit: "≥ 0.90", "the worst of \(items.count)"))
+        out.append(CheckResult("real with EQ: high exact", pass: eqMin >= 0.7, value: eqMin, limit: "≥ 0.70", "the worst of \(items.count)"))
         if trN > 0 {
-            out.append(CheckResult("real transpuesto +3: armonía alta y +3 st", pass: trHits * 3 >= trN * 2, value: Double(trHits) / Double(trN),
+            out.append(CheckResult("real transposed +3: high harmony and +3 st", pass: trHits * 3 >= trN * 2, value: Double(trHits) / Double(trN),
                                    limit: "≥ 2/3", trText.joined(separator: " · ")))
-            out.append(CheckResult("real transpuesto +3: exacto bajo", pass: trExactMax <= 0.4, value: trExactMax, limit: "≤ 0,40",
-                                   "el más alto de \(trN)"))
+            out.append(CheckResult("real transposed +3: low exact", pass: trExactMax <= 0.4, value: trExactMax, limit: "≤ 0.40",
+                                   "the highest of \(trN)"))
         }
-        // Pares de loops distintos: casi nunca parecen copias.
+        // Pairs of different loops: they almost never look like copies.
         var falseCopies = 0, pairs = 0
         var exacts: [Double] = []
         for i in 0..<items.count {
@@ -275,8 +275,8 @@ public enum FingerprintTest {
         if pairs > 0 {
             exacts.sort()
             let p95 = exacts[min(exacts.count - 1, Int(Double(exacts.count) * 0.95))]
-            out.append(CheckResult("real, pares distintos: exacto bajo", pass: p95 <= 0.3 && falseCopies * 50 <= pairs,
-                                   value: p95, limit: "p95 ≤ 0,30", "\(pairs) pares; \(falseCopies) parecen copia (≥ 0,8)"))
+            out.append(CheckResult("real, different pairs: low exact", pass: p95 <= 0.3 && falseCopies * 50 <= pairs,
+                                   value: p95, limit: "p95 ≤ 0.30", "\(pairs) pairs; \(falseCopies) look like copies (≥ 0.8)"))
         }
         return out
     }

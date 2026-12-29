@@ -1,6 +1,6 @@
 import Foundation
 
-/// Material de prueba con la respuesta conocida: tempo, tonalidad y afinación exactos.
+/// Test material with a known answer: exact tempo, key and tuning.
 public enum Synth {
     struct RNG {
         var state: UInt64
@@ -16,7 +16,7 @@ public enum Synth {
 
     static func hz(_ midi: Double) -> Double { 440 * pow(2, (midi - 69) / 12) }
 
-    /// Bombo en cada tiempo, caja en 2 y 4, charles en corcheas. Ataques con rampa de 1 ms.
+    /// Kick on every beat, snare on 2 and 4, eighth-note hi-hats. Attacks with a 1 ms ramp.
     public static func drums(bpm: Double, bars: Int, sampleRate sr: Double) -> StereoBuffer {
         let beatFrames = 60 / bpm * sr
         let total = Int((Double(bars * 4) * beatFrames).rounded())
@@ -47,7 +47,7 @@ public enum Synth {
                 var prev: Float = 0
                 add(at: hs, length: Int(0.04 * sr)) { i in
                     let n = rng.next()
-                    let hp = n - prev // paso alto tosco
+                    let hp = n - prev // rough high pass
                     prev = n
                     return hp * 0.25 * Float(exp(-Double(i) / sr * 90))
                 }
@@ -56,13 +56,13 @@ public enum Synth {
         return StereoBuffer(left: out, right: out, sampleRate: sr)
     }
 
-    /// Progresión de cuatro acordes diatónicos (I vi IV V o i VI III VII), uno por compás, con bajo.
+    /// Progression of four diatonic chords (I vi IV V or i VI III VII), one per bar, with bass.
     public static func chords(key: MusicalKey, bpm: Double, bars: Int, sampleRate sr: Double) -> StereoBuffer {
         let beatFrames = 60 / bpm * sr
         let barFrames = 4 * beatFrames
         let total = Int((Double(bars) * barFrames).rounded())
         var out = [Float](repeating: 0, count: total)
-        // I vi IV V / i iv i v: la tónica tiene que oírse como tónica, si no la prueba es ambigua.
+        // I vi IV V / i iv i v: the tonic must be heard as tonic, or the test is ambiguous.
         let degrees = key.mode == .major ? [0, 5, 3, 4] : [0, 3, 0, 4]
         let scale = key.intervals
         let base = 48.0 + Double(key.tonic)
@@ -90,7 +90,7 @@ public enum Synth {
         return StereoBuffer(left: out, right: out, sampleRate: sr)
     }
 
-    /// Nota sostenida con armónicos y caída exponencial.
+    /// Sustained note with harmonics and exponential decay.
     public static func tone(midi: Double, seconds: Double, sampleRate sr: Double) -> StereoBuffer {
         let n = Int(seconds * sr)
         let f = hz(midi)

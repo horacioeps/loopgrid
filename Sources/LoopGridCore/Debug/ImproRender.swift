@@ -1,9 +1,9 @@
 import AVFoundation
 import Foundation
 
-/// `impro SESION.json --minutos 20`: la auto impro tocada sin tarjeta de sonido, a toda
-/// velocidad, a un .m4a para escuchar en el coche, con lo que decidió y una nota orientativa
-/// de cada frase (tonalidad, nivel, saturación, graves).
+/// `impro SESION.json --minutos 20`: the auto impro played without a sound card, at full
+/// speed, to an .m4a to listen to in the car, with what it decided and a rough score
+/// for each phrase (key, level, saturation, low end).
 public enum ImproRender {
     public struct Phrase: Codable, Sendable {
         public var bar: Int
@@ -12,10 +12,10 @@ public enum ImproRender {
         public var tracks: Int
         public var rmsDb: Double
         public var peakDb: Double
-        /// Tonalidad que suena frente a la de la sesión (igual o relativa).
+        /// Sounding key versus the session's (same or relative).
         public var key: String
         public var keyMatch: Bool
-        /// Parte de la energía por debajo de 200 Hz.
+        /// Share of the energy below 200 Hz.
         public var lowShare: Double
         public var clipped: Int
         public var score: Int
@@ -76,8 +76,8 @@ public enum ImproRender {
             let est = KeyDetector.detect(mono, sampleRate: sr)
             var match = true, neighbour = false
             if let k = target, est.key != k {
-                // La relativa (Do mayor / La menor) cuenta como la misma tonalidad; la cuarta y la
-                // quinta (o las de su relativa) son vecinas: con pocas pistas, el detector las confunde.
+                // The relative (C major / A minor) counts as the same key; the fourth and the
+                // fifth (or those of its relative) are neighbors: with few tracks, the detector mixes them up.
                 let relativeTonic = k.mode == .major ? (k.tonic + 9) % 12 : (k.tonic + 3) % 12
                 match = est.key.mode != k.mode && est.key.tonic == relativeTonic
                 let d1 = (est.key.tonic - k.tonic + 12) % 12, d2 = (est.key.tonic - relativeTonic + 12) % 12
@@ -89,12 +89,12 @@ public enum ImproRender {
             var notes: [String] = []
             if !match && est.tonalness > 0.3 {
                 score -= neighbour ? 10 : 30
-                notes.append("suena en \(est.key.short)\(neighbour ? " (vecina de" : ", no en") \(file.key)\(neighbour ? ")" : "")")
+                notes.append("sounds in \(est.key.short)\(neighbour ? " (neighbor of" : ", not in") \(file.key)\(neighbour ? ")" : "")")
             }
-            if rmsDb < -32 { score -= 20; notes.append("muy flojo") }
-            if clip > 0 { score -= min(30, clip / 200); notes.append("\(clip) muestras saturando") }
-            if lowShare > 0.65 { score -= 10; notes.append("demasiados graves") }
-            if lowShare < 0.04 && tracksAtStart > 1 { score -= 10; notes.append("sin graves") }
+            if rmsDb < -32 { score -= 20; notes.append("very quiet") }
+            if clip > 0 { score -= min(30, clip / 200); notes.append("\(clip) samples clipping") }
+            if lowShare > 0.65 { score -= 10; notes.append("too much low end") }
+            if lowShare < 0.04 && tracksAtStart > 1 { score -= 10; notes.append("no low end") }
             phrases.append(Phrase(bar: bar, section: sectionAtStart, intensity: intensityAtStart, tracks: tracksAtStart,
                                   rmsDb: (rmsDb * 10).rounded() / 10, peakDb: (20 * log10(Double(peak) + 1e-9) * 10).rounded() / 10,
                                   key: est.key.short, keyMatch: match, lowShare: (lowShare * 100).rounded() / 100,
@@ -122,8 +122,8 @@ public enum ImproRender {
                 lp += a * (m - lp)
                 low += Double(lp * lp)
             }
-            // 1,5 dB de margen antes del AAC: el limitador deja la mezcla justo por debajo de 0 dBFS
-            // y el codificador se pasa unas décimas en los picos.
+            // 1.5 dB of headroom before AAC: the limiter leaves the mix just below 0 dBFS
+            // and the encoder overshoots by a few tenths on the peaks.
             for i in 0..<n { l[i] *= 0.84; r[i] *= 0.84 }
             try audio.write(from: pcm)
             f += n
@@ -144,21 +144,21 @@ public enum ImproRender {
                       phrases: phrases, events: impro.events)
     }
 
-    /// Informe para leer: la nota, y frase a frase qué sonaba y qué falló.
+    /// Report to read: the score, and phrase by phrase what was playing and what failed.
     public static func markdown(_ r: Report) -> String {
-        var lines = ["# Auto impro: \(r.session) (semilla \(r.seed))", "",
-                     "- Audio: `\(r.audio)` (\(r.minutes) min a \(r.bpm) BPM en \(r.key)); hecho en \(r.renderSeconds) s.",
-                     "- Nota media de las frases (orientativa): **\(r.score)/100**. Resta si la mezcla suena en otra tonalidad, "
-                         + "si está muy floja, si satura o si le sobran o faltan graves.",
-                     "", "| compás | sección | intensidad | pistas | nivel | tonalidad | graves | nota | notas |",
+        var lines = ["# Auto impro: \(r.session) (seed \(r.seed))", "",
+                     "- Audio: `\(r.audio)` (\(r.minutes) min at \(r.bpm) BPM in \(r.key)); made in \(r.renderSeconds) s.",
+                     "- Average score of the phrases (a rough guide): **\(r.score)/100**. It loses points if the mix sounds in another key, "
+                         + "if it is very quiet, if it clips or if there is too much or too little low end.",
+                     "", "| bar | section | intensity | tracks | level | key | lows | score | notes |",
                      "|---|---|---|---|---|---|---|---|---|"]
         for p in r.phrases {
-            lines.append("| \(p.bar + 1) | \(p.section) | \(Int(p.intensity * 100)) % | \(p.tracks) | \(p.rmsDb) dB | "
-                         + "\(p.key)\(p.keyMatch ? "" : " ✗") | \(Int(p.lowShare * 100)) % | \(p.score) | \(p.notes.joined(separator: "; ")) |")
+            lines.append("| \(p.bar + 1) | \(p.section) | \(Int(p.intensity * 100))% | \(p.tracks) | \(p.rmsDb) dB | "
+                         + "\(p.key)\(p.keyMatch ? "" : " ✗") | \(Int(p.lowShare * 100))% | \(p.score) | \(p.notes.joined(separator: "; ")) |")
         }
-        lines += ["", "## Decisiones", ""]
+        lines += ["", "## Decisions", ""]
         for e in r.events where e.bar >= 0 {
-            lines.append("- compás \(e.bar + 1) · \(e.section) \(Int(e.intensity * 100)) % · \(e.kind): \(e.detail)")
+            lines.append("- bar \(e.bar + 1) · \(e.section) \(Int(e.intensity * 100))% · \(e.kind): \(e.detail)")
         }
         return lines.joined(separator: "\n") + "\n"
     }

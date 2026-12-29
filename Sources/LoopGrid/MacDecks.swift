@@ -5,27 +5,27 @@ import LoopGridCore
 import LoopGridPadsUI
 import LoopGridRemote
 
-/// LOS PLATOS en el Mac (A, B y, desde la v49, C y D: `DeckNet.swift`), como en el iPad: otro tema en el plato B, sonando a la vez que el A, al
-/// tempo y en el compás del A (`DeckPair`, en LoopGridCore). El plato elegido (`deck`) manda en todas
-/// las páginas: parrilla, mezclador, SELEC, PADS, SCRATCH, PAISAJES, Generar y ¿Y ahora? El tempo, la
-/// rejilla y el transporte son de los dos. En la barra de platos, el crossfader A ↔ B, la curva y la tonalidad.
+/// THE DECKS on the Mac (A, B and, since v49, C and D: `DeckNet.swift`), as on the iPad: another song on deck B, playing along with A, at
+/// A's tempo and bar (`DeckPair`, in LoopGridCore). The chosen deck (`deck`) rules on all
+/// pages: grid, mixer, SELECT, PADS, SCRATCH, LANDSCAPES, Generate and What next? The tempo, the
+/// grid and the transport belong to both. In the deck bar, the A ↔ B crossfader, curve and key.
 ///
-/// Los mashups de dos platos se guardan en `~/Music/LoopGrid/Mashups/` con el mismo JSON que el
-/// iPad sube al hub (`mashups/`, `"kind": "platos"`): cada plato apunta a su sesión por nombre.
+/// Two-deck mashups are saved in `~/Music/LoopGrid/Mashups/` with the same JSON the
+/// iPad uploads to the hub (`mashups/`, `"kind": "platos"`): each deck points to its session by name.
 extension AppModel {
-    /// `~/Music/LoopGrid/Mashups` (las pruebas lo cambian por una carpeta temporal).
+    /// `~/Music/LoopGrid/Mashups` (tests swap it for a temporary folder).
     nonisolated(unsafe) static var mashupsDir: URL =
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Mashups", isDirectory: true)
 
-    /// La sesión del plato elegido.
+    /// The session of the chosen deck.
     var visibleSession: SessionController { deckPair.session(deck) ?? session }
 
     var hasB: Bool { deckPair.b != nil }
 
-    /// Hay algo que mezclar: B, o C o D en la red (el crossfader solo).
+    /// There is something to mix: B, or C or D in the net (auto crossfader).
     var canMix: Bool { hasB || deckPair.netOn }
 
-    /// Ver un plato: A (0), B, C o D (3). Si está vacío, sale la lista para cargarle un tema.
+    /// View a deck: A (0), B, C or D (3). If empty, the list comes up to load a song on it.
     func showDeck(_ d: Int) {
         if deckPair.session(d) == nil {
             openDeckList(d)
@@ -34,20 +34,20 @@ extension AppModel {
         guard deck != d else { return }
         selectDeck(d)
         KeyboardMap.shared.panel = nil
-        trace("platos", "plato a la vista", ["deck": DeckPair.letters[d]])
+        trace("platos", "deck in view", ["deck": DeckPair.letters[d]])
     }
 
-    /// Cambia de plato dejando el de antes recogido: nada agarrado ni sonando a medias.
+    /// Changes deck leaving the previous one tidied: nothing held or playing halfway.
     func selectDeck(_ d: Int) {
         leaveDeck()
         setDeck(d)
         wirePads()
     }
 
-    /// Lo que la pantalla tenía a medias en el plato elegido (o si va a cambiar su canción).
+    /// What the screen had half done on the chosen deck (or if its song is about to change).
     func leaveDeck() {
         let s = visibleSession
-        // SELEC: sus casillas son de esta canción.
+        // SELECT: its cells belong to this song.
         group(selection.clear())
         player.releaseAll()
         scratchPad.reset()
@@ -62,13 +62,13 @@ extension AppModel {
         LGKeys.shared.stepCursor = nil
     }
 
-    /// Una orden para el plato elegido. JUNTOS lleva al iPad solo las del A, que es el que comparte.
+    /// A command for the chosen deck. TOGETHER takes to the iPad only A's, the one it shares.
     func applyVisible(_ c: RemoteCommand) {
         RemoteAdapter.apply(c, to: visibleSession)
         if visibleSession === session { mirror.forward(c) }
     }
 
-    /// Qué canción se ve en las páginas (para que cada vista empiece de cero al cambiar).
+    /// Which song is shown on the pages (so each view starts from zero on changing).
     var deckIdentity: String { DeckPair.letters[deck] + " " + (deckURL(deck)?.path ?? "") }
 
     func deckURL(_ d: Int) -> URL? { d == 0 ? currentURL : d == 1 ? deckBURL : extraURLs[d - 2] }
@@ -81,17 +81,17 @@ extension AppModel {
         KeyboardMap.shared.toggle(.list(.decks), model: self)
     }
 
-    /// Carga una sesión en el plato que toque.
+    /// Loads a session on whichever deck applies.
     func loadDeck(_ d: Int, _ url: URL) {
         if d == 1 { loadB(url) } else if d > 1 { loadExtra(d, url) }
     }
 
-    /// Un tema en el plato C (2) o D (3). El primero entra de fondo y solo con su ritmo; se queda a la
-    /// vista el plato que se estaba tocando.
+    /// A song on deck C (2) or D (3). The first comes in in the background with only its rhythm; the
+    /// deck being played stays in view.
     @discardableResult
     func loadExtra(_ d: Int, _ url: URL, role: DeckPair.Extra.Role? = nil, show: Bool = false) -> Bool {
         guard let file = Self.read(url) else {
-            deckMessage = "No se puede abrir «\(url.deletingPathExtension().lastPathComponent)» en el plato \(DeckPair.letters[d])"
+            deckMessage = "Can't open “\(url.deletingPathExtension().lastPathComponent)” on deck \(DeckPair.letters[d])"
             return false
         }
         if deck == d { leaveDeck() }
@@ -105,10 +105,10 @@ extension AppModel {
         s.scapes.open(title)
         s.scapes.persist = persist && keepsScapes(d, title)
         if s.suggest.library == nil { s.suggest.library = session.suggest.library }
-        s.auto.title = { [weak self] in self?.deckTitle(d) ?? "Plato \(DeckPair.letters[d])" }
-        // De fondo hace falta el ritmo: lo demás, callado hasta que se pida.
+        s.auto.title = { [weak self] in self?.deckTitle(d) ?? "Deck \(DeckPair.letters[d])" }
+        // In the background the rhythm is needed: the rest, silent until asked.
         if deckPair.extra(d)?.role == .background, fresh || role != nil, !deckPair.setRhythmOnly(d, true) {
-            deckMessage = "«\(title)» no tiene ninguna pista de batería: suena entera"
+            deckMessage = "“\(title)” has no drum track: it plays in full"
         }
         if show { selectDeck(d) }
         return true
@@ -127,14 +127,14 @@ extension AppModel {
         deckMessage = nil
     }
 
-    /// Los paisajes de una canción los guarda un solo plato: el primero que la tenga.
+    /// A song's landscapes are saved by a single deck: the first that has it.
     private func keepsScapes(_ d: Int, _ title: String) -> Bool { !(0..<d).contains { deckTitle($0) == title } }
 
     func nextRhythm(_ d: Int) {
-        if !deckPair.nextRhythm(d) { deckMessage = "En el plato \(DeckPair.letters[d]) no hay loops de ritmo listos" }
+        if !deckPair.nextRhythm(d) { deckMessage = "There are no rhythm loops ready on deck \(DeckPair.letters[d])" }
     }
 
-    /// Los paisajes van por nombre de canción: con la misma en los dos platos, solo los guarda el A.
+    /// Landscapes go by song name: with the same one on both decks, only A saves them.
     func claimScapes(_ nameA: String) {
         for d in 2..<4 {
             guard let s = deckPair.extra(d)?.session, let mine = deckTitle(d) else { continue }
@@ -152,7 +152,7 @@ extension AppModel {
         }
         b.scapes.persist = persist && mine
         if persist, mine, !was {
-            // El A tenía esta misma canción y ya la deja: el B lee lo que el A guardó.
+            // A had this same song and is leaving it: B reads what A saved.
             session.scapes.flush()
             LandscapeRecorder.waitWrites()
             b.scapes.persist = false
@@ -161,19 +161,22 @@ extension AppModel {
         }
     }
 
-    /// Abre la sesión `url` en el plato B (al tempo del A y en la tonalidad elegida) y la enseña.
+    /// Opens the session `url` on deck B (at A's tempo and in the chosen key) and shows it.
     @discardableResult
     func loadB(_ url: URL, show: Bool = true) -> Bool {
         guard let file = Self.read(url) else {
-            deckMessage = "No se puede abrir «\(url.deletingPathExtension().lastPathComponent)» en el plato B"
+            deckMessage = "Can't open “\(url.deletingPathExtension().lastPathComponent)” on deck B"
             return false
         }
-        // Lo que quede a medias en el B, si se estaba viendo (es otra canción).
+        // What is left half done on B, if it was being viewed (it is another song).
         if deck == 1 { leaveDeck() }
         let b = deckPair.loadB(file)
         deckBURL = url
+        deckBSaved = file
+        isDirtyB = false
+        b.onChange = { [weak self] in self?.checkDirtyB() }
         deckMessage = nil
-        // Sus propios paisajes, los de su sesión, y la misma librería de parecidos que el A.
+        // Its own landscapes, those of its session, and the same similarity library as A.
         let title = url.deletingPathExtension().lastPathComponent
         if title == deckATitle {
             session.scapes.flush()
@@ -183,25 +186,100 @@ extension AppModel {
         b.scapes.open(title)
         b.scapes.persist = persist && title != deckATitle
         if b.suggest.library == nil { b.suggest.library = session.suggest.library }
-        b.auto.title = { [weak self] in self?.deckBTitle ?? "Plato B" }
+        b.auto.title = { [weak self] in self?.deckBTitle ?? "Deck B" }
         if show { selectDeck(1) }
-        trace("platos", "tema en el plato B", ["path": url.path, "clips": file.slots.count])
+        trace("platos", "song on deck B", ["path": url.path, "clips": file.slots.count])
         return true
     }
 
     func removeB() {
-        // Una lección de PADS en el B había cambiado el tempo de los dos: se devuelve.
+        // A PADS lesson on B had changed the tempo of both: it is restored.
         let bpm = deckPair.b?.drums.sessionBpm
         if deck == 1 { selectDeck(0) }
         deckPair.b?.scapes.flush()
         deckPair.removeB()
         if let bpm { session.setBpm(bpm) }
         deckBURL = nil
+        deckBSaved = nil
+        isDirtyB = false
         deckMessage = nil
     }
 
+    // MARK: Deck B's own session
+
+    /// Deck B as a session: it plays at A's tempo and maybe in another key, but it is saved with its own.
+    func snapshotB() -> SessionController.File? {
+        guard var file = deckPair.b?.snapshot() else { return nil }
+        if let saved = deckBSaved { (file.bpm, file.key) = (saved.bpm, deckPair.homeKeyB?.short ?? saved.key) }
+        return file
+    }
+
+    /// Keys are compared as keys: «Am» and «A minor» in a file are the same one.
+    private static func comparable(_ file: SessionController.File) -> SessionController.File {
+        var f = file.comparable()
+        f.key = MusicalKey.parse(f.key)?.short ?? f.key
+        return f
+    }
+
+    func checkDirtyB() {
+        guard let saved = deckBSaved, let now = snapshotB() else { return }
+        let dirty = Self.comparable(now) != Self.comparable(saved)
+        if dirty != isDirtyB { isDirtyB = dirty }
+    }
+
+    /// Saves deck B in its own session. With the same song on A, into the next _vN: A's is not touched.
+    @discardableResult
+    func saveB(to target: URL? = nil) -> Bool {
+        guard let b = deckPair.b, let file = snapshotB(), let data = Self.encode(file), var url = target ?? deckBURL else { return false }
+        if url == currentURL {
+            let folder = url.deletingLastPathComponent(), name = url.deletingPathExtension().lastPathComponent
+            var n = 2
+            repeat {
+                url = folder.appendingPathComponent("\(name)_v\(n).json")
+                n += 1
+            } while FileManager.default.fileExists(atPath: url.path)
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            deckMessage = "Could not save deck B: \(error.localizedDescription)"
+            trace("error", "could not save deck B", ["path": url.path, "error": "\(error)"])
+            return false
+        }
+        let renamed = url != deckBURL, title = url.deletingPathExtension().lastPathComponent
+        deckBURL = url
+        deckBSaved = file
+        isDirtyB = false
+        if renamed {
+            // Same landscapes under the new name; from now on they are its own, no longer A's.
+            b.scapes.rename(title)
+            b.scapes.persist = persist && keepsScapes(1, title)
+        }
+        refreshSessions()
+        deckMessage = "Deck B saved: \(title)"
+        trace("app", "deck B saved", ["path": url.path])
+        return true
+    }
+
+    @discardableResult
+    func saveBAs() -> Bool {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.directoryURL = Self.sessionsDir
+        panel.nameFieldStringValue = deckBURL?.lastPathComponent ?? "Deck B.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        return saveB(to: url)
+    }
+
+    /// ⌘S: the session of the deck in view, if it is B; otherwise, A's.
+    @discardableResult
+    func saveVisible() -> Bool { deck == 1 ? saveB() : save() }
+    @discardableResult
+    func saveVisibleAs() -> Bool { deck == 1 ? saveBAs() : saveAs() }
+
     var deckBTitle: String? { deckBURL?.deletingPathExtension().lastPathComponent }
-    var deckATitle: String { currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título" }
+    var deckATitle: String { currentURL?.deletingPathExtension().lastPathComponent ?? "Untitled" }
 
     // MARK: Mashups
 
@@ -211,7 +289,7 @@ extension AppModel {
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    /// Dónde está una sesión «en el hub» y con qué huella (la del fichero de aquí).
+    /// Where a session is “on the hub” and with what hash (that of the file here).
     private func ref(_ url: URL) -> PlatosMashup.SessionRef {
         let name = url.deletingPathExtension().lastPathComponent
         let data = (try? Data(contentsOf: url)) ?? Data()
@@ -219,11 +297,11 @@ extension AppModel {
         return .init(hub: "sesiones/\(name).json", sha256: sha, name: name)
     }
 
-    /// Guarda la combinación de los dos platos en Mashups/ («A + B.json», o _vN si ya existe).
+    /// Saves the combination of both decks in Mashups/ (“A + B.json”, or _vN if it exists).
     @discardableResult
     func saveMashup() -> URL? {
         guard let b = deckPair.b, let urlA = currentURL, let urlB = deckBURL else {
-            deckMessage = "Para guardar un mashup hace falta un tema guardado en cada plato"
+            deckMessage = "To save a mashup, each deck needs a saved song"
             return nil
         }
         let f = ISO8601DateFormatter()
@@ -248,39 +326,41 @@ extension AppModel {
         let url = Self.mashupsDir.appendingPathComponent(file + ".json")
         do {
             try m.encoded().write(to: url, options: .atomic)
-            deckMessage = "Guardado: Mashups/\(url.lastPathComponent)"
-            trace("platos", "mashup guardado", ["path": url.path])
+            // A mashup points to each deck's session: clips edited and not saved are not in it.
+            let edited = [isDirty ? "A" : nil, isDirtyB ? "B" : nil].compactMap { $0 }.joined(separator: " and ")
+            deckMessage = "Saved: Mashups/\(url.lastPathComponent)" + (edited.isEmpty ? "" : ". To keep the edited clips, also save deck \(edited)")
+            trace("platos", "mashup saved", ["path": url.path])
             return url
         } catch {
-            deckMessage = "No se pudo guardar el mashup: \(error.localizedDescription)"
+            deckMessage = "Could not save the mashup: \(error.localizedDescription)"
             return nil
         }
     }
 
-    /// Abre un mashup de dos platos: el tema del A (como abrir una sesión), el del B, su mezcla,
-    /// tempo, tonalidad y crossfader; y relanza lo que sonaba cuando sus clips estén listos.
+    /// Opens a two-deck mashup: A's song (like opening a session), B's, their mix,
+    /// tempo, key and crossfader; and relaunches what was playing when its clips are ready.
     func openMashup(_ url: URL) {
         guard let data = try? Data(contentsOf: url), PlatosMashup.isPlatos(data),
               let m = try? JSONDecoder().decode(PlatosMashup.self, from: data) else {
-            deckMessage = "«\(url.lastPathComponent)» no es un mashup de dos platos"
+            deckMessage = "“\(url.lastPathComponent)” is not a two-deck mashup"
             return
         }
         let urlA = Self.sessionsDir.appendingPathComponent(m.a.session.name + ".json")
         let urlB = Self.sessionsDir.appendingPathComponent(m.b.session.name + ".json")
         let more = (m.extras ?? []).map { Self.sessionsDir.appendingPathComponent($0.deck.session.name + ".json") }
         if let missing = ([urlA, urlB] + more).first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
-            deckMessage = "Falta la sesión «\(missing.deletingPathExtension().lastPathComponent)» en Sesiones/"
+            deckMessage = "The session “\(missing.deletingPathExtension().lastPathComponent)” is missing from Sesiones/"
             return
         }
         openMashup(m, a: urlA, b: urlB)
     }
 
     private func openMashup(_ m: PlatosMashup, a urlA: URL, b urlB: URL) {
-        trace("platos", "abrir mashup", ["name": m.name])
+        trace("platos", "open mashup", ["name": m.name])
         deckPair.stopBoth()
         if currentURL != urlA {
             open(urlA)
-            guard currentURL == urlA else { return } // cancelado (cambios sin guardar)
+            guard currentURL == urlA else { return } // cancelled (unsaved changes)
         }
         PlatosMashup.apply(m.a, to: session)
         session.setBpm(m.bpm)
@@ -294,7 +374,7 @@ extension AppModel {
             guard let x = m.extras?.first(where: { $0.index == d }) else { removeDeck(d); continue }
             guard loadExtra(d, Self.sessionsDir.appendingPathComponent(x.deck.session.name + ".json"), role: x.role),
                   let s = deckPair.extra(d)?.session else { continue }
-            // Los mutes guardados mandan sobre «solo ritmo».
+            // Saved mutes override “rhythm only”.
             deckPair.setRhythmOnly(d, false)
             PlatosMashup.apply(x.deck, to: s)
             deckPair.setLevel(d, db: x.levelDb)
@@ -302,8 +382,8 @@ extension AppModel {
             others += x.deck.playing.map { (s, $0) }
         }
         if let net = m.net, net.count == 4 { deckPair.setNet(net) }
-        deckMessage = "«\(m.name)»: A «\(m.a.session.name)» · B «\(m.b.session.name)»"
-        // Lo que sonaba, en cuanto estén sus clips (primero el B, luego el A, que arranca).
+        deckMessage = "“\(m.name)”: A “\(m.a.session.name)” · B “\(m.b.session.name)”"
+        // What was playing, as soon as its clips are there (first B, then A, which starts).
         let all = m.a.playing.map { (session, $0) } + m.b.playing.map { (b, $0) } + others
         guard !all.isEmpty else { return }
         let t0 = Date()

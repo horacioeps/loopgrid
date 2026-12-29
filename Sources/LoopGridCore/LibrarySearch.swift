@@ -1,25 +1,25 @@
 import Foundation
 
-/// Un resultado de la búsqueda, con la frase de por qué encaja.
+/// A search result, with the sentence on why it fits.
 public struct SearchResult: Sendable {
     public var item: LibraryClip
-    /// Penalización: menos es mejor.
+    /// Penalty: lower is better.
     public var penalty: Double
-    /// 0-100, para la interfaz.
+    /// 0-100, for the interface.
     public var fit: Int
     public var why: String
 }
 
-/// Ordena la librería según una `SearchQuery`. Se prepara una vez por librería (percentiles por
-/// tipo de pista) y cada búsqueda es una pasada por todos los samples: con 20.000, milisegundos.
+/// Orders the library according to a `SearchQuery`. Prepared once per library (percentiles by
+/// track type) and each search is one pass over all samples: with 20,000, milliseconds.
 public final class LibrarySearcher {
     public let items: [LibraryClip]
     private var sorted: [SampleRole: [SearchQuery.Trait: [Double]]] = [:]
     private var roleCount: [SampleRole: Int] = [:]
-    /// Palabras del nombre y de la canción de cada sample, ya dobladas (sin tildes ni mayúsculas).
+    /// Words from each sample's name and song, already folded (no accents or capitals).
     private let nameTokens: [[String]]
 
-    /// Percentil de cada rasgo de cada sample dentro de su tipo (NaN si no tiene el dato).
+    /// Percentile of each feature of each sample within its type (NaN if the data is missing).
     private var pctTable: [[Double]] = []
 
     public init(items: [LibraryClip]) {
@@ -42,13 +42,13 @@ public final class LibrarySearcher {
         }
     }
 
-    /// Palabras de un nombre, sin tildes ni mayúsculas (más barato que `NaturalSearch.tokenize`).
+    /// Words of a name, without accents or capitals (cheaper than `NaturalSearch.tokenize`).
     static func nameTokens(_ s: String) -> [String] {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
             .split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    /// Percentil ya calculado del sample `idx`.
+    /// Precomputed percentile of sample `idx`.
     @inline(__always) func pct(_ idx: Int, _ t: SearchQuery.Trait) -> Double? {
         let v = pctTable[idx][Self.traitIndex(t)]
         return v.isNaN ? nil : v
@@ -68,7 +68,7 @@ public final class LibrarySearcher {
         self.init(items: index.entries.map { LibraryClip(features: $0) })
     }
 
-    /// El valor de un rasgo en la escala en la que se compara.
+    /// The value of a feature on the scale on which it's compared.
     public static func value(_ f: SampleFeatures, _ t: SearchQuery.Trait) -> Double? {
         switch t {
         case .brightness: return log2(f.centroid + 50)
@@ -79,7 +79,7 @@ public final class LibrarySearcher {
         }
     }
 
-    /// Cuánto tiene que pasar para que «más» se note.
+    /// How much must happen for "more" to be noticeable.
     static func margin(_ t: SearchQuery.Trait) -> Double {
         switch t {
         case .brightness: return 0.2
@@ -90,10 +90,10 @@ public final class LibrarySearcher {
         }
     }
 
-    /// 0...1: qué parte de los de su tipo tiene el rasgo por debajo.
+    /// 0...1: what share of those of its type have the feature below.
     public func percentile(_ f: SampleFeatures, _ t: SearchQuery.Trait) -> Double? {
         guard let v = Self.value(f, t), let arr = sorted[f.role]?[t], !arr.isEmpty else { return nil }
-        // Búsqueda binaria: los menores y la mitad de los iguales.
+        // Binary search: the lower ones and half of the equal ones.
         var lo = 0, hi = arr.count
         while lo < hi { let m = (lo + hi) / 2; if arr[m] < v { lo = m + 1 } else { hi = m } }
         var up = lo
@@ -101,19 +101,19 @@ public final class LibrarySearcher {
         return arr.count == 1 ? 0.5 : (Double(lo) + Double(up - lo) / 2) / Double(arr.count)
     }
 
-    // MARK: - Buscar
+    // MARK: - Searching
 
     public func search(_ text: String, context: SearchContext, count: Int = 8) -> (query: SearchQuery, results: [SearchResult]) {
         let q = NaturalSearch.parse(text, context: context)
         return (q, search(q, context: context, count: count))
     }
 
-    /// Lo que la consulta toma como referencia («estas guitarras», «esto», lo que suena).
+    /// What the query takes as reference ("these guitars", "this", what's playing).
     func references(_ q: SearchQuery, _ ctx: SearchContext) -> [SampleFeatures] {
         if !q.referenceRoles.isEmpty {
             let r = ctx.playing.filter { q.referenceRoles.contains($0.role) }
             if !r.isEmpty { return r }
-            // «estas guitarras» con el foco en una guitarra que no suena.
+            // "these guitars" with the focus on a guitar that isn't playing.
             if let f = ctx.focus, q.referenceRoles.contains(f.role) { return [f] }
             return []
         }
@@ -124,52 +124,51 @@ public final class LibrarySearcher {
 
     static func roleLabel(_ r: SampleRole, plural: Bool) -> String {
         switch r {
-        case .bateria: return plural ? "las baterías" : "la batería"
-        case .percusion: return plural ? "las percusiones" : "la percusión"
-        case .bajo: return plural ? "los bajos" : "el bajo"
-        case .voz: return plural ? "las voces" : "la voz"
-        case .teclas: return "las teclas"
-        case .guitarra: return plural ? "las guitarras" : "la guitarra"
-        case .sinte: return plural ? "los sintes" : "el sinte"
-        case .pad: return plural ? "los pads" : "el pad"
-        case .resto: return plural ? "los «resto»" : "el «resto»"
-        case .instrumental: return plural ? "las bases" : "la base"
-        case .instrumento: return plural ? "los instrumentos" : "el instrumento"
-        case .otro: return plural ? "los demás" : "lo demás"
+        case .bateria: return plural ? "the drums" : "the drums"
+        case .percusion: return plural ? "the percussion" : "the percussion"
+        case .bajo: return plural ? "the basses" : "the bass"
+        case .voz: return plural ? "the vocals" : "the vocals"
+        case .teclas: return "the keys"
+        case .guitarra: return plural ? "the guitars" : "the guitar"
+        case .sinte: return plural ? "the synths" : "the synth"
+        case .pad: return plural ? "the pads" : "the pad"
+        case .resto: return plural ? "the “other” loops" : "the “other” loop"
+        case .instrumental: return plural ? "the instrumentals" : "the instrumental"
+        case .instrumento: return plural ? "the instruments" : "the instrument"
+        case .otro: return plural ? "the rest" : "the rest"
         }
     }
 
     static func feminine(_ r: SampleRole) -> Bool { [.bateria, .percusion, .voz, .guitarra, .teclas, .instrumental].contains(r) }
 
     static func adjective(_ t: SearchQuery.Trait, _ dir: Int, fem: Bool) -> String {
-        let o = fem ? "a" : "o"
         switch (t, dir > 0) {
-        case (.brightness, true): return "más brillante"
-        case (.brightness, false): return "más oscur\(o)"
-        case (.density, true): return "más dens\(o)"
-        case (.density, false): return "más suelt\(o)"
-        case (.bass, true): return "con más graves"
-        case (.bass, false): return "con menos graves"
-        case (.level, true): return "más fuerte"
-        case (.level, false): return "más suave"
-        case (.tonalness, true): return "más melódic\(o)"
-        case (.tonalness, false): return "más ruidos\(o)"
+        case (.brightness, true): return "brighter"
+        case (.brightness, false): return "darker"
+        case (.density, true): return "denser"
+        case (.density, false): return "sparser"
+        case (.bass, true): return "bassier"
+        case (.bass, false): return "less bassy"
+        case (.level, true): return "louder"
+        case (.level, false): return "softer"
+        case (.tonalness, true): return "more melodic"
+        case (.tonalness, false): return "noisier"
         }
     }
 
-    static func num(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func num(_ v: Double) -> String { String(format: "%.1f", v) }
 
     static func traitText(_ t: SearchQuery.Trait, _ f: SampleFeatures) -> String {
         switch t {
         case .brightness: return "\(Int(f.centroid.rounded())) Hz"
-        case .density: return f.density.map { "\(num($0)) ataques por tiempo" } ?? "?"
-        case .bass: return "graves \(Int((f.bass * 100).rounded())) %"
+        case .density: return f.density.map { "\(num($0)) hits per beat" } ?? "?"
+        case .bass: return "bass \(Int((f.bass * 100).rounded()))%"
         case .level: return "\(Int(f.rmsDb.rounded())) dB"
-        case .tonalness: return "\(Int((f.tonalness * 100).rounded())) % de notas"
+        case .tonalness: return "\(Int((f.tonalness * 100).rounded()))% notes"
         }
     }
 
-    /// Correlación de dos perfiles de timbre (13 bandas): 1 = la misma zona del espectro.
+    /// Correlation of two timbre profiles (13 bands): 1 = the same area of the spectrum.
     static func correlation(_ a: [Float], _ b: [Float]) -> Double {
         guard a.count == b.count, a.count > 1 else { return 0 }
         let n = Double(a.count)
@@ -189,12 +188,12 @@ public final class LibrarySearcher {
         let focus = refs.first
         let playingRoles = ctx.playing.map(\.role)
 
-        // Tipos que valen y lo que cuesta cada uno.
+        // Valid types and what each one costs.
         var rolePenalty: [SampleRole: Double] = [:]
         var needText: [SampleRole: String] = [:]
         if !q.roles.isEmpty {
             for r in q.roles { rolePenalty[r] = 0 }
-            // Ninguno de ese tipo en la librería: los de su familia, con penalización.
+            // None of that type in the library: those of its family, with a penalty.
             if q.roles.allSatisfy({ (roleCount[$0] ?? 0) == 0 }) {
                 for r in SampleRole.allCases where q.roles.contains(where: { $0.distance(to: r) <= 0.5 && r != .otro }) {
                     rolePenalty[r] = 1.5
@@ -214,14 +213,14 @@ public final class LibrarySearcher {
         for r in q.excludedRoles { rolePenalty[r] = nil }
         let anyRole = rolePenalty.isEmpty
 
-        // Tempo y tonalidad: los dichos pesan mucho; los de la sesión, poco (LoopGrid estira y transpone).
+        // Tempo and key: the stated ones weigh a lot; the session's, little (LoopGrid stretches and transposes).
         let explicitBpm = q.bpm != nil
         let targetBpm = q.bpm ?? ctx.bpm ?? refs.compactMap(\.bpm).first
         let tempoWeight: Double = explicitBpm ? 2.5 : q.mode == .complement ? 1.0 : q.mode == .similar ? 0 : 0.2
         let targetKey = q.key ?? ctx.key ?? refs.first(where: \.tonal)?.musicalKey
         let keyWeight: Double = q.key != nil ? 2.5 : q.mode == .complement ? 2.0 : q.mode == .similar ? 0 : 0.25
 
-        // Referencias para «más … que»: los que suenan del mismo tipo buscado, o las de la frase.
+        // References for "more … than": those playing of the searched type, or the sentence's.
         var relRefs = refs
         if !q.roles.isEmpty {
             let same = ctx.playing.filter { q.roles.contains($0.role) }
@@ -236,7 +235,7 @@ public final class LibrarySearcher {
             if !vs.isEmpty { refValue[t] = vs.reduce(0, +) / Double(vs.count) }
         }
 
-        // Complemento: el timbre medio de la referencia y si ya tiene graves.
+        // Complement: the mean timbre of the reference and whether it already has low end.
         var refTimbre: [Float] = []
         if q.mode == .complement, !refs.isEmpty, let n = refs.first?.timbre.count, n > 0 {
             refTimbre = [Float](repeating: 0, count: n)
@@ -244,7 +243,7 @@ public final class LibrarySearcher {
         }
         let refHeavyBass = refs.contains { $0.role != .bateria && $0.role != .percusion && $0.bass > 0.5 }
 
-        // Percentiles del foco para «lo contrario».
+        // Percentiles of the focus for "the opposite".
         var focusPct: [SearchQuery.Trait: Double] = [:]
         if q.mode == .opposite, let f = focus {
             for t in [SearchQuery.Trait.brightness, .density, .bass, .level] { focusPct[t] = percentile(f, t) }
@@ -276,7 +275,7 @@ public final class LibrarySearcher {
                     pen += tempoWeight * 1.2
                 }
             }
-            // Tonalidad.
+            // Key.
             if let tk = targetKey, keyWeight > 0 {
                 if e.tonal, let k = e.musicalKey {
                     pen += keyWeight * Similarity.keyRelation(tk, k).penalty
@@ -284,7 +283,7 @@ public final class LibrarySearcher {
                     pen += keyWeight * 0.4
                 }
             }
-            // Rasgos.
+            // Traits.
             for w in q.traits {
                 guard let v = Self.value(e, w.trait) else { pen += 0.8 * w.weight; continue }
                 let dir = Double(w.direction)
@@ -296,7 +295,7 @@ public final class LibrarySearcher {
                     pen += w.weight * 2.2 * (w.direction > 0 ? 1 - p : p)
                 }
             }
-            // Modos.
+            // Modes.
             switch q.mode {
             case .similar:
                 if let f = focus { pen += Similarity.distance(f, e) }
@@ -311,18 +310,18 @@ public final class LibrarySearcher {
             case .describe:
                 break
             }
-            // Nombre.
+            // Name.
             if !words.isEmpty {
                 let toks = nameTokens[idx]
                 if words.contains(where: { w in toks.contains { $0 == w || $0.hasPrefix(w) && w.count >= 4 } }) { pen -= 1.5 }
             }
-            // Golpe o loop.
+            // Hit or loop.
             if let k = q.kind { if e.kind != k { pen += 2 } } else if e.kind == .oneShot { pen += 0.5 }
             scored.append((pen, idx))
         }
         scored.sort { $0.0 < $1.0 || $0.0 == $1.0 && $0.1 < $1.1 }
 
-        // Variedad: en el complemento, como mucho la mitad de un mismo tipo; nunca dos con el mismo nombre.
+        // Variety: in complement, at most half of one type; never two with the same name.
         var out: [SearchResult] = []
         var perRole: [SampleRole: Int] = [:]
         var names = Set<String>()
@@ -344,13 +343,13 @@ public final class LibrarySearcher {
         return out
     }
 
-    // MARK: - El porqué
+    // MARK: - The why
 
     func refLabel(_ q: SearchQuery, _ refs: [SampleFeatures]) -> String {
         if let r = q.referenceRoles.first { return Self.roleLabel(r, plural: refs.count > 1) }
-        if q.referenceFocus, let f = refs.first { return "«\(f.name)»" }
-        if refs.count == 1, let f = refs.first { return "«\(f.name)»" }
-        return "lo que suena"
+        if q.referenceFocus, let f = refs.first { return "“\(f.name)”" }
+        if refs.count == 1, let f = refs.first { return "“\(f.name)”" }
+        return "what's playing"
     }
 
     func result(_ item: LibraryClip, _ pen: Double, _ q: SearchQuery, _ ctx: SearchContext, refs: [SampleFeatures],
@@ -373,29 +372,29 @@ public final class LibrarySearcher {
                 guard let a = Self.value(f, t), let b = Self.value(e, t), abs(b - a) > Self.margin(t) else { continue }
                 diffs.append(Self.adjective(t, b > a ? 1 : -1, fem: fem))
             }
-            parts.append("al revés que «\(f.name)»" + (diffs.isEmpty ? "" : ": " + diffs.joined(separator: ", ")))
+            parts.append("the opposite of “\(f.name)”" + (diffs.isEmpty ? "" : ": " + diffs.joined(separator: ", ")))
         }
         if let tb = targetBpm, q.bpm != nil || q.mode == .complement, let b = e.bpm {
             let r = Similarity.tempoRelation(tb, b)
             let pct = Int(((q.strictTempo ? b / tb : r.stretch) - 1) * 100)
             if r.factor != 1, !q.strictTempo {
-                parts.append("\(Int(b.rounded())) BPM, \(r.factor > 1 ? "a la mitad" : "al doble")" + (abs(pct) >= 3 ? " (se estira \(pct > 0 ? "+" : "")\(pct) %)" : ""))
+                parts.append("\(Int(b.rounded())) BPM, \(r.factor > 1 ? "at half time" : "at double time")" + (abs(pct) >= 3 ? " (stretched \(pct > 0 ? "+" : "")\(pct)%)" : ""))
             } else if abs(pct) < 3 {
-                parts.append("\(Int(b.rounded())) BPM, a tempo")
+                parts.append("\(Int(b.rounded())) BPM, in tempo")
             } else {
-                parts.append("\(Int(b.rounded())) BPM (se estira \(pct > 0 ? "+" : "")\(pct) %)")
+                parts.append("\(Int(b.rounded())) BPM (stretched \(pct > 0 ? "+" : "")\(pct)%)")
             }
         }
         if let tk = targetKey, q.key != nil || q.mode == .complement {
             if e.tonal, let k = e.musicalKey {
                 switch Similarity.keyRelation(tk, k) {
-                case .same, .atonal: parts.append("en \(k.short)")
-                case .relative: parts.append("en \(k.short), relativa de \(tk.short)")
-                case .fifth: parts.append("en \(k.short), vecina de \(tk.short)")
-                case .other(let st): parts.append("en \(k.short) (se transpone \(st > 0 ? "+" : "")\(st))")
+                case .same, .atonal: parts.append("in \(k.short)")
+                case .relative: parts.append("in \(k.short), relative of \(tk.short)")
+                case .fifth: parts.append("in \(k.short), neighbor of \(tk.short)")
+                case .other(let st): parts.append("in \(k.short) (transposed \(st > 0 ? "+" : "")\(st))")
                 }
             } else {
-                parts.append("sin tonalidad que choque")
+                parts.append("no key to clash")
             }
         }
         for w in q.traits where w.weight >= 0.4 {
@@ -403,23 +402,23 @@ public final class LibrarySearcher {
                 let vs = relRefs.compactMap { Self.value($0, w.trait) }
                 let r = vs.isEmpty ? v : vs.reduce(0, +) / Double(vs.count)
                 let ok = (v - r) * Double(w.direction) > Self.margin(w.trait)
-                let label = q.referenceRoles.isEmpty && relRefs.count == 1 ? "«\(relRefs[0].name)»" : refLabel(q, relRefs)
-                let ref = relRefs.count == 1 ? Self.traitText(w.trait, relRefs[0]) : "la media"
-                parts.append("\(ok ? "" : "no ")\(Self.adjective(w.trait, w.direction, fem: fem)) que \(label) (\(Self.traitText(w.trait, e)) frente a \(ref))")
+                let label = q.referenceRoles.isEmpty && relRefs.count == 1 ? "“\(relRefs[0].name)”" : refLabel(q, relRefs)
+                let ref = relRefs.count == 1 ? Self.traitText(w.trait, relRefs[0]) : "the average"
+                parts.append("\(ok ? "" : "not ")\(Self.adjective(w.trait, w.direction, fem: fem)) than \(label) (\(Self.traitText(w.trait, e)) vs. \(ref))")
             } else if let p = percentile(e, w.trait) {
                 let n = Int(((w.direction > 0 ? p : 1 - p) * 100).rounded())
                 let roleWord = Self.roleLabel(e.role, plural: true)
-                parts.append(n >= 50 ? "\(Self.adjective(w.trait, w.direction, fem: fem)) que el \(n) % de \(roleWord)"
-                                     : "no tan \(Self.adjective(w.trait, w.direction, fem: fem).replacingOccurrences(of: "más ", with: "")) (solo el \(n) %)")
+                parts.append(n >= 50 ? "\(Self.adjective(w.trait, w.direction, fem: fem)) than \(n)% of \(roleWord)"
+                                     : "not clearly \(Self.adjective(w.trait, w.direction, fem: fem).replacingOccurrences(of: "more ", with: "")) (only \(n)%)")
             }
         }
         if q.mode == .complement, !refs.isEmpty {
             let corr = Self.correlation(e.timbre, refs[0].timbre)
-            if corr < 0.3 { parts.append("timbre en otra zona que \(refLabel(q, refs))") }
-            else if corr > 0.7 { parts.append("timbre cerca de \(refLabel(q, refs))") }
+            if corr < 0.3 { parts.append("timbre in a different range from \(refLabel(q, refs))") }
+            else if corr > 0.7 { parts.append("timbre close to \(refLabel(q, refs))") }
         }
         if let w = matched.first(where: { w in tokens.contains { $0 == w || $0.hasPrefix(w) && w.count >= 4 } }) {
-            parts.append("«\(w)» en el nombre")
+            parts.append("“\(w)” in the name")
         }
         if let where_ = item.whereText { parts.append(where_) }
         if parts.isEmpty { parts.append(e.role.title) }
@@ -430,7 +429,7 @@ public final class LibrarySearcher {
     }
 }
 
-/// El buscador vivo: rehace la preparación solo cuando cambia alguna librería.
+/// The live search: redoes the preparation only when a library changes.
 public final class LibrarySearchService {
     public var sources: [LibrarySource]
     private var searcher: LibrarySearcher?
@@ -449,10 +448,10 @@ public final class LibrarySearchService {
     }
 }
 
-// MARK: - Lo que suena, para buscar
+// MARK: - What's playing, for searching
 
 public extension SessionController {
-    /// El tipo de una pista: por su nombre, o el que más hay en su columna.
+    /// A track's type: by its name, or the most common in its column.
     func trackRole(_ t: Int) -> SampleRole {
         if let r = SampleRole.from(text: mix[t].name) { return r }
         var count: [SampleRole: Int] = [:]
@@ -463,8 +462,8 @@ public extension SessionController {
         return count.filter { $0.key != .otro }.max { $0.value < $1.value }?.key ?? .otro
     }
 
-    /// Lo que suena, el clip elegido (`focusTrack`: el que suena en esa pista, o su primer clip)
-    /// y lo que ya está en la sesión.
+    /// What plays, the chosen clip (`focusTrack`: the one playing on that track, or its first clip)
+    /// and what's already in the session.
     func searchContext(focusTrack: Int? = nil) -> SearchContext {
         var playing: [SampleFeatures] = []
         var exclude = Set<String>()

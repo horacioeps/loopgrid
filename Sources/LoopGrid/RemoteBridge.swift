@@ -3,24 +3,24 @@ import Foundation
 import LoopGridCore
 import LoopGridRemote
 
-/// Lo que el puente necesita de quien lo aloja: la app o el modo `serve` sin ventana.
+/// What the bridge needs from its host: the app or the windowless `serve` mode.
 protocol RemoteHost: AnyObject {
     var session: SessionController { get }
     var remoteTitle: String { get }
     var remoteDirty: Bool { get }
     var remoteSessions: [String] { get }
-    /// Cambios propios del anfitrión (título, sesiones guardadas) que el iPad debe ver.
+    /// Host's own changes (title, saved sessions) that the iPad must see.
     var remoteChanges: AnyPublisher<Void, Never> { get }
-    /// Ficheros de sesión que el iPad en modo Autónomo se puede copiar.
+    /// Session files that the iPad in Standalone mode can copy.
     var remoteSessionFiles: [URL] { get }
     func remoteOpen(_ name: String)
     func remoteSave()
 }
 
-/// Traduce órdenes del iPad a las mismas acciones que el ratón y le devuelve el estado.
+/// Translates iPad commands into the same actions as the mouse and returns the state.
 final class RemoteBridge {
     let server = RemoteServer()
-    /// Mando de PAISAJES del iPad 2 (`ScapeRemote.swift`): otro puerto y otro servicio Bonjour.
+    /// LANDSCAPES remote of the iPad 2 (`ScapeRemote.swift`): another port and Bonjour service.
     let scapes = ScapeHost()
     private let usb = USBMuxConnector()
     private weak var host: RemoteHost?
@@ -32,21 +32,21 @@ final class RemoteBridge {
     private var meterTimer: Timer?
     private var pingTimer: Timer?
     private var rtts: [String: [Double]] = [:]
-    /// Ida (media vuelta) de cada enlace, suavizada: los golpes de pad se graban adelantados eso.
+    /// One way (half round trip) of each link, smoothed: pad hits are recorded that much earlier.
     private var oneWayMs: [ObjectIdentifier: Double] = [:]
 
-    /// Todo lo conectado: los mandos y, aparte, los de paisajes (CONEXIONES).
+    /// Everything connected: the remotes and, separately, the landscape ones (CONNECTIONS).
     var controls: [RemoteLink] { server.links }
     var scapeControls: [RemoteLink] { scapes.server.links }
 
-    /// `usb`: abrir canal por el cable a los iPads enchufados. Solo la app de verdad: una
-    /// instancia de prueba le "robaría" el iPad a la sesión que está sonando.
-    /// `scapePort`: puerto del mando de paisajes (0 cualquiera, nil sin él); se anuncia con
-    /// `scapeName` (o `name`) si hay alguno.
+    /// `usb`: open a channel over the cable to plugged-in iPads. Only the real app: a
+    /// test instance would “steal” the iPad from the session that is playing.
+    /// `scapePort`: port of the landscape remote (0 any, nil without it); advertised with
+    /// `scapeName` (or `name`) if there is one.
     init(host: RemoteHost, port: UInt16 = RemoteProtocol.defaultPort, advertise name: String?, usb useUSB: Bool = true,
          scapePort: UInt16? = nil, scapeName: String? = nil, controller: LaunchControlHub? = nil, mirror: ((MirrorMessage, RemoteLink) -> Void)? = nil) {
         self.host = host
-        // El iPad en Autónomo: a quién maneja el Launch Control, y JUNTOS.
+        // The iPad in Standalone: whom the Launch Control controls, and TOGETHER.
         server.onHello = { [weak controller] h, link in
             guard h.role != "claude" else { return }
             controller?.peerUp(ObjectIdentifier(link), transport: { [weak link] in link?.transport ?? "wifi" },
@@ -61,10 +61,10 @@ final class RemoteBridge {
             }
         }
         if let scapePort {
-            scapes.onLog = { msg, fields in trace("remote", "paisajes: \(msg)", fields) }
+            scapes.onLog = { msg, fields in trace("remote", "landscapes: \(msg)", fields) }
             scapes.onCommand = { [weak self] c in
                 guard let self, let host = self.host else { return }
-                trace("remote", "orden del mando de paisajes", ["command": "\(c)"])
+                trace("remote", "command from the landscapes controller", ["command": "\(c)"])
                 _ = RemoteAdapter.apply(c, to: host.session)
             }
             scapes.current = { [weak self] in self?.buildState() }
@@ -72,7 +72,7 @@ final class RemoteBridge {
                 let shown = scapeName ?? name
                 try scapes.start(name: shown ?? "LoopGrid", port: scapePort, advertise: shown != nil)
             } catch {
-                trace("error", "no se pudo abrir el puerto del mando de paisajes", ["port": Int(scapePort), "error": "\(error)"])
+                trace("error", "could not open the landscapes controller port", ["port": Int(scapePort), "error": "\(error)"])
             }
         }
         server.onLog = { msg, fields in trace("remote", msg, fields) }
@@ -85,27 +85,28 @@ final class RemoteBridge {
         do {
             try server.start(port: port, advertise: name)
         } catch {
-            trace("error", "no se pudo abrir el puerto del iPad", ["port": Int(port), "error": "\(error)"])
+            trace("error", "could not open the iPad port", ["port": Int(port), "error": "\(error)"])
         }
 
-        // Por el cable: el Mac abre el canal hacia la app del iPad en cuanto se enchufa.
+        // Over the cable: the Mac opens the channel to the iPad app as soon as it is plugged in.
         usb.onLog = { msg, fields in trace("remote", msg, fields) }
         usb.onLink = { [weak self] link in self?.server.adopt(link) }
         if useUSB { usb.start() }
 
         host.session.objectWillChange.sink { [weak self] _ in self?.schedule() }.store(in: &subscriptions)
+        host.session.fine.objectWillChange.sink { [weak self] _ in self?.schedule() }.store(in: &subscriptions)
         host.remoteChanges.sink { [weak self] _ in self?.schedule() }.store(in: &subscriptions)
-        // Latencia medida desde aquí: un ping por enlace cada segundo; cada 20, resumen en las trazas.
+        // Latency measured from here: one ping per link each second; every 20, summary in the traces.
         server.onLatency = { [weak self] link, ms in
             guard let self else { return }
             let id = ObjectIdentifier(link)
-            // Media vuelta, sin dejar que un pico aislado la dispare.
+            // Half a round trip, without letting an isolated spike blow it up.
             let half = min(ms / 2, 60)
             oneWayMs[id] = oneWayMs[id].map { $0 * 0.8 + half * 0.2 } ?? half
             rtts[link.transport, default: []].append(ms)
             if rtts[link.transport]!.count >= 20 {
                 let v = rtts[link.transport]!.sorted()
-                trace("remote", "latencia", ["transport": link.transport, "medianMs": v[v.count / 2], "minMs": v[0],
+                trace("remote", "latency", ["transport": link.transport, "medianMs": v[v.count / 2], "minMs": v[0],
                                              "p90Ms": v[Int(Double(v.count) * 0.9)], "maxMs": v.last!])
                 rtts[link.transport] = []
             }
@@ -118,8 +119,8 @@ final class RemoteBridge {
         RunLoop.main.add(meterTimer!, forMode: .common)
     }
 
-    /// Los cambios llegan a ráfagas (objectWillChange va antes del cambio): se junta todo
-    /// lo de esta vuelta del bucle y se manda una vez, ya con los valores nuevos.
+    /// Changes arrive in bursts (objectWillChange comes before the change): all of this
+    /// turn of the loop is gathered and sent once, already with the new values.
     private func schedule() {
         guard !pending else { return }
         pending = true
@@ -142,7 +143,7 @@ final class RemoteBridge {
         guard let host, !server.links.isEmpty || scapes.clients > 0 else { return }
         let m = RemoteAdapter.meters(host.session)
         scapes.meters(m)
-        // Si nada cambia, uno por segundo basta para saber que la conexión sigue viva.
+        // If nothing changes, one per second is enough to know the connection is still alive.
         if m == lastMeters && Date().timeIntervalSince(lastMetersSent) < 1 { return }
         lastMeters = m
         lastMetersSent = Date()
@@ -152,13 +153,13 @@ final class RemoteBridge {
     private func apply(_ command: RemoteCommand, from link: RemoteLink) {
         guard let host else { return }
         if case .drumHit(let pad, let velocity, let semis) = command {
-            // Sin traza por golpe (pueden ser decenas por segundo) y con el retraso de la red descontado al grabar.
+            // No trace per hit (there can be tens per second) and with net delay deducted on recording.
             host.session.drums.hit(pad: pad, velocity: velocity, semis: semis, latencyMs: oneWayMs[ObjectIdentifier(link)] ?? 0)
             return
         }
-        // El dedo del SCRATCH manda ~100 puntos por segundo: sin traza por punto.
+        // The SCRATCH finger sends ~100 points per second: no trace per point.
         if case .scratch(let c) = command, case .move = c { RemoteAdapter.apply(command, to: host.session); return }
-        if case .fetchFile = command {} else { trace("remote", "orden", ["command": "\(command)"]) }
+        if case .fetchFile = command {} else { trace("remote", "command", ["command": "\(command)"]) }
         guard !RemoteAdapter.apply(command, to: host.session) else { return }
         switch command {
         case .openSession(let name): host.remoteOpen(name)
@@ -169,9 +170,9 @@ final class RemoteBridge {
         }
     }
 
-    // MARK: - Modo Autónomo: copiar sesiones y samples al iPad
+    // MARK: - Standalone mode: copy sessions and samples to the iPad
 
-    /// Ficheros que el iPad puede pedir: solo los de la última lista que se le mandó.
+    /// Files the iPad can request: only those in the last list sent to it.
     private var offered: Set<String> = []
 
     private func makeManifest() -> SyncManifest {
@@ -182,7 +183,7 @@ final class RemoteBridge {
             guard let data = try? Data(contentsOf: url),
                   let file = try? JSONDecoder().decode(SessionController.File.self, from: data) else { continue }
             sessions.append(.init(name: url.deletingPathExtension().lastPathComponent, json: String(decoding: data, as: UTF8.self)))
-            paths += file.slots.map(\.path)
+            paths += file.allPaths
         }
         var files: [SyncManifest.File] = []
         for path in Set(paths).sorted() {
@@ -190,7 +191,7 @@ final class RemoteBridge {
             files.append(.init(path: path, size: (attrs[.size] as? NSNumber)?.intValue ?? 0,
                                modified: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0))
         }
-        // Bancos de la página PADS: el kit.json tal cual (rutas relativas) y sus samples.
+        // Kits of the PADS page: the kit.json as is (relative paths) and its samples.
         var kits: [SyncManifest.Session] = []
         for name in DrumKits.names() where name != DrumKits.synthName {
             let folder = DrumKits.kitURL(name)
@@ -205,14 +206,14 @@ final class RemoteBridge {
             }
         }
         offered = Set(files.map(\.path))
-        trace("remote", "lista para el iPad", ["sessions": sessions.count, "files": files.count, "kits": kits.count,
+        trace("remote", "list for the iPad", ["sessions": sessions.count, "files": files.count, "kits": kits.count,
                                                "bytes": files.reduce(0) { $0 + $1.size }])
         return SyncManifest(sessions: sessions, files: files, kits: kits)
     }
 
     private func sendChunk(_ path: String, offset: Int, to link: RemoteLink) {
         guard offered.contains(path), let handle = FileHandle(forReadingAtPath: path) else {
-            trace("warn", "el iPad pide un fichero que no está en la lista", ["path": path])
+            trace("warn", "the iPad is asking for a file that is not on the list", ["path": path])
             return
         }
         defer { try? handle.close() }

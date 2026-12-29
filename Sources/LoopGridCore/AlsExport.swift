@@ -2,9 +2,9 @@
 import AVFoundation
 import Foundation
 
-/// Exportación a Live Set (.als). El XML lo escribe `mashup/loopgrid_to_als.py`, que ya
-/// sabe montar sets que Live abre; aquí se prepara la ficha de cada clip con lo que
-/// LoopGrid ha medido, y se llama al script con el python3 del sistema.
+/// Export to Live Set (.als). The XML is written by `mashup/loopgrid_to_als.py`, which already
+/// knows how to build sets that Live opens; here each clip's record is prepared with what
+/// LoopGrid has measured, and the script is called with the system python3.
 public enum AlsExport {
     public struct Spec: Codable, Sendable {
         public var name: String
@@ -28,15 +28,15 @@ public enum AlsExport {
         public struct Clip: Codable, Sendable {
             public var track: Int
             public var scene: Int
-            /// El sample original, no el estirado por LoopGrid.
+            /// The original sample, not the one stretched by LoopGrid.
             public var path: String
             public var name: String
             public var kind: String
-            /// Longitud del clip en tiempos, al tempo del set.
+            /// Clip length in beats, at the set tempo.
             public var beats: Double
-            /// Segundos del original que ocupan esos tiempos (el loop recortado a tiempos enteros).
+            /// Seconds of the original that those beats take (the loop trimmed to whole beats).
             public var sourceSeconds: Double
-            /// Transposición total en cents (Transpose + Detune en Live).
+            /// Total transposition in cents (Transpose + Detune in Live).
             public var cents: Double
             public var fileFrames: Int64
             public var fileRate: Double
@@ -57,9 +57,9 @@ public enum AlsExport {
 
         public var description: String {
             switch self {
-            case .notReady(let n): return "hay \(n) casillas sin analizar todavía; espera a que terminen de cargar"
-            case .silent: return "no suena ningún clip ahora mismo"
-            case .noScript: return "no se encuentra loopgrid_to_als.py"
+            case .notReady(let n): return "\(n) cells haven't been analyzed yet; wait until they finish loading"
+            case .silent: return "no clip is playing right now"
+            case .noScript: return "can't find loopgrid_to_als.py"
             case .python(let m): return m
             }
         }
@@ -85,8 +85,8 @@ public enum AlsExport {
                     clips: [])
     }
 
-    /// Desde la sesión abierta en la app: usa los análisis y planes que ya tiene. `onlySounding`: solo
-    /// el clip que suena en cada pista, todos en la primera escena (se lanza y suena lo mismo).
+    /// From the session open in the app: uses its existing analyses and plans. `onlySounding`: only
+    /// the clip playing on each track, all in the first scene (launch it and it sounds the same).
     public static func spec(from session: SessionController, name: String, onlySounding: Bool = false) throws -> Spec {
         let file = session.snapshot()
         var spec = base(name: name, file: file)
@@ -107,7 +107,7 @@ public enum AlsExport {
         return spec
     }
 
-    /// Desde un fichero de sesión, sin app: analiza cada sample (sin estirar nada).
+    /// From a session file, without the app: analyzes each sample (without stretching anything).
     public static func spec(from file: SessionController.File, name: String, workRate: Double = 48000) throws -> Spec {
         var spec = base(name: name, file: file)
         for e in file.slots {
@@ -126,15 +126,15 @@ public enum AlsExport {
         return spec
     }
 
-    /// El script viaja dentro de la app (Resources/als); en desarrollo se usa el del repo.
+    /// The script travels inside the app (Resources/als); in development the repo one is used.
     public static func scriptURL() -> URL? {
         let fm = FileManager.default
         if let res = Bundle.main.resourceURL?.appendingPathComponent("als/loopgrid_to_als.py"), fm.fileExists(atPath: res.path) {
             return res
         }
         let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        // El de `mashup/`, al lado; en el repositorio propio de LoopGrid, la copia de Resources.
-        return [package.deletingLastPathComponent().appendingPathComponent("mashup/loopgrid_to_als.py"),
+        // The one in `mashup/`; in the public repository, the copy in Resources.
+        return [package.appendingPathComponent("mashup/loopgrid_to_als.py"),
                 package.appendingPathComponent("Resources/als/loopgrid_to_als.py")].first { fm.fileExists(atPath: $0.path) }
     }
 
@@ -142,7 +142,7 @@ public enum AlsExport {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Ableton", isDirectory: true)
     }
 
-    /// Escribe la ficha, llama al script y devuelve dónde quedó el .als.
+    /// Writes the record, calls the script and returns where the .als ended up.
     public static func run(_ spec: Spec, outDir: URL = defaultDirectory) throws -> Result {
         guard let script = scriptURL() else { throw ExportError.noScript }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("loopgrid-export-\(UUID().uuidString).json")
@@ -163,10 +163,10 @@ public enum AlsExport {
         let stderr = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         guard p.terminationStatus == 0, let line = stdout.split(separator: "\n").last,
               let result = try? JSONDecoder().decode(Result.self, from: Data(line.utf8)) else {
-            trace("error", "exportación a Live fallida", ["status": Int(p.terminationStatus), "stderr": stderr])
-            throw ExportError.python(stderr.isEmpty ? "el script no devolvió resultado" : stderr)
+            trace("error", "export to Live failed", ["status": Int(p.terminationStatus), "stderr": stderr])
+            throw ExportError.python(stderr.isEmpty ? "the script returned no result" : stderr)
         }
-        trace("export", "set de Live escrito", ["als": result.als, "clips": result.clips, "samples": result.samples, "script": script.path])
+        trace("export", "Live set written", ["als": result.als, "clips": result.clips, "samples": result.samples, "script": script.path])
         return result
     }
 }

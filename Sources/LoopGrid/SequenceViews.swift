@@ -1,8 +1,8 @@
 import LoopGridCore
 import SwiftUI
 
-/// Encima de cada columna: sus secuencias favoritas, las que sugiere LoopGrid (más apagadas) y «+» para
-/// hacer una nueva (⌃1…⌃8). Mientras dura un fundido entre dos clips de la columna, su crossfader.
+/// Above each column: its favorite sequences, those LoopGrid suggests (dimmer) and "+" to
+/// make a new one (⌃1…⌃8). While a fade between two clips of the column lasts, its crossfader.
 struct SequenceStrip: View {
     @ObservedObject var session: SessionController
     let track: Int
@@ -15,16 +15,16 @@ struct SequenceStrip: View {
                     if !editing { session.clipMorph.release() }
                 }
                 .controlSize(.mini)
-                .lgHelp("Fundido de la escena \(m.path[0] + 1) a la \(m.target + 1)\(m.bridge.map { ", pasando por la \($0 + 1)" } ?? ""). Muévelo a mano; al soltarlo sigue solo")
+                .lgHelp("Fade from scene \(m.path[0] + 1) to \(m.target + 1)\(m.bridge.map { ", through \($0 + 1)" } ?? ""). Move it by hand; when you let go it carries on by itself")
                 Text("\(m.target + 1)").font(.lg(size: 9).monospacedDigit())
                 Button { session.clipMorph.cancel() } label: { Image(systemName: "xmark").font(.lg(size: 8, weight: .bold)) }
-                    .buttonStyle(.plain).foregroundColor(Palette.secondary).lgHelp("Cancela el fundido.")
+                    .buttonStyle(.plain).foregroundColor(Palette.secondary).lgHelp("Cancels the fade.")
             } else {
                 let seq = session.sequences, mine = seq.favorites[track], run = seq.running[track]
                 let extra = seq.suggestions(track).filter { !mine.contains($0) }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
-                        // La que suena, delante: así se ve siempre.
+                        // The one playing goes first: that way it is always visible.
                         if let r = run { chip(r.sequence, run: r, saved: mine.contains(r.sequence)) }
                         ForEach(mine.filter { $0 != run?.sequence }, id: \.self) { chip($0, run: nil, saved: true) }
                         ForEach(extra.filter { $0 != run?.sequence }, id: \.self) { chip($0, run: nil, saved: false) }
@@ -39,7 +39,7 @@ struct SequenceStrip: View {
                     .frame(minWidth: lgs(16), minHeight: lgs(16)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundColor(Palette.secondary)
-                .lgHelp("Secuencias de esta columna: hacer una, guardarla o tocarla")
+                .lgHelp("Sequences of this column: make one, save it or play it")
             }
         }
         .padding(.horizontal, 2)
@@ -58,16 +58,16 @@ struct SequenceStrip: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .lgHelp((saved ? "Favorita" : "Sugerida") + ": escenas \(s.label), \(SequencePanel.barsTitle(s.bars)). Clic: tocarla o quitarla")
+        .lgHelp((saved ? "Favorite" : "Suggested") + ": scenes \(s.label), \(SequencePanel.barsTitle(s.bars)). Click: play it or remove it")
         .contextMenu {
-            Button(saved ? "Quitar de favoritas" : "Guardar en favoritas") {
+            Button(saved ? "Remove from favorites" : "Save to favorites") {
                 saved ? session.sequences.remove(s, track: track) : session.sequences.add(s, track: track)
             }
         }
     }
 }
 
-/// «1-1-3-4», con el paso que suena subrayado.
+/// "1-1-3-4", with the playing step underlined.
 struct SequenceLabel: View {
     let sequence: ColumnSequence
     var step: Int?
@@ -81,7 +81,7 @@ struct SequenceLabel: View {
     }
 }
 
-/// El panel de una columna: se teclea la secuencia (1-8), se escucha (⏎) y se guarda (G).
+/// A column's panel: type the sequence (1-8), listen (⏎) and save (G).
 struct SequencePanel: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -89,13 +89,13 @@ struct SequencePanel: View {
     let track: Int
 
     static let barChoices = [0, 1, 2, 4, 8]
-    static func barsTitle(_ b: Int) -> String { b == 0 ? "una vuelta de cada clip" : b == 1 ? "1 compás por paso" : "\(b) compases por paso" }
+    static func barsTitle(_ b: Int) -> String { b == 0 ? "one pass of each clip" : b == 1 ? "1 bar per step" : "\(b) bars per step" }
 
     var body: some View {
         let seq = session.sequences, draft = keys.draft, run = seq.running[track]
         let saved = draft.map { seq.favorites[track].contains($0) } ?? false
         VStack(alignment: .leading, spacing: 10) {
-            PanelHeader(title: "Secuencia · \(session.mix[track].name)")
+            PanelHeader(title: "Sequence · \(session.mix[track].title)")
             HStack(spacing: 4) {
                 ForEach(0..<SessionController.scenes, id: \.self) { s in
                     let ready = session.slot(SlotID(track: track, scene: s)).status == .ready
@@ -109,28 +109,28 @@ struct SequencePanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.35)
-                    .lgHelp(ready ? "Añade a la secuencia «\(SlotInfo.displayName(session.slot(SlotID(track: track, scene: s)).name))», el clip de la escena \(s + 1)." : "La escena \(s + 1) está vacía en esta columna.")
+                    .lgHelp(ready ? "Adds to the sequence “\(SlotInfo.displayName(session.slot(SlotID(track: track, scene: s)).name))”, the clip in scene \(s + 1)." : "Scene \(s + 1) is empty in this column.")
                 }
             }
             HStack(spacing: 8) {
-                Text(keys.seqDraft.isEmpty ? "Pulsa las escenas en orden (mínimo dos)" : keys.seqDraft.map { "\($0 + 1)" }.joined(separator: " - "))
+                Text(keys.seqDraft.isEmpty ? "Press the scenes in order (at least two)" : keys.seqDraft.map { "\($0 + 1)" }.joined(separator: " - "))
                     .font(.lg(size: 14, weight: .semibold).monospacedDigit())
                     .foregroundColor(keys.seqDraft.isEmpty ? Palette.secondary : Palette.text)
                 Spacer(minLength: 0)
-                button("seq.back", "Borrar último", enabled: !keys.seqDraft.isEmpty)
+                button("seq.back", "Delete last", enabled: !keys.seqDraft.isEmpty)
             }
             .padding(.horizontal, 8).frame(height: lgs(30))
             .background(RoundedRectangle(cornerRadius: 4).fill(Palette.panel))
             HStack(spacing: 8) {
-                button("seq.play", run != nil && run?.sequence == draft ? "Dejar de seguirla" : "Tocar", enabled: draft != nil, on: run != nil && run?.sequence == draft)
-                button("seq.save", saved ? "Quitar de favoritas" : "Guardar en favoritas", enabled: draft != nil, on: saved)
+                button("seq.play", run != nil && run?.sequence == draft ? "Stop following it" : "Play", enabled: draft != nil, on: run != nil && run?.sequence == draft)
+                button("seq.save", saved ? "Remove from favorites" : "Save to favorites", enabled: draft != nil, on: saved)
             }
             HStack(spacing: 8) {
-                Text("Cada paso dura").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+                Text("Each step lasts").font(.lg(size: 11)).foregroundColor(Palette.secondary)
                 button("seq.bars", Self.barsTitle(keys.seqBars))
             }
-            list("Favoritas", seq.favorites[track], "seq.fav.")
-            list("Sugeridas (las mejores transiciones de la columna)", seq.suggestions(track), "seq.sug.")
+            list("Favorites", seq.favorites[track], "seq.fav.")
+            list("Suggested (the column's best transitions)", seq.suggestions(track), "seq.sug.")
         }
         .padding(14)
         .frame(width: lgs(460))
@@ -182,10 +182,10 @@ struct SequencePanel: View {
 }
 
 extension KeyboardMap {
-    /// Lo que se está escribiendo en el panel de secuencias, si ya vale (dos pasos o más).
+    /// What is being typed in the sequence panel, if it is already valid (two steps or more).
     var draft: ColumnSequence? { seqDraft.count >= 2 ? ColumnSequence(steps: seqDraft, bars: seqBars) : nil }
 
-    /// Se abre con la que suena en la columna, para cambiarla; si no suena ninguna, en blanco.
+    /// Opens with the one playing in the column, to change it; if none is playing, blank.
     func openSequence(_ t: Int, session: SessionController) {
         if panel == .sequence(t) { panel = nil; return }
         let r = session.sequences.running[t]?.sequence

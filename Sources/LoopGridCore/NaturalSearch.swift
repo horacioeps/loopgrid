@@ -1,55 +1,56 @@
 import Foundation
+import LoopGridRemote
 
-// Buscar en la librería con frases normales, sin red: «bajo oscuro a 90», «algo que complemente
-// a estas guitarras», «lo contrario de esto». El intérprete pasa la frase a una `SearchQuery`
-// (tipo, tempo, tonalidad, rasgos, referencias y negaciones) con tablas de palabras que se
-// pueden ampliar; `LibrarySearcher` (LibrarySearch.swift) la ordena con `Similarity`.
+// Searching the library with normal phrases, offline: «bajo oscuro a 90», «algo que complemente
+// a estas guitarras», «lo contrario de esto». The interpreter turns the phrase into a `SearchQuery`
+// (type, tempo, key, traits, references and negations) using word tables that can
+// be extended; `LibrarySearcher` (LibrarySearch.swift) ranks it with `Similarity`.
 
-/// Lo que se ha entendido de la frase.
+/// What was understood from the phrase.
 public struct SearchQuery: Sendable, Equatable {
     public enum Mode: String, Sendable {
-        /// Lo que dice la frase y ya está.
+        /// What the phrase says and nothing more.
         case describe
-        /// Parecido a lo que suena o a «esto».
+        /// Similar to what is playing or to “this”.
         case similar
-        /// Lo contrario de «esto»: el mismo tipo, con los rasgos al revés.
+        /// The opposite of “this”: the same type, with the traits reversed.
         case opposite
-        /// Que complemente a lo que suena: mismo tempo y tonalidad, el tipo que falta y timbre que no choque.
+        /// Something to complement what is playing: same tempo and key, the missing type and a timbre that fits.
         case complement
     }
 
-    /// Rasgos medidos en el audio.
+    /// Traits measured in the audio.
     public enum Trait: String, CaseIterable, Sendable {
         case brightness, density, bass, level, tonalness
 
         public var high: String {
             switch self {
-            case .brightness: return "brillante"
-            case .density: return "densa"
-            case .bass: return "con graves"
-            case .level: return "fuerte"
-            case .tonalness: return "melódica"
+            case .brightness: return "bright"
+            case .density: return "dense"
+            case .bass: return "bassy"
+            case .level: return "loud"
+            case .tonalness: return "melodic"
             }
         }
 
         public var low: String {
             switch self {
-            case .brightness: return "oscura"
-            case .density: return "suelta"
-            case .bass: return "fina (pocos graves)"
-            case .level: return "suave"
-            case .tonalness: return "ruidosa"
+            case .brightness: return "dark"
+            case .density: return "sparse"
+            case .bass: return "thin (little bass)"
+            case .level: return "soft"
+            case .tonalness: return "noisy"
             }
         }
     }
 
     public struct TraitWant: Sendable, Equatable {
         public var trait: Trait
-        /// +1 más (brillante, densa…), -1 menos.
+        /// +1 more (bright, dense…), -1 less.
         public var direction: Int
-        /// «más densa que la que suena»: frente a la referencia, no frente a toda la librería.
+        /// «más densa que la que suena»: against the reference, not against the whole library.
         public var relative: Bool
-        /// 1 normal; «muy» lo sube; las pistas de nombre («femenina» → brillo) lo bajan.
+        /// 1 normal; «muy» raises it; hints from the name («femenina» → brightness) lower it.
         public var weight: Double
 
         public init(_ trait: Trait, _ direction: Int, relative: Bool = false, weight: Double = 1) {
@@ -62,25 +63,25 @@ public struct SearchQuery: Sendable, Equatable {
 
     public var text: String = ""
     public var mode: Mode = .describe
-    /// Tipos que se buscan (vacío: cualquiera, o los que falten si es complemento).
+    /// Types searched for (empty: any, or the missing ones for a complement).
     public var roles: [SampleRole] = []
     public var excludedRoles: [SampleRole] = []
-    /// Tipos nombrados como referencia: «estas guitarras», «la batería».
+    /// Types named as reference: «estas guitarras», «la batería».
     public var referenceRoles: [SampleRole] = []
-    /// «esto», «este»: el clip elegido (`SearchContext.focus`).
+    /// «esto», «este»: the chosen clip (`SearchContext.focus`).
     public var referenceFocus = false
-    /// «lo que suena»: todo lo que suena.
+    /// «lo que suena»: everything that is playing.
     public var referencePlaying = false
     public var bpm: Double?
-    /// «a mitad de tempo», «al doble»: sin contar la mitad o el doble como igual.
+    /// «a mitad de tempo», «al doble»: without counting half or double as the same.
     public var strictTempo = false
     public var key: MusicalKey?
     public var traits: [TraitWant] = []
-    /// Palabras a buscar en el nombre o la canción («female», «night-drive»).
+    /// Words to look for in the name or song («female», «night-drive»).
     public var words: [String] = []
     public var excludedWords: [String] = []
     public var kind: SampleKind?
-    /// Lo entendido, en llano: «tipo bajo · 90 BPM · oscura».
+    /// What was understood, in plain words: “type bass · 90 BPM · dark”.
     public var understood: [String] = []
 
     public init(text: String = "") { self.text = text }
@@ -91,15 +92,15 @@ public struct SearchQuery: Sendable, Equatable {
     }
 }
 
-/// Lo que suena cuando se busca.
+/// What is playing when searching.
 public struct SearchContext: Sendable {
     public var bpm: Double?
     public var key: MusicalKey?
-    /// Lo que suena ahora (uno por pista).
+    /// What is playing now (one per track).
     public var playing: [SampleFeatures]
-    /// «esto»: el clip elegido (el de la pista de destino, o el último tocado).
+    /// “this”: the chosen clip (that of the target track, or the last one touched).
     public var focus: SampleFeatures?
-    /// Rutas que ya están en la sesión: no se proponen.
+    /// Paths already in the session: they are not suggested.
     public var exclude: Set<String>
 
     public init(bpm: Double? = nil, key: MusicalKey? = nil, playing: [SampleFeatures] = [], focus: SampleFeatures? = nil,
@@ -112,9 +113,9 @@ public struct SearchContext: Sendable {
     }
 }
 
-/// Enganche para un modelo de lenguaje (en el iPad o en el hub) que entienda frases más
-/// raras. No hay ninguno puesto: si se pone y devuelve una consulta, se usa esa; si devuelve
-/// nil, el intérprete de palabras de siempre.
+/// Hook for a language model (on the iPad or on the hub) that understands odder
+/// phrases. None is plugged in: if one is set and returns a query, that one is used; if it returns
+/// nil, the usual word interpreter.
 public protocol SearchInterpreter: AnyObject {
     func interpret(_ text: String, context: SearchContext) -> SearchQuery?
 }
@@ -122,9 +123,9 @@ public protocol SearchInterpreter: AnyObject {
 public enum NaturalSearch {
     public static weak var languageModel: SearchInterpreter?
 
-    // MARK: - Tablas de palabras (se amplían aquí)
+    // MARK: - Word tables (extend them here)
 
-    /// Tipos de pista: las del índice (`SampleRole.words`) y las de hablar.
+    /// Track types: those of the index (`SampleRole.words`) and the spoken ones.
     public static var roleWords: [(SampleRole, [String])] = {
         let extra: [SampleRole: [String]] = [
             .voz: ["cantante", "canto", "cantada", "coros", "rap", "rapeo", "vocalista", "letra", "frase", "frases"],
@@ -140,7 +141,7 @@ public enum NaturalSearch {
         return SampleRole.words.map { ($0.0, $0.1 + (extra[$0.0] ?? [])) }
     }()
 
-    /// Adjetivos → rasgo y dirección.
+    /// Adjectives → trait and direction.
     public static var traitWords: [String: (SearchQuery.Trait, Int)] = {
         var t: [String: (SearchQuery.Trait, Int)] = [:]
         func add(_ trait: SearchQuery.Trait, _ dir: Int, _ words: [String]) { for w in words { t[w] = (trait, dir) } }
@@ -167,18 +168,18 @@ public enum NaturalSearch {
                          "dulce", "intimo", "intima", "susurrado", "susurrada", "susurro"])
         add(.tonalness, 1, ["melodico", "melodica", "melodicos", "melodicas", "armonico", "armonica", "tonal", "cantabile"])
         add(.tonalness, -1, ["ruidoso", "ruidosa", "ruido", "atonal", "sucio", "sucia", "distorsionado", "distorsionada"])
-        // «tranquilo» y «potente» dicen dos cosas: se añaden en `secondTraits`.
+        // «tranquilo» and «potente» say two things: they are added in `secondTraits`.
         return t
     }()
 
-    /// Adjetivos que además piden un segundo rasgo, más flojo.
+    /// Adjectives that also ask for a second, weaker trait.
     public static var secondTraits: [String: (SearchQuery.Trait, Int)] = [
         "tranquilo": (.level, -1), "tranquila": (.level, -1), "potente": (.level, 1), "agresivo": (.brightness, 1),
         "agresiva": (.brightness, 1), "calido": (.bass, 1), "calida": (.bass, 1),
     ]
 
-    /// Palabras que no salen en las medidas pero sí en los nombres: se buscan en el nombre y,
-    /// si nada las tiene, se tira de un rasgo que se le parezca (más flojo).
+    /// Words that do not show in the measures but do in names: looked up in the name and,
+    /// if nothing has them, a similar trait is used instead (weaker).
     public static var nameWords: [String: (words: [String], fallback: (SearchQuery.Trait, Int)?)] = [
         "femenina": (["female", "fem", "girl", "woman", "mujer", "chica", "diva", "femenina", "she"], (.brightness, 1)),
         "femenino": (["female", "fem", "girl", "woman", "mujer", "chica", "diva", "femenina"], (.brightness, 1)),
@@ -233,15 +234,60 @@ public enum NaturalSearch {
         "veintiuno": 21, "veintidos": 22, "veinticinco": 25,
     ]
 
-    // MARK: - Intérprete
+    /// English searches, as the Spanish that `parse` reads. Words that names use in English («female»,
+    /// «acid») and the ones already in the tables stay as they are.
+    static let english: [String: String] = [
+        "something": "algo", "some": "", "the": "", "an": "", "for": "para", "with": "con", "without": "sin", "that": "que", "not": "no", "but": "pero", "of": "de",
+        "and": "y", "or": "o", "in": "en", "at": "a", "on": "sobre", "is": "", "are": "", "to": "a", "give me": "", "find": "", "find me": "", "i want": "", "i need": "", "me": "",
+        "complements": "complemente", "complement": "complemente", "goes with": "vaya con", "go with": "vaya con", "goes well with": "vaya con", "fits": "encaje", "fit": "encaje",
+        "fits with": "encaje con", "missing": "falta", "what is missing": "lo que falta", "like": "como", "similar to": "parecido a", "sounds like": "parecido a",
+        "same": "mismo", "the same": "mismo", "opposite": "contrario", "the opposite of": "lo contrario de", "different": "distinto", "different from": "distinto a",
+        "this": "esto", "these": "estos", "that one": "eso", "what is playing": "lo que suena", "what s playing": "lo que suena", "whats playing": "lo que suena", "playing": "sonando", "now": "ahora",
+        "more": "mas", "less": "menos", "very": "muy", "really": "muy", "than": "que", "than this": "que esto", "not too": "no muy", "a bit": "poco", "nothing": "nada",
+        "faster": "mas rapido", "slower": "mas lento", "darker": "mas oscuro", "brighter": "mas brillante", "softer": "mas suave", "louder": "mas fuerte", "busier": "mas denso",
+        "bright": "brillante", "dark": "oscuro", "warm": "calido", "muffled": "apagado", "metallic": "metalico", "airy": "aireado", "clear": "claro",
+        "dense": "denso", "busy": "denso", "fast": "rapido", "slow": "lento", "complex": "complejo", "sparse": "suelto", "loose": "suelto", "calm": "tranquilo", "quiet": "suave",
+        "relaxed": "relajado", "simple": "sencillo", "empty": "vacio", "long": "largo", "deep": "profundo", "heavy": "pesado", "fat": "gordo", "thin": "fino", "light": "ligero",
+        "low end": "graves", "lows": "graves", "powerful": "potente", "loud": "fuerte", "strong": "fuerte", "intense": "intenso", "aggressive": "agresivo", "hard": "duro",
+        "soft": "suave", "gentle": "suave", "delicate": "delicado", "sweet": "dulce", "whispered": "susurrado", "melodic": "melodico", "harmonic": "armonico", "noisy": "ruidoso",
+        "dirty": "sucio", "distorted": "distorsion", "voices": "voces", "singer": "cantante", "singing": "canto", "rhythm": "ritmo", "snare": "caja", "claps": "palmas",
+        "cymbals": "platos", "keyboard": "teclado", "keyboards": "teclados", "chords": "acordes", "synthesizer": "sintetizador", "arpeggio": "arpegio", "background": "fondo",
+        "trumpets": "trompeta", "male": "masculina", "electric": "electrica", "acoustic": "acustica", "half": "mitad", "half time": "medio tiempo", "half the tempo": "mitad de tempo",
+        "double": "doble", "key": "tonalidad", "key of": "tonalidad de", "same tempo": "mismo tempo", "same key": "misma tonalidad", "one shot": "one shot",
+        "forty": "cuarenta", "fifty": "cincuenta", "sixty": "sesenta", "seventy": "setenta", "eighty": "ochenta", "ninety": "noventa", "hundred": "cien",
+        "a hundred": "cien", "one hundred": "cien", "twenty": "veinte", "thirty": "treinta", "ten": "diez",
+    ]
+    /// English articles and links that would read as Spanish: «a bass» is not «al bajo».
+    private static let englishNouns: Set<String> = ["bass", "guitar", "guitars", "drums", "drum", "voice", "vocal", "vocals", "synth", "synths", "keys", "loop", "sample", "clip", "beat", "pad", "piano"]
+
+    static func fromEnglish(_ tok: [String]) -> [String] {
+        // Spanish says it otherwise: only with an English word that is not also in Spanish use.
+        let spoken = tok.contains { english[$0] != nil && !["me", "simple", "or", "an", "is"].contains($0) } || tok.contains(where: englishNouns.contains) && tok.first == "a"
+        guard spoken else { return tok }
+        var w = EnglishPhrases.keys(tok)
+        // «in A», «key of D»: the note alone. «a» anywhere else is the article.
+        for i in w.indices.dropFirst() where i == w.count - 1 && w[i].count == 1 && ["in", "of"].contains(w[i - 1]) {
+            w[i] = ["c": "do", "d": "re", "e": "mi", "f": "fa", "g": "sol", "a": "la", "b": "si"][w[i]] ?? w[i]
+        }
+        w = w.enumerated().filter { i, x in x != "a" || i + 1 < w.count && ["hundred", "bit"].contains(w[i + 1]) }.map(\.element)
+        // «ninety five» → «noventa y cinco».
+        let units = ["one": "uno", "two": "dos", "three": "tres", "four": "cuatro", "five": "cinco", "six": "seis", "seven": "siete", "eight": "ocho", "nine": "nueve"]
+        var out: [String] = []
+        for x in w {
+            if let u = units[x], let last = out.last, last.hasSuffix("ty") { out += ["y", u] } else { out.append(x) }
+        }
+        return EnglishPhrases.spanish(out, english)
+    }
+
+    // MARK: - Interpreter
 
     static func fold(_ s: String) -> String {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es")).lowercased()
     }
 
-    /// Palabras de la frase: sin tildes, en minúscula; «#» se queda (F#m).
+    /// Words of the phrase: no accents, lowercase; «#» stays (F#m).
     static func tokenize(_ text: String) -> [String] {
-        // «ñ» → «n» antes de doblar («caña» → «cana»), y «90bpm» → «90 bpm».
+        // «ñ» → «n» before folding («caña» → «cana»), and «90bpm» → «90 bpm».
         let spaced = text.replacingOccurrences(of: #"(\d)([a-zA-Z])"#, with: "$1 $2", options: .regularExpression)
         return fold(spaced).split { !$0.isLetter && !$0.isNumber && $0 != "#" }.map(String.init)
     }
@@ -249,33 +295,33 @@ public enum NaturalSearch {
     public static func parse(_ text: String, context: SearchContext = SearchContext()) -> SearchQuery {
         if let lm = languageModel, let q = lm.interpret(text, context: context) { return q }
         var q = SearchQuery(text: text)
-        let tok = tokenize(text)
+        let tok = fromEnglish(tokenize(text))
         var used = Set<Int>()
 
-        // Tipos de pista (también «guitarras» o «el bajo»), con su posición.
+        // Track types (also «guitarras» or «el bajo»), with their position.
         var roleAt: [(Int, SampleRole)] = []
         for (i, w) in tok.enumerated() {
             if let r = roleWords.first(where: { $0.1.contains(w) })?.0 { roleAt.append((i, r)) }
         }
 
         func negated(_ i: Int) -> Bool {
-            // «sin X», «no muy X», «nada de X», «que no sea X»: una negación como mucho tres palabras antes.
+            // «sin X», «no muy X», «nada de X», «que no sea X»: a negation at most three words before.
             let from = max(0, i - 3)
             for j in stride(from: i - 1, through: from, by: -1) {
                 if negations.contains(tok[j]) { return true }
-                // Otra palabra de contenido corta el alcance: «sin voz brillante» niega la voz, no el brillo.
+                // Another content word cuts the scope: «sin voz brillante» negates the voice, not the brightness.
                 if roleWords.contains(where: { $0.1.contains(tok[j]) }) || traitWords[tok[j]] != nil { return false }
             }
             return false
         }
 
         func isReference(_ i: Int) -> Bool {
-            // «a estas guitarras», «con la batería», «que el bajo»: cue + artículo/demostrativo opcional.
+            // «a estas guitarras», «con la batería», «que el bajo»: cue + optional article/demonstrative.
             var j = i - 1
             while j >= 0, articles.contains(tok[j]) { j -= 1 }
             guard j >= 0 else { return false }
             if referenceCues.contains(tok[j]) {
-                // «que» justo detrás del tipo buscado («bajo que …») no cuenta: hace falta un tipo antes.
+                // «que» right after the searched type («bajo que …») does not count: a type is needed before.
                 if tok[j] == "que" || tok[j] == "como" { return roleAt.contains { $0.0 < j } || j > 0 && complementWords.contains(tok[j - 1]) }
                 return true
             }
@@ -305,9 +351,9 @@ public enum NaturalSearch {
         if joined.contains(" como esto ") || joined.contains(" como este ") || joined.contains(" como esta ")
             || joined.contains(" otro asi ") || joined.contains(" otra asi ") { q.mode = .similar }
 
-        // Referencias a lo que suena.
+        // References to what is playing.
         if tok.contains(where: { deixis.contains($0) }) {
-            // «estas guitarras» ya es referencia de tipo; «esto» solo, el clip elegido.
+            // «estas guitarras» is already a type reference; «esto» alone, the chosen clip.
             let bare = tok.enumerated().contains { i, w in
                 deixis.contains(w) && !(i + 1 < tok.count && roleWords.contains { $0.1.contains(tok[i + 1]) })
             }
@@ -348,13 +394,13 @@ public enum NaturalSearch {
         }
         if joined.contains(" mismo tempo ") || joined.contains(" a tempo ") { q.bpm = q.bpm ?? context.bpm }
 
-        // Tonalidad: «en re menor», «en Dm», «en fa sostenido», «tonalidad de la».
+        // Key: «en re menor», «en Dm», «en fa sostenido», «tonalidad de la».
         for (i, w) in tok.enumerated() {
             let keyCue = i > 0 && ["en", "tono", "tonalidad", "de"].contains(tok[i - 1])
                 && (tok[i - 1] != "de" || i > 1 && ["tono", "tonalidad"].contains(tok[i - 2]))
             if let pc = noteNames[w], keyCue || w.count == 2 && ["re", "do", "fa", "sol"].contains(w) && i + 1 < tok.count
                 && ["menor", "mayor"].contains(tok[i + 1]) {
-                // «la» y «si» solo con «mayor», «menor», «sostenido» o «bemol» detrás, o al final.
+                // «la» and «si» only with «mayor», «menor», «sostenido» or «bemol» after, or at the end.
                 let next = i + 1 < tok.count ? tok[i + 1] : ""
                 let mods = ["mayor", "menor", "sostenido", "bemol", "#", "m"]
                 if ["la", "si", "mi", "a", "e"].contains(w), !(mods.contains(next) || next.isEmpty) { continue }
@@ -368,7 +414,7 @@ public enum NaturalSearch {
                 for u in i..<min(tok.count, k + 1) { used.insert(u) }
                 break
             }
-            // «Dm», «F#m», «Bb», «am»: notación inglesa pegada (dos o tres letras).
+            // «Dm», «F#m», «Bb», «am»: English notation written together (two or three letters).
             if w.count >= 2, w.count <= 3, let first = w.first, "abcdefg".contains(first),
                w.dropFirst().allSatisfy({ "#bm".contains($0) }), w != "bb" || keyCue, let k = MusicalKey.parse(w.prefix(1).uppercased() + w.dropFirst()) {
                 q.key = k
@@ -377,11 +423,11 @@ public enum NaturalSearch {
             }
         }
 
-        // Rasgos: «oscuro», «más densa que…», «sin graves», «no muy brillante».
+        // Traits: «oscuro», «más densa que…», «sin graves», «no muy brillante».
         for (i, w) in tok.enumerated() {
             var hit = traitWords[w]
             var weight = 1.0
-            // «sin graves», «con graves», «con brillo»: también como rasgo.
+            // «sin graves», «con graves», «con brillo»: also as a trait.
             if hit == nil { continue }
             if i > 0, tok[i - 1] == "muy" || tok[i - 1] == "bien" || tok[i - 1] == "super" { weight = 1.5 }
             let prev = (max(0, i - 3)..<i).map { tok[$0] }
@@ -391,7 +437,7 @@ public enum NaturalSearch {
                 if prev.contains("menos") { hit!.1 = -hit!.1 }
             }
             if negated(i) { hit!.1 = -hit!.1; weight *= 0.6 }
-            // «sin graves» → pocos graves (la negación ya lo ha dado la vuelta).
+            // «sin graves» → little low end (the negation has already flipped it).
             used.insert(i)
             let want = SearchQuery.TraitWant(hit!.0, hit!.1, relative: relative, weight: weight)
             if !q.traits.contains(where: { $0.trait == want.trait }) { q.traits.append(want) }
@@ -399,13 +445,13 @@ public enum NaturalSearch {
                 q.traits.append(.init(second.0, negated(i) ? -second.1 : second.1, relative: relative, weight: 0.5))
             }
         }
-        // «más rápido que esto», «más lento»: es densidad; «más lento» sin otra cosa no toca el tempo.
+        // «más rápido que esto», «más lento»: it is density; «más lento» alone does not touch the tempo.
 
-        // Golpe suelto o loop.
+        // One-shot hit or loop.
         if tok.contains(where: { ["golpe", "golpes", "oneshot", "disparo", "hit", "hits"].contains($0) })
             || joined.contains(" one shot ") { q.kind = .oneShot }
 
-        // Palabras de nombre: «femenina» → female…; lo demás que no sea relleno, al nombre tal cual.
+        // Name words: «femenina» → female…; anything else that is not filler, to the name as is.
         for (i, w) in tok.enumerated() where !used.contains(i) {
             if let nw = nameWords[w] {
                 if negated(i) { q.excludedWords += nw.words; continue }
@@ -422,7 +468,7 @@ public enum NaturalSearch {
             if negated(i) { q.excludedWords.append(w) } else { q.words.append(w) }
         }
 
-        // Sin «esto» ni tipo de referencia: «lo contrario»/«parecido» van contra el clip elegido.
+        // Without “this” or a reference type: “the opposite”/“similar” go against the chosen clip.
         if (q.mode == .opposite || q.mode == .similar), q.referenceRoles.isEmpty, !q.referencePlaying { q.referenceFocus = true }
         if q.mode == .complement, q.referenceRoles.isEmpty, !q.referenceFocus { q.referencePlaying = true }
 
@@ -433,24 +479,24 @@ public enum NaturalSearch {
     static func describe(_ q: SearchQuery) -> [String] {
         var out: [String] = []
         switch q.mode {
-        case .complement: out.append("complemento")
-        case .similar: out.append("parecido")
-        case .opposite: out.append("lo contrario")
+        case .complement: out.append("complement")
+        case .similar: out.append("similar")
+        case .opposite: out.append("the opposite")
         case .describe: break
         }
-        if !q.roles.isEmpty { out.append(q.roles.map { $0.title.lowercased() }.joined(separator: " o ")) }
-        if !q.excludedRoles.isEmpty { out.append("sin " + q.excludedRoles.map { $0.title.lowercased() }.joined(separator: " ni ")) }
-        if !q.referenceRoles.isEmpty { out.append("frente a " + q.referenceRoles.map { $0.title.lowercased() }.joined(separator: " y ")) }
-        else if q.referenceFocus { out.append("frente a «esto»") }
-        else if q.referencePlaying { out.append("frente a lo que suena") }
-        if let b = q.bpm { out.append("\(Int(b.rounded())) BPM" + (q.strictTempo ? " justos" : "")) }
-        if let k = q.key { out.append("en \(k.short)") }
+        if !q.roles.isEmpty { out.append(q.roles.map { $0.title.lowercased() }.joined(separator: " or ")) }
+        if !q.excludedRoles.isEmpty { out.append("without " + q.excludedRoles.map { $0.title.lowercased() }.joined(separator: " or ")) }
+        if !q.referenceRoles.isEmpty { out.append("compared to " + q.referenceRoles.map { $0.title.lowercased() }.joined(separator: " and ")) }
+        else if q.referenceFocus { out.append("compared to “this”") }
+        else if q.referencePlaying { out.append("compared to what's playing") }
+        if let b = q.bpm { out.append("\(Int(b.rounded())) BPM" + (q.strictTempo ? " exactly" : "")) }
+        if let k = q.key { out.append("in \(k.short)") }
         for t in q.traits where t.weight >= 0.5 {
             let word = t.direction > 0 ? t.trait.high : t.trait.low
-            out.append(t.relative ? "más \(word.replacingOccurrences(of: " (pocos graves)", with: ""))" : word)
+            out.append(t.relative ? "more \(word.replacingOccurrences(of: " (little bass)", with: ""))" : word)
         }
-        if q.kind == .oneShot { out.append("golpe suelto") }
-        if !q.words.isEmpty { out.append("nombre: " + q.words.prefix(3).joined(separator: "/")) }
+        if q.kind == .oneShot { out.append("one-shot") }
+        if !q.words.isEmpty { out.append("name: " + q.words.prefix(3).joined(separator: "/")) }
         return out
     }
 }

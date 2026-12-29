@@ -1,10 +1,10 @@
 import Foundation
 
-/// Una sesión guionizada: qué hay en cada casilla y qué botones se pulsan y cuándo.
+/// A scripted session: what is in each cell and which buttons are pressed and when.
 ///
-/// La misma descripción se ejecuta en diferido (`LoopGrid render`), sin tarjeta
-/// de sonido y más rápido que el tiempo real, o en la app de verdad
-/// (`LoopGrid --scenario`), con el reloj real y grabando lo que suena.
+/// The same description runs offline (`LoopGrid render`), without a sound
+/// card and faster than real time, or in the real app
+/// (`LoopGrid --scenario`), with the real clock and recording what plays.
 public struct Scenario: Codable, Sendable {
     public var name: String?
     public var sampleRate: Double?
@@ -35,7 +35,7 @@ public struct Scenario: Codable, Sendable {
     }
 
     public struct Action: Codable, Sendable {
-        /// Segundos desde el arranque.
+        /// Seconds since startup.
         public var t: Double
         /// launch | launchScene | stop | stopAll | play | tempo | key | mute | solo | volume | master | quantum | autoPitch
         public var `do`: String
@@ -49,7 +49,7 @@ public struct Scenario: Codable, Sendable {
         public var name: String?
     }
 
-    /// Recorre todas las escenas de una sesión guardada, una tras otra, con su mezcla.
+    /// Goes through all the scenes of a saved session, one after another, with their mix.
     public static func walkthrough(of file: SessionController.File, secondsPerScene: Double) -> Scenario {
         let scenes = Set(file.slots.map(\.scene)).sorted()
         var actions: [Action] = []
@@ -109,14 +109,14 @@ public struct ScenarioReport: Codable, Sendable {
 }
 
 public enum ScenarioRunner {
-    /// Sintetiza los slots `synth` a WAV en `dir` y devuelve las rutas reales de cada slot.
+    /// Synthesizes the `synth` slots to WAV in `dir` and returns each slot's real paths.
     public static func materialize(_ sc: Scenario, dir: URL, sampleRate: Double) throws -> [(Scenario.Slot, URL)] {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try sc.slots.map { slot in
             if let f = slot.file {
                 return (slot, URL(fileURLWithPath: (f as NSString).expandingTildeInPath))
             }
-            guard let s = slot.synth else { throw NSError(domain: "scenario", code: 1, userInfo: [NSLocalizedDescriptionKey: "slot sin file ni synth"]) }
+            guard let s = slot.synth else { throw NSError(domain: "scenario", code: 1, userInfo: [NSLocalizedDescriptionKey: "slot without file or synth"]) }
             let buffer: StereoBuffer
             let name: String
             switch s.type {
@@ -131,7 +131,7 @@ public enum ScenarioRunner {
                 buffer = Synth.tone(midi: s.midi ?? 60, seconds: s.seconds ?? 1, sampleRate: sampleRate)
                 name = "synth-tone-\(s.midi ?? 60)"
             default:
-                throw NSError(domain: "scenario", code: 2, userInfo: [NSLocalizedDescriptionKey: "synth desconocido: \(s.type)"])
+                throw NSError(domain: "scenario", code: 2, userInfo: [NSLocalizedDescriptionKey: "unknown synth: \(s.type)"])
             }
             let url = dir.appendingPathComponent("\(name)-t\(slot.track)s\(slot.scene).wav")
             try AudioIO.writeWAV(buffer, to: url)
@@ -142,7 +142,7 @@ public enum ScenarioRunner {
     static func fmt(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(v) }
 
     public static func apply(_ a: Scenario.Action, to session: SessionController) {
-        trace("scenario", "acción", ["t": a.t, "do": a.do])
+        trace("scenario", "action", ["t": a.t, "do": a.do])
         switch a.do {
         case "launch": session.launch(SlotID(track: a.track ?? 0, scene: a.scene ?? 0))
         case "launchScene": session.launchScene(a.scene ?? 0)
@@ -158,7 +158,7 @@ public enum ScenarioRunner {
         case "quantum": session.setQuantum(a.beats ?? 4)
         case "rename": session.renameTrack(a.track ?? 0, a.name ?? "")
         case "autoPitch": session.setAutoPitch(a.on ?? true, for: SlotID(track: a.track ?? 0, scene: a.scene ?? 0))
-        default: trace("error", "acción desconocida", ["do": a.do])
+        default: trace("error", "unknown action", ["do": a.do])
         }
     }
 
@@ -180,7 +180,7 @@ public enum ScenarioRunner {
         }
     }
 
-    /// Ejecuta el escenario en diferido y lo comprueba todo.
+    /// Runs the scenario offline and checks everything.
     public static func runOffline(_ sc: Scenario, outDir: URL, dumpClips: Bool = false) throws -> ScenarioReport {
         let sr = sc.sampleRate ?? 48000
         let name = sc.name ?? "escenario"
@@ -202,11 +202,11 @@ public enum ScenarioRunner {
         for (slot, _) in slots {
             let id = SlotID(track: slot.track, scene: slot.scene)
             let info = session.slot(id)
-            checks.append(CheckResult("carga \(slot.track),\(slot.scene)", pass: info.status == .ready,
+            checks.append(CheckResult("load \(slot.track),\(slot.scene)", pass: info.status == .ready,
                                       info.status == .ready ? info.name : (info.error ?? "\(info.status)")))
         }
 
-        // Bucle de tiempo virtual: acciones a su hora, bloques de 512 como una tarjeta real.
+        // Virtual-time loop: actions on time, blocks of 512 like a real card.
         let block = 512
         let totalFrames = Int(sc.seconds * sr)
         var mix = StereoBuffer(frames: totalFrames, sampleRate: sr)
@@ -234,7 +234,7 @@ public enum ScenarioRunner {
         let wav = outDir.appendingPathComponent("\(name).wav")
         try AudioIO.writeWAV(mix, to: wav)
 
-        // Comprobaciones de los clips tal como quedaron (al tempo y tonalidad finales).
+        // Checks of the clips as they ended up (at the final tempo and key).
         for (slot, _) in slots {
             let id = SlotID(track: slot.track, scene: slot.scene)
             let info = session.slot(id)
@@ -264,10 +264,10 @@ public enum ScenarioRunner {
                 let b = e.beat ?? 0
                 return abs(b / quantum - (b / quantum).rounded()) > 1e-6
             }
-            out.append(CheckResult("lanzamientos en compás", pass: off.isEmpty, value: Double(off.count), limit: "0",
-                                   "\(starts.count) arranques; fuera de la rejilla: \(off.map { "pista \($0.track ?? -1) beat \($0.beat ?? 0)" })"))
+            out.append(CheckResult("launches on the bar", pass: off.isEmpty, value: Double(off.count), limit: "0",
+                                   "\(starts.count) starts; off the grid: \(off.map { "track \($0.track ?? -1) beat \($0.beat ?? 0)" })"))
         }
-        // Cada lanzamiento en cola debe arrancar en el beat prometido.
+        // Every queued launch must start on the promised beat.
         let queued = events.filter { $0.kind == "launchQueued" }
         var broken: [String] = []
         for q in queued {
@@ -277,10 +277,10 @@ public enum ScenarioRunner {
                     && (e.track == q.track || e.kind == "transportStopped")
                     && (e.beat ?? 0) >= (q.beat ?? 0) && (e.beat ?? 0) < (q.atBeat ?? 0) && !(e.kind == "launchQueued" && e.slot == q.slot && e.atBeat == q.atBeat)
             }
-            if started == nil && !superseded { broken.append("pista \(q.track ?? -1) slot \(q.slot ?? -1) beat \(q.atBeat ?? 0)") }
+            if started == nil && !superseded { broken.append("track \(q.track ?? -1) slot \(q.slot ?? -1) beat \(q.atBeat ?? 0)") }
         }
-        out.append(CheckResult("lanzamientos cumplidos", pass: broken.isEmpty, value: Double(broken.count), limit: "0",
-                               broken.isEmpty ? "\(queued.count) en cola, todos arrancaron a su hora" : "no arrancaron: \(broken)"))
+        out.append(CheckResult("launches carried out", pass: broken.isEmpty, value: Double(broken.count), limit: "0",
+                               broken.isEmpty ? "\(queued.count) queued, all started on time" : "did not start: \(broken)"))
         return out
     }
 
@@ -288,12 +288,12 @@ public enum ScenarioRunner {
         let lv = Checks.levels(mix)
         let clicks = Checks.clicks(mix)
         return [
-            CheckResult("mezcla: NaN", pass: lv.nan == 0, value: Double(lv.nan), limit: "0", "muestras no finitas"),
-            CheckResult("mezcla: saturación", pass: lv.clipped == 0, value: Double(lv.clipped), limit: "0",
-                        "pico \(String(format: "%.3f", lv.peak))"),
-            CheckResult("mezcla: chasquidos", pass: clicks.count == 0, value: Double(clicks.count), limit: "0",
-                        "segundos: \(clicks.timesSec)"),
-            CheckResult("mezcla: no muda", pass: lv.peak > 0.01, value: lv.peak, limit: "> 0.01", "pico de la mezcla"),
+            CheckResult("mix: NaN", pass: lv.nan == 0, value: Double(lv.nan), limit: "0", "non-finite samples"),
+            CheckResult("mix: clipping", pass: lv.clipped == 0, value: Double(lv.clipped), limit: "0",
+                        "peak \(String(format: "%.3f", lv.peak))"),
+            CheckResult("mix: clicks", pass: clicks.count == 0, value: Double(clicks.count), limit: "0",
+                        "seconds: \(clicks.timesSec)"),
+            CheckResult("mix: not silent", pass: lv.peak > 0.01, value: lv.peak, limit: "> 0.01", "peak of the mix"),
         ]
     }
 }

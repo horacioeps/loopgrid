@@ -3,22 +3,22 @@ import Foundation
 
 public struct PitchEstimate: Codable, Sendable {
     public var hz: Double
-    /// MIDI con decimales: 69.17 = La4 diecisiete cents alto.
+    /// MIDI with decimals: 69.17 = A4 seventeen cents sharp.
     public var midi: Double
     public var note: String
-    /// Desviación respecto a la nota más cercana, en cents (-50...50).
+    /// Deviation from the nearest note, in cents (-50...50).
     public var cents: Double
-    /// 0...1: fracción de tramos con altura clara por su claridad media.
+    /// 0...1: fraction of segments with clear pitch times their mean clarity.
     public var confidence: Double
     public var voicedFrames: Int
 
     public var nearestMidi: Int { Int(midi.rounded()) }
 }
 
-/// Altura de un sample de una sola nota con YIN (de Cheveigné y Kawahara, 2002).
+/// Pitch of a single-note sample with YIN (de Cheveigné and Kawahara, 2002).
 ///
-/// Se salta el ataque, que es ruido, y analiza la parte que suena hasta que la
-/// energía cae 40 dB. La mediana de los tramos con altura clara es la nota.
+/// Skips the attack, which is noise, and analyzes the sounding part until the
+/// energy drops 40 dB. The median of the segments with clear pitch is the note.
 public enum PitchDetector {
     public static func detect(_ mono: [Float], sampleRate: Double, minHz: Double = 30, maxHz: Double = 2000) -> PitchEstimate? {
         let window = sampleRate > 60_000 ? 4096 : 2048
@@ -27,7 +27,7 @@ public enum PitchDetector {
         let hop = window / 2
         guard mono.count > window + tauMax else { return nil }
 
-        // Ataque: el máximo dentro de los primeros 250 ms; se empieza 30 ms después.
+        // Attack: the maximum within the first 250 ms; start 30 ms after it.
         let searchEnd = min(mono.count, Int(0.25 * sampleRate))
         var peakIdx = 0
         var peak: Float = 0
@@ -48,22 +48,22 @@ public enum PitchDetector {
             while offset < end {
                 frames += 1
                 let frameRms = DSP.rms(mono[offset..<(offset + window)])
-                if frameRms < globalRms * 0.01 { break } // -40 dB: ya no suena
+                if frameRms < globalRms * 0.01 { break } // -40 dB: no longer sounding
 
-                // Diferencia cuadrática para cada retardo.
+                // Squared difference for each lag.
                 for tau in 1...tauMax {
                     var v: Float = 0
                     vDSP_distancesq(base + offset, 1, base + offset + tau, 1, &v, vDSP_Length(window))
                     d[tau] = v
                 }
-                // Diferencia normalizada por la media acumulada.
+                // Difference normalized by the cumulative mean.
                 var running: Float = 0
                 var cmnd = [Float](repeating: 1, count: tauMax + 1)
                 for tau in 1...tauMax {
                     running += d[tau]
                     cmnd[tau] = running > 0 ? d[tau] * Float(tau) / running : 1
                 }
-                // Primer mínimo por debajo del umbral; si no lo hay, el mínimo global.
+                // First minimum below the threshold; if there is none, the global minimum.
                 var chosen = -1
                 var tau = tauMin
                 while tau < tauMax {
@@ -92,7 +92,7 @@ public enum PitchDetector {
         guard !pitches.isEmpty else { return nil }
         let logMedian = DSP.median(pitches.map { log2($0) })
         let hz = pow(2, logMedian)
-        // Solo cuentan los tramos que están a menos de medio semitono de la mediana.
+        // Only segments less than half a semitone from the median count.
         let agreeing = pitches.indices.filter { abs(12 * log2(pitches[$0] / hz)) < 0.5 }
         let clarity = agreeing.isEmpty ? 0 : agreeing.map { clarities[$0] }.reduce(0, +) / Double(agreeing.count)
         let confidence = clarity * Double(agreeing.count) / Double(max(frames, 1))

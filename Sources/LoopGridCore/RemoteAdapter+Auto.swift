@@ -1,7 +1,7 @@
 import Foundation
 import LoopGridRemote
 
-/// AUTO por el protocolo: lo mismo para el iPad en modo Mando (vía el Mac) y en Autónomo.
+/// AUTO over the protocol: the same for the iPad in Remote mode (via the Mac) and in Standalone.
 extension RemoteAdapter {
     public static func autoState(_ session: SessionController) -> RemoteAuto {
         let a = session.auto
@@ -23,7 +23,7 @@ extension RemoteAdapter {
         case "slower": a.slower()
         case "explore": a.exploreToggle()
         case "rate": a.rate(Int(value.rounded()))
-        default: trace("remote", "parámetro de AUTO sin destino", ["target": p.joined(separator: "/"), "value": value])
+        default: trace("remote", "AUTO parameter with no target", ["target": p.joined(separator: "/"), "value": value])
         }
     }
 }

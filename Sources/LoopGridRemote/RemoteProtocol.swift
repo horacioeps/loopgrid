@@ -1,15 +1,15 @@
 import Foundation
 
-/// Protocolo entre LoopGrid (Mac) y LoopGrid Pad (iPad).
+/// Protocol between LoopGrid (Mac) and LoopGrid Pad (iPad).
 ///
-/// JSON, un mensaje por línea, sobre TCP en la red local; el Mac se anuncia por Bonjour.
-/// El iPad manda órdenes (lo mismo que se puede hacer con el ratón) y el Mac le devuelve
-/// el estado completo cuando cambia y los medidores 15 veces por segundo.
+/// JSON, one message per line, over TCP on the local network; the Mac advertises over Bonjour.
+/// The iPad sends commands (the same things you can do with the mouse) and the Mac returns
+/// the full state when it changes and the meters 15 times per second.
 ///
-/// Pensado para crecer sin romper: `param` es una orden genérica (destino + valor) para
-/// los efectos, y `Hello.mode` distingue el modo Mando ("control") del Autónomo
-/// ("standalone"). En Autónomo, el iPad solo usa al Mac para copiarse sesiones y samples:
-/// `syncRequest` → `syncManifest`, y luego `fetchFile` → `fileChunk` trozo a trozo.
+/// Designed to grow without breaking: `param` is a generic command (target + value) for
+/// effects, and `Hello.mode` distinguishes Remote mode ("control") from Standalone
+/// ("standalone"). In Standalone, the iPad only uses the Mac to copy sessions and samples:
+/// `syncRequest` → `syncManifest`, and then `fetchFile` → `fileChunk` piece by piece.
 public enum RemoteProtocol {
     public static let serviceType = "_loopgrid._tcp"
     public static let version = 1
@@ -18,12 +18,12 @@ public enum RemoteProtocol {
 
 public struct RemoteHello: Codable, Sendable, Equatable {
     public var version: Int
-    /// "mac" o "pad"
+    /// "mac" or "pad"
     public var role: String
     public var name: String
-    /// "control" (el Mac suena, el iPad manda) o "standalone" (el iPad suena por su cuenta).
+    /// "control" (the Mac plays, the iPad controls) or "standalone" (the iPad plays on its own).
     public var mode: String
-    /// Para CONEXIONES: «LoopGrid Pad 0.9.6 (25)», «iPadOS 18.5» y «iPad13,4». Las apps viejas no lo mandan.
+    /// For CONNECTIONS: «LoopGrid Pad 0.9.6 (25)», «iPadOS 18.5» and «iPad13,4». Old apps don't send it.
     public var app: String?
     public var system: String?
     public var model: String?
@@ -40,7 +40,7 @@ public struct RemoteHello: Codable, Sendable, Equatable {
     }
 }
 
-/// Todo lo que el iPad necesita para pintar la parrilla y el mezclador.
+/// Everything the iPad needs to draw the grid and the mixer.
 public struct RemoteState: Codable, Sendable, Equatable {
     public var title: String
     public var dirty: Bool
@@ -51,40 +51,50 @@ public struct RemoteState: Codable, Sendable, Equatable {
     public var masterDb: Double
     public var playing: Bool
     public var tracks: [Track]
-    /// [pista][escena]
+    /// [track][scene]
     public var slots: [[Slot]]
-    /// Nombres de las sesiones guardadas, para abrirlas desde el iPad.
+    /// Names of the saved sessions, to open them from the iPad.
     public var sessions: [String]
-    /// [pista][hueco]: efecto (EffectKind.rawValue: 0 ninguno, 1 filtro, 2 delay, 3 reverb,
-    /// 4 distorsión, 5 chorus) y mando 0...1. Se cambian con `param("fx/<pista>/<hueco>/kind|amount")`.
+    /// [track][slot]: effect (EffectKind.rawValue: 0 none, 1 filter, 2 delay, 3 reverb,
+    /// 4 distortion, 5 chorus) and knob 0...1. Changed with `param("fx/<pista>/<hueco>/kind|amount")`.
     public var effects: [[Effect]]? = nil
-    /// Largo del trozo del stutter, en tiempos (`param("stutter/div")`).
+    /// The pair chosen for each track's 2D surface (`param("fx/<track>/xy")`, `FXPad`). nil: an older Mac.
+    public var fxPads: [FXPad?]? = nil
+    /// Length of the stutter slice, in beats (`param("stutter/div")`).
     public var stutterDivision: Double? = nil
-    /// Qué hace un pad mantenido con STUTTER (`PerformCatalog`, `param("perform/mode")`).
+    /// What a held pad does with STUTTER (`PerformCatalog`, `param("perform/mode")`).
     public var performMode: Int? = nil
-    /// Columnas siempre ordenadas por densidad (`param("session/autosort")`).
+    /// Columns always sorted by density (`param("session/autosort")`).
     public var autoSort: Bool? = nil
-    /// La escala por la que se mueven los clips, y la secuencia que suena en cada pista («1-1-3-4»).
+    /// The scale the clips move through, and the sequence playing on each track («1-1-3-4»).
     public var scale: String? = nil
     public var sequences: [String?]? = nil
-    /// Página PADS (finger drumming). Sin valor: un Mac de antes, sin pads.
+    /// PADS page (finger drumming). No value: an older Mac, without pads.
     public var drums: RemoteDrums? = nil
-    /// Superficie de SCRATCH abierta: el clip elegido (`ScratchCommand`).
+    /// SCRATCH surface open: the chosen clip (`ScratchCommand`).
     public var scratch: RemoteScratch? = nil
-    /// AUTO (auto impro en directo). Sin valor: un Mac de antes, sin AUTO.
+    /// AUTO (live auto improv). No value: an older Mac, without AUTO.
     public var auto: RemoteAuto? = nil
-    /// «¿Y ahora?»: caminos para seguir (`RemoteSuggestions`). Sin valor: un Mac de antes.
+    /// “What next?”: ways to carry on (`RemoteSuggestions`). No value: an older Mac.
     public var suggestions: RemoteSuggestions? = nil
-    /// PAISAJES: lo que ha sonado y las transiciones con su nota (`RemoteLandscapes`). Sin valor: un Mac de antes.
+    /// LANDSCAPES: what has played and the transitions with their score (`RemoteLandscapes`). No value: an older Mac.
     public var landscapes: RemoteLandscapes? = nil
-    /// Lo último de «Cambiar por uno distinto» (`param("dupes/replace/<pista>/<escena>")`): qué se
-    /// puso o por qué no. Sin valor: nada que decir (o un Mac de antes).
+    /// The latest from “Swap for a different one” (`param("dupes/replace/<pista>/<escena>")`): what was
+    /// put in or why not. No value: nothing to say (or an older Mac).
     public var dupesNotice: String? = nil
+    /// Filters, parts, sequences and where each clip is (`RemoteGrid`). No value: an older Mac.
+    public var grid: RemoteGrid? = nil
+    /// Columns that come out of the headphones (`param("phones/t")`) and the clip heard only there, [track, scene]
+    /// (`param("clip/t/s/listen")`).
+    public var phones: [Bool]? = nil
+    public var listening: [Int]? = nil
+    /// Why the last clone could not be made.
+    public var cloneNotice: String? = nil
 
     public struct Effect: Codable, Sendable, Equatable {
         public var kind: Int
         public var amount: Double
-        /// Apagado sin perder el mando (`param("fx/<pista>/<hueco>/on")`). Sin valor: encendido.
+        /// Bypassed without losing the knob (`param("fx/<pista>/<hueco>/on")`). No value: on.
         public var on: Bool?
         public init(kind: Int, amount: Double, on: Bool? = nil) {
             self.kind = kind
@@ -100,7 +110,7 @@ public struct RemoteState: Codable, Sendable, Equatable {
         public var mute: Bool
         public var solo: Bool
         public var playingSlot: Int?
-        /// Escena en cola; -1 si lo que está en cola es parar la pista.
+        /// Queued scene; -1 if what is queued is stopping the track.
         public var queuedSlot: Int?
 
         public init(name: String, volumeDb: Double, mute: Bool, solo: Bool, playingSlot: Int?, queuedSlot: Int?) {
@@ -118,15 +128,20 @@ public struct RemoteState: Codable, Sendable, Equatable {
         public var detail: String
         /// "empty" | "loading" | "ready" | "failed"
         public var status: String
-        /// Forma de onda: 48 picos de 0 a 255, en base64 (64 caracteres).
+        /// Waveform: 48 peaks from 0 to 255, in base64 (64 characters).
         public var wave: String?
-        /// Casi igual a otro clip de antes en la misma columna: su escena y el parecido en %.
-        /// Sin valor: distinto (o un Mac de antes, que no lo mide).
+        /// Near duplicate of an earlier clip in the same column: its scene and the similarity in %.
+        /// No value: different (or an older Mac, which doesn't measure it).
         public var nearDuplicateOf: Int? = nil
         public var nearDuplicatePct: Int? = nil
-        /// Grados que está movido dentro de la escala (nil: en su sitio) y parte de la canción de la que sale.
+        /// Degrees it is shifted within the scale (nil: in place) and part of the song it comes from.
         public var degree: Int? = nil
         public var part: String? = nil
+        /// Clones of the clip: their labels (the real one first) and which one plays (`param("clip/t/s/variant")`).
+        public var variants: [String]? = nil
+        public var variant: Int? = nil
+        /// Whoever plays can make its clones (`param("clip/t/s/clone")`): "can" or "busy".
+        public var clone: String? = nil
 
         public init(name: String, detail: String, status: String, wave: String? = nil) {
             self.name = name
@@ -154,43 +169,43 @@ public struct RemoteState: Codable, Sendable, Equatable {
     }
 }
 
-/// La página PADS: banco, patrón grabado, cuantización y lección. Los golpes van por
-/// `drumHit`/`drumHold`; lo demás por `param("drums/…")` (ver `RemoteAdapter`).
+/// The PADS page: kit, recorded pattern, quantization and lesson. Hits go through
+/// `drumHit`/`drumHold`; the rest through `param("drums/…")` (see `RemoteAdapter`).
 public struct RemoteDrums: Codable, Sendable, Equatable {
-    /// Bancos disponibles (el primero, «Sintético», no necesita ficheros).
+    /// Available kits (the first one, “Synthetic”, needs no files).
     public var kits: [String]
-    /// Banco cargado; «Trozos: <clip>» si son los trozos de un clip de la parrilla.
+    /// Loaded kit; «Slices: <clip>» if they are the slices of a clip from the grid.
     public var kit: String
-    /// 16 nombres de pad ("" = vacío). El 0 es el de abajo a la izquierda.
+    /// 16 pad names ("" = empty). 0 is the bottom left one.
     public var pads: [String]
-    /// Altura de cada pad en MIDI (con decimales), o -1 si no tiene una clara. Para el modo NOTAS.
+    /// Pitch of each pad in MIDI (with decimals), or -1 if it has no clear one. For NOTES mode.
     public var pitches: [Double]
     public var loading: Bool
     public var recording: Bool
     public var metronome: Bool
-    /// Al grabar, en tiempos (0 = libre).
+    /// While recording, in beats (0 = free).
     public var quantize: Double
-    /// 0...1: cuánto se retrasan las semicorcheas pares (1 = tresillo).
+    /// 0...1: how much the even sixteenth notes are delayed (1 = triplet).
     public var swing: Double
-    /// Largo del patrón, en tiempos.
+    /// Pattern length, in beats.
     public var length: Double
     public var volumeDb: Double
     public var repeatDivision: Double
-    /// LOOP: mantener un pad lo repite entero. nil: el que suena es de antes y no sabe.
+    /// LOOP: holding a pad repeats all of it. nil: the one playing is older and doesn't know.
     public var holdLoop: Bool?
-    /// Por semicorchea del patrón, los pads que suenan (máscara de 16 bits).
+    /// For each sixteenth of the pattern, the pads that sound (16-bit mask).
     public var steps: [Int]
     public var noteCount: Int
     public var canUndo: Bool
-    /// Clips de la parrilla que se pueden trocear en los 16 pads: "pista,escena" → nombre.
+    /// Grid clips that can be sliced across the 16 pads: "track,scene" → name.
     public var sliceSources: [SliceSource]
-    /// Lección en marcha (`DrumCatalog.lessons`) y si suena la demostración.
+    /// Lesson in progress (`DrumCatalog.lessons`) and whether the demo is playing.
     public var lesson: Int?
     public var lessonListen: Bool
     public var stats: LessonStats?
-    /// Trozos por ataques y clip armado (`DrumRemoteExtras.swift`). Sin valor: un Mac de antes.
+    /// Slices by onsets and armed clip (`DrumRemoteExtras.swift`). No value: an older Mac.
     public var slices: RemoteSlices? = nil
-    /// Tempo de la lección, golpes juzgados (lluvia) y progreso por días.
+    /// Lesson tempo, judged hits (note rain) and progress by day.
     public var coach: RemoteCoach? = nil
 
     public struct SliceSource: Codable, Sendable, Equatable, Hashable {
@@ -205,24 +220,24 @@ public struct RemoteDrums: Codable, Sendable, Equatable {
     }
 
     public struct LessonStats: Codable, Sendable, Equatable {
-        /// Golpes que caen en una nota de la lección (a menos de 120 ms).
+        /// Hits that land on a note of the lesson (less than 120 ms off).
         public var hits = 0
-        /// A menos de 20 ms.
+        /// Less than 20 ms off.
         public var perfect = 0
         public var early = 0
         public var late = 0
-        /// Golpes que no tocaban (otro pad o ninguna nota cerca).
+        /// Hits that weren't expected (another pad or no note nearby).
         public var extra = 0
-        /// Notas de la lección que pasaron sin golpe.
+        /// Notes of the lesson that went by without a hit.
         public var missed = 0
-        /// Media con signo de los golpes acertados (negativo = adelantado), en ms.
+        /// Signed average of the correct hits (negative = early), in ms.
         public var meanMs = 0.0
-        /// Aciertos seguidos sin fallos ni sobras.
+        /// Consecutive correct hits with no misses or extras.
         public var streak = 0
         public var best = 0
         public init() {}
 
-        /// 0...100: aciertos sobre lo que tocaba más lo que sobró.
+        /// 0...100: correct hits over what was expected plus the extras.
         public var score: Int {
             let total = hits + missed + extra
             return total == 0 ? 0 : Int((Double(hits) / Double(total) * 100).rounded())
@@ -255,20 +270,22 @@ public struct RemoteDrums: Codable, Sendable, Equatable {
     }
 }
 
-/// Lo que cambia muchas veces por segundo: va aparte y es pequeño.
+/// What changes many times a second: it goes separately and is small.
 public struct RemoteMeters: Codable, Sendable, Equatable {
     public var sixteenth: Int
-    /// dB enteros, -60...0, uno por pista.
+    /// Whole dB, -60...0, one per track.
     public var peaksDb: [Int]
     public var masterDb: Int
-    /// Carga del hilo de audio del Mac, en %.
+    /// Load of the Mac's audio thread, in %.
     public var load: Int
-    /// Pads que han sonado desde los medidores anteriores (máscara de 16 bits), para encenderlos.
+    /// Pads that have sounded since the previous meters (16-bit mask), to light them up.
     public var drumHits: Int? = nil
-    /// Superficie de SCRATCH: dónde va el cabezal, en fracción del clip (0...1).
+    /// SCRATCH surface: where the playhead is, as a fraction of the clip (0...1).
     public var scratchHead: Double? = nil
-    /// MORPHING: dónde va el crossfader (0 = A … 1 = B) mientras dura. nil: sin morphing.
+    /// MORPHING: where the crossfader is (0 = A … 1 = B) while it lasts. nil: no morphing.
     public var morph: Double? = nil
+    /// Exact time of the music, for the progress bar of the clips.
+    public var beat: Double? = nil
 
     public init(sixteenth: Int, peaksDb: [Int], masterDb: Int, load: Int) {
         self.sixteenth = sixteenth
@@ -293,33 +310,33 @@ public enum RemoteCommand: Codable, Sendable, Equatable {
     case setMaster(db: Double)
     case openSession(name: String)
     case saveSession
-    /// Para lo que venga (efectos): "track/3/delay/mix" = 0.4, por ejemplo.
+    /// For whatever comes (effects): "track/3/delay/mix" = 0.4, for example.
     case param(target: String, value: Double)
-    /// Ordenar todas las columnas por densidad de notas.
+    /// Sort all the columns by note density.
     case sortByDensity
-    /// Stutter: con el dedo en el pad, la pista repite el trozo en curso de ese clip.
+    /// Stutter: with a finger on the pad, the track repeats the current slice of that clip.
     case stutter(track: Int, scene: Int, on: Bool)
-    /// Página PADS: golpe en un pad (velocidad 0...1, semitonos para el modo NOTAS).
+    /// PADS page: hit on a pad (velocity 0...1, semitones for NOTES mode).
     case drumHit(pad: Int, velocity: Double, semis: Int)
-    /// Pad mantenido con REPEAT: repite a la división elegida hasta soltar.
+    /// Pad held with REPEAT: repeats at the chosen division until released.
     case drumHold(pad: Int, semis: Int, on: Bool)
-    /// Pad mantenido con LOOP (`RemoteDrums.holdLoop`).
+    /// Pad held with LOOP (`RemoteDrums.holdLoop`).
     case drumLoop(pad: Int, semis: Int, on: Bool)
-    /// Superficie de SCRATCH (`ScratchProtocol.swift`).
+    /// SCRATCH surface (`ScratchProtocol.swift`).
     case scratch(ScratchCommand)
-    /// Modo Autónomo: pedir la lista de sesiones y samples del Mac.
+    /// Standalone mode: ask for the list of the Mac's sessions and samples.
     case syncRequest
-    /// Modo Autónomo: un trozo de un fichero de la lista, desde `offset`.
+    /// Standalone mode: a slice of a file from the list, starting at `offset`.
     case fetchFile(path: String, offset: Int)
-    /// SELEC: lanzar, parar, variar o un efecto en varias casillas a la vez (`GroupCommand`).
+    /// SELECT: launch, stop, vary or an effect on several cells at once (`GroupCommand`).
     case group(GroupCommand)
 }
 
-/// Lo que el Mac ofrece para copiar al iPad.
+/// What the Mac offers to copy to the iPad.
 public struct SyncManifest: Codable, Sendable, Equatable {
     public struct Session: Codable, Sendable, Equatable {
         public var name: String
-        /// El fichero de sesión tal cual (JSON), con las rutas del Mac.
+        /// The session file as is (JSON), with the Mac's paths.
         public var json: String
         public init(name: String, json: String) {
             self.name = name
@@ -328,7 +345,7 @@ public struct SyncManifest: Codable, Sendable, Equatable {
     }
 
     public struct File: Codable, Sendable, Equatable {
-        /// Ruta en el Mac: es también el nombre con el que se pide.
+        /// Path on the Mac: it is also the name used to request it.
         public var path: String
         public var size: Int
         public var modified: Double
@@ -341,8 +358,8 @@ public struct SyncManifest: Codable, Sendable, Equatable {
 
     public var sessions: [Session]
     public var files: [File]
-    /// Bancos de la página PADS: nombre y kit.json (con rutas relativas a su carpeta). Sus
-    /// samples van en `files`, con la ruta del Mac (…/LoopGrid/Kits/<banco>/<fichero>).
+    /// Kits of the PADS page: name and kit.json (with paths relative to its folder). Their
+    /// samples go in `files`, with the Mac path (…/LoopGrid/Kits/<banco>/<fichero>).
     public var kits: [Session]? = nil
     public init(sessions: [Session], files: [File], kits: [Session]? = nil) {
         self.sessions = sessions
@@ -363,7 +380,7 @@ public struct FileChunk: Codable, Sendable, Equatable {
         self.data = data
     }
 
-    /// Trozos de 256 KB: una línea de JSON de ~350 KB, y se piden de uno en uno.
+    /// 256 KB chunks: one line of JSON of ~350 KB, and they are requested one by one.
     public static let size = 256 * 1024
 }
 
@@ -372,14 +389,14 @@ public enum RemoteMessage: Codable, Sendable, Equatable {
     case state(RemoteState)
     case meters(RemoteMeters)
     case command(RemoteCommand)
-    /// Medida de latencia: el otro lado devuelve `pong` con el mismo valor.
+    /// Latency measurement: the other side returns `pong` with the same value.
     case ping(Double)
     case pong(Double)
     case syncManifest(SyncManifest)
     case fileChunk(FileChunk)
-    /// Solo al mando de paisajes (iPad 2): la vista «Siguientes» ya calculada (`ScapeRemote.swift`).
+    /// Only to the landscapes remote (iPad 2): the “Next” view already computed (`ScapeRemote.swift`).
     case scapes(RemoteScapeView)
-    /// Con el iPad en Autónomo (`LinkProtocol.swift`): a quién maneja el Launch Control, y JUNTOS.
+    /// With the iPad in Standalone (`LinkProtocol.swift`): who the Launch Control drives, and TOGETHER.
     case launchControl(LCMessage)
     case mirror(MirrorMessage)
 

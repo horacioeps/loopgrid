@@ -6,12 +6,12 @@ import LoopGridRemote
 import Network
 import SwiftUI
 
-/// La TABLETA como mando: LoopGrid sirve una página en la wifi y cualquier navegador la usa, también el
-/// del iPad 2 (iOS 6): por eso la página (`TabletPage.swift`) va en JavaScript de 2012. Lanza clips, toca
-/// las notas de la escala y los pads, y mezcla. No suena nada en ella ni se instala nada.
+/// The TABLET as Remote: LoopGrid serves a page over wifi and any browser uses it, including the
+/// iPad 2's (iOS 6): that is why the page (`TabletPage.swift`) is in 2012 JavaScript. Launches clips, plays
+/// the scale notes and the pads, and mixes. Nothing sounds on it and nothing is installed.
 ///
-/// Un puerto TCP con HTTP justo para dar la página y pasar a WebSocket. Apagado de serie. Para mandar hay
-/// que dar el código de 4 cifras; tras 5 fallos seguidos, medio minuto sin admitir a nadie.
+/// A TCP port with just enough HTTP to serve the page and switch to WebSocket. Off by default. To control,
+/// you must enter the 4-digit code; after 5 failures in a row, half a minute without admitting anyone.
 final class TabletServer: ObservableObject {
     static let port: UInt16 = 47_830
 
@@ -29,12 +29,12 @@ final class TabletServer: ObservableObject {
     private var lockedUntil = Date.distantPast
     private var lastState = ""
     private var names: [String: String] = [:]
-    /// Las pruebas no tocan los ajustes.
+    /// Tests do not touch the settings.
     var remember = true
 
-    // MARK: Encender y apagar
+    // MARK: Turning on and off
 
-    /// Al abrir la app: como se dejó.
+    /// On opening the app: as it was left.
     func start() { if UserDefaults.standard.bool(forKey: "tabletOn") { setOn(true) } }
 
     func setOn(_ v: Bool, port wanted: UInt16 = TabletServer.port) {
@@ -60,9 +60,9 @@ final class TabletServer: ObservableObject {
                 switch s {
                 case .ready: port = l?.port?.rawValue ?? 0; objectWillChange.send()
                 case .failed(let e):
-                    trace("error", "la tableta no puede escuchar", ["error": "\(e)"])
+                    trace("error", "the tablet server can't listen", ["error": "\(e)"])
                     setOn(false)
-                    problem = "No se puede abrir el puerto \(wanted). ¿Hay otra LoopGrid abierta?"
+                    problem = "Can't open port \(wanted). Is another LoopGrid open?"
                 default: break
                 }
             }
@@ -73,7 +73,7 @@ final class TabletServer: ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
             RunLoop.main.add(timer!, forMode: .common)
         } catch {
-            problem = "No se puede abrir el puerto \(wanted): \(error.localizedDescription)"
+            problem = "Can't open port \(wanted): \(error.localizedDescription)"
         }
     }
 
@@ -83,13 +83,13 @@ final class TabletServer: ObservableObject {
         links.values.forEach { $0.connection.cancel() }
     }
 
-    /// Para las pruebas: sin esperar el medio minuto.
+    /// For tests: without waiting the half minute.
     func unlock() { (fails, lockedUntil) = (0, .distantPast) }
 
-    /// Lo que se escribe en la tableta: la dirección de este Mac en la red.
+    /// What you type on the tablet: this Mac's address on the network.
     var address: String? { Self.localIP().map { "http://\($0):\(port)" } }
 
-    /// La IPv4 de la wifi o del cable (en0, en1…), no la de una VPN.
+    /// The IPv4 of the wifi or cable (en0, en1…), not that of a VPN.
     static func localIP() -> String? {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return nil }
@@ -109,15 +109,15 @@ final class TabletServer: ObservableObject {
         return found.sorted { $0.0 < $1.0 }.first?.1
     }
 
-    // MARK: Conexiones
+    // MARK: Connections
 
     private final class Client {
         let connection: NWConnection
         var buffer = Data()
         var socket = false
-        /// Ya dio el código.
+        /// Has already given the code.
         var trusted = false
-        /// Para CONEXIONES: el navegador, desde dónde y las últimas idas y vueltas en ms.
+        /// For CONNECTIONS: the browser, from where and the latest round trips in ms.
         var agent = "", rtts: [Double] = [], pinged: Date?
         init(_ c: NWConnection) { connection = c }
     }
@@ -134,7 +134,7 @@ final class TabletServer: ObservableObject {
         }
         c.start(queue: .main)
         read(k)
-        // Quien abre el puerto y no pide nada, fuera.
+        // Whoever opens the port and asks for nothing is dropped.
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak k] in if let k, !k.socket { k.connection.cancel() } }
     }
 
@@ -171,7 +171,7 @@ final class TabletServer: ObservableObject {
         guard first.count == 3, first[0] == "GET" else { return reply(k, "405 Method Not Allowed", "") }
         let path = first[1].split(separator: "?").first.map(String.init) ?? "/"
         if path == "/ws", let key = head["sec-websocket-key"] {
-            // Solo desde nuestra propia página: otra web abierta en ese navegador no puede entrar.
+            // Only from our own page: another website open in that browser cannot get in.
             guard let host = head["host"], head["origin"] == "http://" + host else { return reply(k, "403 Forbidden", "") }
             let sum = Data(Insecure.SHA1.hash(data: Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
             k.socket = true
@@ -216,7 +216,7 @@ final class TabletServer: ObservableObject {
                 n = Int(b[2]) << 8 | Int(b[3])
                 at = 4
             }
-            // El navegador siempre enmascara, y ninguna orden pasa de unos bytes.
+            // The browser always masks, and no command exceeds a few bytes.
             guard masked, b[0] & 128 != 0, n <= 4096 else { k.connection.cancel(); return }
             guard b.count >= at + 4 + n else { return }
             let mask = b[at..<(at + 4)].map { $0 }
@@ -234,7 +234,7 @@ final class TabletServer: ObservableObject {
 
     private func send(_ k: Client, _ text: String) { raw(k, Self.frame(Data(text.utf8))) }
 
-    // MARK: Órdenes
+    // MARK: Commands
 
     private func message(_ k: Client, _ data: Data) {
         guard let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let c = m["c"] as? String else { return }
@@ -244,14 +244,14 @@ final class TabletServer: ObservableObject {
             guard (m["v"] as? String) == code else {
                 fails += 1
                 if fails >= 5 { lockedUntil = Date().addingTimeInterval(30); fails = 0 }
-                trace("warn", "tableta: código incorrecto")
+                trace("warn", "tablet: wrong code")
                 send(k, #"{"t":"no"}"#)
                 return
             }
             fails = 0
             k.trusted = true
             countClients()
-            trace("remote", "tableta conectada")
+            trace("remote", "tablet connected")
             lastState = state()
             send(k, lastState)
             return
@@ -291,12 +291,12 @@ final class TabletServer: ObservableObject {
         }
     }
 
-    // MARK: Lo que ve
+    // MARK: What it sees
 
     private var lastBeat = -1
     private var lastPing = Date.distantPast
 
-    /// Los navegadores conectados: id estable mientras dure, navegador, medio y latencias.
+    /// The connected browsers: id stable while it lasts, browser, medium and latencies.
     var browsers: [(id: String, agent: String, transport: String, rtts: [Double])] {
         links.filter(\.value.trusted).map { id, k in
             let p = k.connection.currentPath
@@ -312,7 +312,7 @@ final class TabletServer: ObservableObject {
         let ready = links.values.filter(\.trusted)
         if Date().timeIntervalSince(lastPing) >= 2 {
             lastPing = Date()
-            // El navegador contesta solo a los pings de WebSocket, sin tocar la página.
+            // The browser answers WebSocket pings by itself, without touching the page.
             for k in ready where k.pinged.map({ Date().timeIntervalSince($0) > 6 }) ?? true { k.pinged = Date(); raw(k, Self.frame(Data("t".utf8), opcode: 9)) }
         }
         let s = state()
@@ -327,7 +327,7 @@ final class TabletServer: ObservableObject {
         }
     }
 
-    /// El nombre del loop sin el de la canción delante, que en casillas tan pequeñas solo estorba.
+    /// The loop name without the song name in front, which only gets in the way in such small cells.
     private func name(_ raw: String, song: String) -> String {
         let key = song + "/" + raw
         if let n = names[key] { return n }
@@ -337,7 +337,7 @@ final class TabletServer: ObservableObject {
         return n
     }
 
-    /// Todo lo que pinta la tableta, en unos 5 KB.
+    /// Everything the tablet draws, in about 5 KB.
     func state() -> String {
         guard let model else { return "{}" }
         let s = model.visibleSession, pair = model.deckPair, d = s.drums
@@ -357,10 +357,10 @@ final class TabletServer: ObservableObject {
             "t": "s", "title": title, "bpm": s.bpm, "key": s.key.short, "playing": model.session.transportPlaying,
             "deck": model.deck, "decks": (0..<4).map { model.deckTitle($0) ?? "" as Any },
             "tracks": (0..<SessionController.tracks).map { t -> [String: Any] in
-                ["n": s.mix[t].name, "m": s.mix[t].mute, "s": s.mix[t].solo, "v": (s.mix[t].volumeDb * 10).rounded() / 10,
+                ["n": s.mix[t].title, "m": s.mix[t].mute, "s": s.mix[t].solo, "v": (s.mix[t].volumeDb * 10).rounded() / 10,
                  "p": s.playingSlot[t] ?? -1, "q": s.queuedSlot[t] ?? -2]
             },
-            "slots": slots, "variant": s.variantLabels.isEmpty ? "" : (s.commonVariant ?? "Mezclado"),
+            "slots": slots, "variant": s.variantLabels.isEmpty ? "" : (s.commonVariant.map { VariantMark.title($0) } ?? "Mixed"),
             "xf": model.hasB && !pair.netOn ? (pair.crossfader * 1000).rounded() / 1000 : -1, "auto": pair.auto.on,
             "net": pair.netOn ? ["x": (at.x * 1000).rounded() / 1000, "y": (at.y * 1000).rounded() / 1000,
                                  "nodes": pair.members.map { [$0, layout[$0]!.x, layout[$0]!.y] as [Any] }] as Any : 0,
@@ -372,7 +372,7 @@ final class TabletServer: ObservableObject {
     }
 }
 
-// MARK: - En la ventana del Mac
+// MARK: - In the Mac window
 
 struct TabletButton: View {
     @ObservedObject var tablet: TabletServer
@@ -387,8 +387,8 @@ struct TabletButton: View {
         .buttonStyle(BarButtonStyle(on: tablet.on))
         .keyHintBelow(.ui("tablet"))
         .lgAnchor("tablet")
-        .accessibilityLabel("Tableta como mando")
-        .lgHelp("Tableta como mando: abre LoopGrid en el navegador del iPad 2 (o de cualquier tableta o móvil) para lanzar clips, tocar notas y mezclar. El sonido sale por el Mac.")
+        .accessibilityLabel("Tablet as controller")
+        .lgHelp("Tablet as controller: open LoopGrid in the browser of the iPad 2 (or any tablet or phone) to launch clips, play notes and mix. The sound comes out of the Mac.")
     }
 }
 
@@ -399,26 +399,26 @@ struct TabletPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PanelHeader(title: "Tableta como mando")
+            PanelHeader(title: "Tablet as controller")
             HStack(spacing: 8) {
-                button("tablet.on", tablet.on ? "Encendido" : "Apagado", on: tablet.on)
-                if tablet.on { Text(tablet.clients == 0 ? "nadie conectado" : tablet.clients == 1 ? "1 conectada" : "\(tablet.clients) conectadas").foregroundColor(Palette.secondary) }
+                button("tablet.on", tablet.on ? "On" : "Off", on: tablet.on)
+                if tablet.on { Text(tablet.clients == 0 ? "nobody connected" : tablet.clients == 1 ? "1 connected" : "\(tablet.clients) connected").foregroundColor(Palette.secondary) }
             }
             if let p = tablet.problem { Text(p).foregroundColor(Palette.failed) }
             if tablet.on {
-                Text("1. En la tableta, con la misma wifi, abre Safari y escribe:").foregroundColor(Palette.secondary)
+                Text("1. On the tablet, on the same Wi-Fi, open Safari and type:").foregroundColor(Palette.secondary)
                 HStack(spacing: 10) {
-                    Text(tablet.address ?? "este Mac no está en ninguna red").font(.lg(size: 20, weight: .bold).monospacedDigit()).textSelection(.enabled)
-                    button("tablet.copy", "Copiar", on: false)
+                    Text(tablet.address ?? "this Mac isn't on any network").font(.lg(size: 20, weight: .bold).monospacedDigit()).textSelection(.enabled)
+                    button("tablet.copy", "Copy", on: false)
                 }
-                Text("2. Escribe este código (solo la primera vez):").foregroundColor(Palette.secondary)
+                Text("2. Type this code (only the first time):").foregroundColor(Palette.secondary)
                 HStack(spacing: 10) {
                     Text(tablet.code).font(.lg(size: 28, weight: .heavy).monospacedDigit())
-                    button("tablet.code", "Otro código", on: false)
+                    button("tablet.code", "Another code", on: false)
                 }
-                Text("3. Para verlo a pantalla completa: en Safari, compartir › Añadir a pantalla de inicio.").foregroundColor(Palette.secondary)
+                Text("3. To see it full screen: in Safari, share › Add to Home Screen.").foregroundColor(Palette.secondary)
             } else {
-                Text("Sirve el iPad 2 y cualquier tableta o móvil con navegador. No se instala nada: el sonido sale por el Mac.").foregroundColor(Palette.secondary)
+                Text("The iPad 2 and any tablet or phone with a browser will do. Nothing to install: the sound comes out of the Mac.").foregroundColor(Palette.secondary)
             }
         }
         .font(.lg(size: 12))

@@ -1,10 +1,10 @@
 import LoopGridRemote
 import SwiftUI
 
-/// Modo lluvia: las notas de la lección caen hacia la raya de abajo, una columna por pad (en el
-/// orden de los pads, de izquierda a derecha). Las rayas horizontales son la rejilla de la
-/// lección (tiempos, compases y su cuantización). Al pasar por la raya, cada nota se pinta según
-/// cómo fue: verde justa, ámbar pronto o tarde, roja sin tocar; los golpes de más, aspa roja.
+/// Rain mode: the lesson's notes fall towards the line at the bottom, one column per pad (in
+/// pad order, left to right). The horizontal lines are the lesson's
+/// grid (beats, bars and its quantization). On crossing the line, each note is coloured by
+/// how it went: green on time, amber early or late, red not played; extra hits, a red cross.
 struct LessonRain: View {
     let drums: RemoteDrums
     let lesson: DrumCatalog.Lesson
@@ -12,7 +12,7 @@ struct LessonRain: View {
     let m: DrumsMetrics
 
     var body: some View {
-        let _ = LGTextScale.shared.factor // el Canvas pinta letra .lg: que se redibuje al cambiarla
+        let _ = LGTextScale.shared.factor // the Canvas draws .lg text: redraw it when that changes
         let names = drums.pads
         let notes = lesson.notes
         let lanes = Array(Set(notes.map { $0.pad(names: names) })).sorted { ($0 % 4, $0 / 4) < ($1 % 4, $1 / 4) }
@@ -42,14 +42,14 @@ struct LessonRain: View {
         let labelH: CGFloat = m.compact ? 26 : 36
         let hitY = size.height - labelH - 4
         let laneW = size.width / CGFloat(lanes.count)
-        // Un compás a la vista por encima de la raya (dos si la lección es lenta de leer).
+        // One bar visible above the line (two if the lesson is slow to read).
         let ahead = 4.0
         let pxPerBeat = max(10, hitY / CGFloat(ahead))
         let below = Double((size.height - hitY) / pxPerBeat)
         let lo = b - below, hi = b + ahead + 0.25
         func y(_ beat: Double) -> CGFloat { hitY - CGFloat(beat - b) * pxPerBeat }
 
-        // Rejilla: cuantización de la lección (tenue), tiempos y compases (desde `start`).
+        // Grid: the lesson's quantization (faint), beats and bars (from `start`).
         for d in lesson.divisions where d < 1 {
             var k = ((lo - start) / d).rounded(.down)
             while start + k * d <= hi {
@@ -66,12 +66,12 @@ struct LessonRain: View {
                     with: .color(Color.lgVeil(bar ? 0.22 : 0.10)))
             k += 1
         }
-        // Columnas.
+        // Columns.
         for i in 1..<max(1, lanes.count) {
             gc.fill(Path(CGRect(x: CGFloat(i) * laneW - 0.5, y: 0, width: 1, height: size.height)), with: .color(Color.lgVeil(0.06)))
         }
 
-        // Notas de las vueltas que se ven.
+        // Notes of the passes in view.
         let len = lesson.beats
         let firstPass = max(0, Int(((lo - start) / len).rounded(.down)))
         let lastPass = max(0, Int(((hi - start) / len).rounded(.down)))
@@ -102,7 +102,7 @@ struct LessonRain: View {
                 }
             }
         }
-        // Golpes de más: aspa en su columna.
+        // Extra hits: a cross in their column.
         for e in extras where e.beat >= lo && e.beat <= hi {
             guard let lane = lanes.firstIndex(of: e.pad) else { continue }
             let cx = CGFloat(lane) * laneW + laneW / 2, cy = y(e.beat), r: CGFloat = 5
@@ -112,12 +112,12 @@ struct LessonRain: View {
             gc.stroke(x, with: .color(PadsColor.rec), lineWidth: 2)
         }
 
-        // Raya de golpe y etiquetas de cada columna (pad, dedo y tecla).
+        // Hit line and labels for each column (pad, finger and key).
         gc.fill(Path(CGRect(x: 0, y: hitY - 1.5, width: size.width, height: 3)), with: .color(PadsColor.amber.opacity(0.9)))
         gc.fill(Path(CGRect(x: 0, y: hitY + 2, width: size.width, height: size.height - hitY - 2)), with: .color(PadsColor.panel))
         for (i, pad) in lanes.enumerated() {
             var name = names.indices.contains(pad) && !names[pad].isEmpty ? names[pad] : "\(pad + 1)"
-            if name.hasPrefix("Trozo ") { name = "T" + name.dropFirst(6) } // columnas estrechas
+            if name.hasPrefix("Slice ") { name = "S" + name.dropFirst(6) } // narrow columns
             var label = name
             if m.showKeys { label += " · " + DrumCatalog.keyLabels[pad] }
             let rect = CGRect(x: CGFloat(i) * laneW + 2, y: hitY + 3, width: laneW - 4, height: labelH / 2)
@@ -128,7 +128,7 @@ struct LessonRain: View {
                             .foregroundColor(f.hand == .left ? PadsColor.leftHand : PadsColor.rightHand), in: fr)
             }
         }
-        // Cuenta atrás hasta que empieza a contar.
+        // Countdown until counting starts.
         if b < start, start - b <= 8 {
             let left = Int((start - b).rounded(.up))
             gc.draw(Text("\(left)").font(.lg(size: m.font * 3, weight: .heavy)).foregroundColor(PadsColor.amber.opacity(0.8)),
@@ -137,7 +137,7 @@ struct LessonRain: View {
     }
 }
 
-/// Mejor nota y tempo alcanzado por lección y día (lo guarda quien suena: el Mac o el iPad).
+/// Best score and tempo reached per lesson and day (kept by whoever plays: the Mac or the iPad).
 struct LessonProgressView: View {
     let progress: [LessonDay]
     let current: Int?
@@ -151,15 +151,15 @@ struct LessonProgressView: View {
             return a < b
         }
         VStack(alignment: .leading, spacing: 8) {
-            Text("Progreso por días").font(.lg(size: m.font + 2, weight: .bold))
+            Text("Progress by day").font(.lg(size: m.font + 2, weight: .bold))
             if ids.isEmpty {
-                Text("Aún no hay vueltas tocadas. Cada vuelta acabada de una lección cuenta.")
+                Text("No passes played yet. Every finished pass of a lesson counts.")
                     .foregroundColor(PadsColor.secondary)
             } else {
                 ScrollView([.vertical, .horizontal]) {
                     Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                         GridRow {
-                            Text("Lección").foregroundColor(PadsColor.secondary)
+                            Text("Lesson").foregroundColor(PadsColor.secondary)
                             ForEach(days, id: \.self) { d in
                                 Text(Self.shortDay(d)).foregroundColor(PadsColor.secondary).monospacedDigit()
                             }
@@ -174,7 +174,7 @@ struct LessonProgressView: View {
                     }
                     .font(.lg(size: m.font - 1))
                 }
-                Text("Arriba la nota del día (con dos vueltas o más); abajo el tempo más alto con una vuelta al 90 %.")
+                Text("Top: the day's score (with two passes or more); bottom: the highest tempo with a pass at 90%.")
                     .font(.lg(size: m.font - 2)).foregroundColor(PadsColor.secondary)
             }
         }
@@ -185,7 +185,7 @@ struct LessonProgressView: View {
     }
 
     private func title(_ id: Int) -> String {
-        id == DrumCatalog.sliceLessonID ? "Reconstruir un clip" : (DrumCatalog.lesson(id)?.title ?? "Lección \(id)")
+        id == DrumCatalog.sliceLessonID ? "Rebuild a clip" : (DrumCatalog.lesson(id)?.title ?? "Lesson \(id)")
     }
 
     @ViewBuilder private func cell(_ e: LessonDay?) -> some View {

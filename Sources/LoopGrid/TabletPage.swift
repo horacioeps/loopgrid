@@ -1,10 +1,10 @@
-/// La página que ve la tableta. JavaScript de 2012 (ES5, sin flexbox, sin transform sin prefijo): tiene que
-/// ir en el Safari de iOS 6 del iPad 2. Todo se coloca con posiciones absolutas y porcentajes.
-/// Los nombres de clips y pads se escriben siempre con textContent: nunca como HTML.
+/// The page the tablet sees. 2012 JavaScript (ES5, no flexbox, no unprefixed transform): it has to
+/// run in the iOS 6 Safari of the iPad 2. Everything is placed with absolute positions and percentages.
+/// Clip and pad names are always written with textContent: never as HTML.
 enum TabletPage {
     static let html = ##"""
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><title>LoopGrid</title>
+<html lang="en"><head><meta charset="utf-8"><title>LoopGrid</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LoopGrid">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -33,11 +33,11 @@ div{position:absolute;overflow:hidden}
 <div id="top" style="left:0;top:0;right:0;height:44px"></div>
 <div id="main" style="left:0;right:0;top:48px;bottom:84px"></div>
 <div id="mix" style="left:0;right:0;bottom:0;height:80px"></div>
-<div id="gate"><p id="msg">Conectando…</p><div id="pin"></div><div id="pad"></div></div>
+<div id="gate"><p id="msg">Connecting…</p><div id="pin"></div><div id="pad"></div></div>
 <script>
 (function(){
 'use strict';
-var HUES=[0,205,58,274,29,176,313,241],NOTES=['Do','Do#','Re','Mib','Mi','Fa','Fa#','Sol','Lab','La','Sib','Si'],BLACK=[1,3,6,8,10];
+var HUES=[0,205,58,274,29,176,313,241],NOTES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'],BLACK=[1,3,6,8,10];
 var ws=null,S=null,view='clips',beat=-1,pin='',tried='',hello=false,lastSeen=0;
 var oct=load('oct',3),only=load('only',0),snd=load('snd',-1);
 function load(k,d){try{var v=localStorage.getItem('lg-'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}}
@@ -50,7 +50,7 @@ function cls(d,c){if(d._c!==c){d._c=c;d.className=c+(d._held?' dn':'');}}
 function clear(d){while(d.firstChild)d.removeChild(d.firstChild);}
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));}
 
-/* Dedos: cada uno guarda lo que pisa. En las teclas se puede arrastrar de una a otra. */
+/* Fingers: each one remembers what it is on. On the keys you can slide from one to another. */
 var held={};
 function find(n){while(n&&n!==document){if(n._dn||n._drag)return n;n=n.parentNode;}return null;}
 function press(id,n,x,y){if(!n)return;held[id]=n;n._held=1;if(n._dn){if(n.className.indexOf(' dn')<0)n.className+=' dn';n._dn();}else n._drag(x,y);}
@@ -67,7 +67,7 @@ document.addEventListener('mousedown',function(e){press('m',find(e.target),e.cli
 document.addEventListener('mousemove',function(e){slide('m',e.clientX,e.clientY);},false);
 document.addEventListener('mouseup',function(){release('m');},false);
 
-/* Barra de arriba */
+/* Top bar */
 var T={};
 function top_(){
 var p=$('top');clear(p);
@@ -75,7 +75,7 @@ T.play=btn(p,'▶',.5,8,6,84,function(){send({c:'play'});});
 T.stop=btn(p,'■',7,8,6,84,function(){send({c:'stopAll'});});
 T.info=el(p,'lab',14,8,13,84);T.info.style.fontSize='13px';T.info.style.color='#eee';T.info.style.whiteSpace='normal';T.info.style.lineHeight='17px';
 T.d=[];for(var i=0;i<4;i++)(function(i){T.d.push(btn(p,'ABCD'.charAt(i),28+i*10,8,9.4,84,function(){send({c:'deck',d:i});}));})(i);
-T.v={};var vs=[['clips','CLIPS'],['keys','TECLAS'],['pads','PADS']];
+T.v={};var vs=[['clips','CLIPS'],['keys','KEYS'],['pads','PADS']];
 for(i=0;i<3;i++)(function(v,i){T.v[v[0]]=btn(p,v[1],69+i*10.4,8,9.8,84,function(){view=v[0];build();});})(vs[i],i);
 }
 /* CLIPS */
@@ -94,13 +94,13 @@ for(var s=0;s<8;s++){var o=S.slots[t][s],d=G.c[t][s],on=k.p===s,q=k.q===s;
 cls(d,'c'+(on?' play':'')+(q?' wait':''));
 var bg=!o?'#1c1c1f':'hsl('+HUES[t]+',55%,'+(on?48:o.x?14:25)+'%)';if(d._bg!==bg){d._bg=bg;d.style.backgroundColor=bg;}
 var n=o?o.n:'';if(d._n.textContent!==n)d._n.textContent=n;
-var v=o&&o.v!==undefined?['REAL','CASI','PAREC.','LIBRE'][o.v]||'':'';if(d._v.textContent!==v)d._v.textContent=v;d._v.style.display=v?'block':'none';}}
+var v=o&&o.v!==undefined?['REAL','NEAR','SIM.','FREE'][o.v]||'':'';if(d._v.textContent!==v)d._v.textContent=v;d._v.style.display=v?'block':'none';}}
 G.v.style.display=S.variant?'block':'none';label(G.v,S.variant||'');
 }
-/* TECLAS: las notas de la escala, iluminadas; la tónica, más */
+/* KEYS: the notes of the scale, lit; the tonic, brighter */
 var K=null;
 function inScale(n){return S.scale.indexOf(((n-S.tonic)%12+12)%12)>=0;}
-/* Sonido: primero los del teclado y detrás los 16 pads. */
+/* Sound: first the keyboard ones, then the 16 pads. */
 function names(){return S.tones.concat(S.pads);}
 function pickSound(){return snd>0&&names()[snd]?snd:0;}
 function play(n){var i=pickSound(),t=S.tones.length;send(i<t?{c:'tone',i:i,n:n}:{c:'note',p:i-t,n:n});}
@@ -108,9 +108,9 @@ function keyOf(p,n,c,x,w,y,h){var d=el(p,c,x,y,w,h);d._key=1;d._dn=function(){pl
 function buildKeys(){
 var p=$('main'),i,n,from=(oct+1)*12;
 K={sig:keySig()};
-btn(p,'− octava',.3,0,10,11,function(){oct=Math.max(0,oct-1);save('oct',oct);build();});
-btn(p,'+ octava',10.8,0,10,11,function(){oct=Math.min(7,oct+1);save('oct',oct);build();});
-var o=btn(p,'Solo escala',21.3,0,12,11,function(){only=only?0:1;save('only',only);build();});cls(o,'b'+(only?' on':''));
+btn(p,'− octave',.3,0,10,11,function(){oct=Math.max(0,oct-1);save('oct',oct);build();});
+btn(p,'+ octave',10.8,0,10,11,function(){oct=Math.min(7,oct+1);save('oct',oct);build();});
+var o=btn(p,'Scale only',21.3,0,12,11,function(){only=only?0:1;save('only',only);build();});cls(o,'b'+(only?' on':''));
 var l=el(p,'lab',34.5,2,20,9);l.textContent=NOTES[S.tonic]+' · '+S.scaleName;l.style.fontSize='15px';l.style.color='#37d070';
 btn(p,'◀',55,0,6,11,function(){sound(-1);});var s=el(p,'lab',61.5,2.5,31,9);s.style.textAlign='center';s.style.fontSize='15px';s.style.color='#eee';s.textContent=names()[pickSound()];
 btn(p,'▶',93.5,0,6,11,function(){sound(1);});
@@ -123,17 +123,17 @@ for(i=0;i<whites.length-1;i++)if(whites[i+1]-whites[i]===2)keyOf(p,whites[i]+1,'
 }
 function sound(d){var i=pickSound(),a=names(),k=a.length;do{i=(i+d+k)%k;}while(!a[i]);snd=i;save('snd',i);build();play((oct+2)*12+S.tonic);}
 function keySig(){return S.tonic+'|'+S.scale.join()+'|'+S.pads.join()+'|'+S.pitch.join();}
-/* PADS: el 1 abajo a la izquierda */
+/* PADS: 1 at the bottom left */
 var P=null;
 function buildPads(){P=[];for(var i=0;i<16;i++)(function(i){var d=el($('main'),'c',(i%4)*25+.4,(3-Math.floor(i/4))*25+.5,24.2,24);d.style.backgroundColor='hsl('+HUES[i%8]+',55%,32%)';d._n=el(d,'n');d._n.style.fontSize='16px';d._dn=function(){send({c:'hit',p:i});};P.push(d);})(i);}
 function drawPads(){for(var i=0;i<16;i++){var n=(i+1)+'  '+(S.pads[i]||'');if(P[i]._n.textContent!==n)P[i]._n.textContent=n;}}
-/* Mezcla: la línea A-B o la red */
+/* Mix: the A-B line or the net */
 var M={sig:''};
 function pos(e,x,y){var r=e.getBoundingClientRect();return [(x-r.left)/r.width,(y-r.top)/r.height];}
 function buildMix(){
 var p=$('mix');clear(p);M.auto=null;M.knob=null;
 var many=S.xf>=0||S.net;$('main').style.bottom=(S.net?154:many?64:4)+'px';p.style.height=(S.net?150:many?60:0)+'px';if(!many)return;
-M.auto=btn(p,'Solo',.5,8,9,S.net?40:84,function(){send({c:'auto'});});
+M.auto=btn(p,'Auto',.5,8,9,S.net?40:84,function(){send({c:'auto'});});
 var a=el(p,'',11,0,88,100);
 if(S.net){a.style.left='25%';a.style.width='50%';}
 var pt=function(d,x,y,r){d.style.left=(5+x*90)+'%';d.style.top=(S.net?14+y*72:50)+'%';d.style.width=d.style.height=(2*r)+'px';d.style.marginLeft=d.style.marginTop=(-r)+'px';d.style.lineHeight=(2*r)+'px';};
@@ -160,18 +160,18 @@ for(var v in T.v)cls(T.v[v],'b'+(v===view?' on':''));
 if(view==='clips')drawClips();else if(view==='pads')drawPads();else if(K.sig!==keySig()){build();return;}
 drawMix();
 }
-/* Código y conexión */
+/* Code and connection */
 function gate(m){$('gate').style.display=m===null?'none':'block';if(m!==null)$('msg').textContent=m;}
 function buildGate(){var p=$('pad'),ks=['1','2','3','4','5','6','7','8','9','','0','←'];
 for(var i=0;i<12;i++)if(ks[i])(function(k,i){var b=btn(p,k,(i%3)*33.5,Math.floor(i/3)*25,31,23,function(){if(k==='←')pin=pin.slice(0,-1);else if(pin.length<4)pin+=k;$('pin').textContent=pin;if(pin.length===4){tried=pin;pin='';send({c:'code',v:tried});}});b._t.style.cssText='font-size:20px;height:26px;margin-top:-12px';})(ks[i],i);}
 function connect(){
 var w=new WebSocket('ws://'+location.host+'/ws');ws=w;lastSeen=Date.now();
-w.onopen=function(){tried=load('code','');if(tried){send({c:'code',v:tried});}else gate('Escribe el código que sale en el Mac');};
+w.onopen=function(){tried=load('code','');if(tried){send({c:'code',v:tried});}else gate('Type the code shown on the Mac');};
 w.onmessage=function(e){lastSeen=Date.now();var m=JSON.parse(e.data);
-if(m.t==='no'){$('pin').textContent='';hello=false;gate(m.wait?'Demasiados intentos: espera medio minuto':'Ese no es. Escribe el código que sale en el Mac');}
+if(m.t==='no'){$('pin').textContent='';hello=false;gate(m.wait?'Too many tries: wait half a minute':'That\'s not it. Type the code shown on the Mac');}
 else if(m.t==='s'){S=m;if(!hello){hello=true;save('code',tried);gate(null);M.sig='';build();}else draw();}
 else if(m.t==='b'){beat=m.b;draw();}};
-w.onclose=function(){if(ws!==w)return;ws=null;hello=false;beat=-1;gate('Sin conexión con LoopGrid. Reintentando…');setTimeout(connect,1500);};
+w.onclose=function(){if(ws!==w)return;ws=null;hello=false;beat=-1;gate('No connection to LoopGrid. Retrying…');setTimeout(connect,1500);};
 }
 setInterval(function(){if(!ws||ws.readyState!==1)return;if(Date.now()-lastSeen>12000){ws.close();return;}if(hello)send({c:'ping'});else lastSeen=Date.now();},4000);
 top_();buildGate();connect();

@@ -1,157 +1,158 @@
 import LoopGridCore
 import LoopGridRemote
 
-/// Lo que dice el globo de ayuda (3 s con el ratón encima) de los controles que se identifican por su
-/// nombre: las filas de los paneles y las opciones de compartir, secuencias, generar y Mac + iPad.
+/// What the help bubble (3 s with the mouse over it) says for controls identified by their
+/// name: the panel rows and the options for share, sequences, generate and Mac + iPad.
 enum ControlHelp {
     static func text(_ id: String) -> String {
         if let t = fixed[id] { return t }
-        // Los numerados («share.sec.0», «seq.step.3»): por su familia.
+        // The numbered ones («share.sec.0», «seq.step.3»): by their family.
         if let dot = id.lastIndex(of: "."), let t = fixed[String(id[...dot])] { return t }
         return ""
     }
 
     static let fixed: [String: String] = [
-        // Menú de un clip
-        "slot.load": "Elige un fichero de audio y lo pone en esta casilla. También puedes arrastrarlo desde el Finder.",
-        "slot.scratch": "Abre este clip en la página SCRATCH, para moverlo como un disco.",
-        "slot.distinct": "Este clip es casi igual a otro de la columna: pone en su lugar uno distinto del mismo instrumento, de la canción o de tu librería.",
-        "slot.morph": "Pasa poco a poco de lo que suena en esta columna a este clip. Si se parecen poco, va por otro clip intermedio.",
-        "slot.morphBars": "Cuántos compases dura el fundido entre clips. Cada clic pasa al siguiente valor.",
-        "slot.seq": "Abre las secuencias de esta columna: varios clips que se lanzan solos, uno detrás de otro.",
-        "slot.degree-": "Baja el clip un grado dentro de la escala, para que siga afinado con lo demás.",
-        "slot.degree+": "Sube el clip un grado dentro de la escala, para que siga afinado con lo demás.",
-        "slot.degree0": "Devuelve el clip a su tono normal.",
-        "slot.scale": "La escala por la que suben y bajan los clips. Cada clic pasa a la siguiente.",
-        "slot.kind": "Loop: se repite y se ajusta al tempo. One-shot: suena una vez, tal cual. Automático: lo decide LoopGrid.",
-        "slot.autoPitch": "Encendido, LoopGrid cambia el tono del clip para que case con el de la sesión.",
-        "slot.finder": "Enseña en el Finder el fichero de audio de este clip.",
-        "slot.copy": "Copia lo que LoopGrid ha medido del clip (tempo, tono, notas…) como texto JSON.",
-        "slot.arm": "Prepara el clip para cortarlo en trozos y tocarlos en los pads. Luego, TROCEAR.",
-        "slot.mark": "Añade o quita este clip de SELEC, el grupo que se lanza y se para a la vez.",
-        "slot.clear": "Quita el clip de la casilla. El fichero de audio no se borra.",
-        "slot.rename": "Cambia el nombre de esta columna.",
-        "slot.sort": "Ordena esta columna de menos a más intensidad: arriba lo suave y con pocas notas; abajo, lo fuerte y lleno.",
-        "slot.variant": "Cambia entre el sonido real de la canción y sus clones, uno detrás de otro. Si suena, entra en el mismo punto.",
-        "tablet.on": "Enciende o apaga el mando por wifi. Apagado, nadie puede conectarse.",
-        "tablet.copy": "Copia la dirección que hay que abrir en la tableta.",
-        "tablet.code": "Cambia el código. Las tabletas conectadas se van y hay que escribir el nuevo.",
-        // Manual y ajustes
-        "manual.back": "Vuelve a la página en la que estabas.",
-        "manual.file": "Enseña en el Finder el fichero del manual, en Markdown.",
-        "slot.listen": "Suena solo en los auriculares, a compás, sin tocar lo que suena por los altavoces. Otra vez: parar.",
-        "out.main": "Por dónde sale lo principal. De serie, la salida que tenga puesta el Mac. La tecla pasa a la siguiente.",
-        "out.phones": "Por dónde sale lo que mandes a los auriculares. De serie, la misma que lo principal. La tecla pasa a la siguiente.",
-        "out.vol-": "Baja el volumen de los auriculares; los altavoces no cambian.",
-        "out.vol+": "Sube el volumen de los auriculares; los altavoces no cambian.",
-        "out.align": "El Bluetooth llega tarde: con esto, los altavoces lo esperan y todo cuadra. Para tocar los pads, mejor apagado.",
-        "out.trim-": "Los altavoces esperan 5 ms menos. Púlsalo si los altavoces se oyen después que los auriculares.",
-        "out.trim+": "Los altavoces esperan 5 ms más. Púlsalo si los altavoces se oyen antes que los auriculares.",
-        "out.track.": "Manda esta columna a los auriculares, y deja de salir por los altavoces. Otra vez: vuelve.",
-        "out.none": "Para el clip suelto y devuelve todas las columnas a los altavoces.",
-        "set.help": "Enciende o apaga estos globos (también con ⇧º).",
-        "set.delay-": "El globo sale antes: menos segundos con el ratón quieto.",
-        "set.delay+": "El globo tarda más: más segundos con el ratón quieto, hasta 30.",
-        "set.text-": "Letra más pequeña en toda la ventana (⌘−).",
-        "set.text+": "Letra más grande en toda la ventana (⌘+).",
-        "set.hints": "Muestra u oculta la tecla pintada en cada control (también con º).",
-        "set.sort": "Encendido, cada columna va siempre de menos a más intensidad: arriba lo suave, abajo lo fuerte y lleno.",
-        // Compartir
-        "share.sec.": "Cuánto se comparte: los últimos segundos que han sonado.",
-        "share.square": "El vídeo sale cuadrado, para publicaciones.",
-        "share.vertical": "El vídeo sale vertical, para historias y reels.",
-        "share.title": "Escribe el nombre del tema dentro del vídeo.",
-        "share.video": "Hace un vídeo con lo que acaba de sonar y abre el menú de compartir del Mac.",
-        "share.audio": "Guarda solo el audio de lo que acaba de sonar y abre el menú de compartir del Mac.",
-        "share.folder": "Abre la carpeta donde se guardan los trozos compartidos.",
-        "share.link.video": "Sube el vídeo a tu servidor y copia un enlace para enviarlo. Dura 30 días.",
-        "share.link.audio": "Sube el audio a tu servidor y copia un enlace para enviarlo. Dura 30 días.",
-        "share.link.copy": "Vuelve a copiar el último enlace.",
-        "share.link.open": "Abre el último enlace en el navegador, para ver lo que verán los demás.",
-        "share.link.remove": "Borra del servidor lo del último enlace: deja de funcionar para todo el mundo.",
-        // Secuencias
-        "seq.back": "Quita la última escena que has añadido a la secuencia.",
-        "seq.play": "Lanza los clips de la columna en ese orden y vuelve a empezar al acabar.",
-        "seq.save": "Guarda la secuencia encima de la columna, para tocarla con un clic. Si ya está guardada, la quita.",
-        "seq.bars": "Cuánto suena cada clip antes de pasar al siguiente. Cada clic cambia el valor.",
-        "seq.fav.": "Secuencia guardada por ti. Clic: tocarla, o dejarla si ya suena.",
-        "seq.sug.": "Secuencia propuesta por LoopGrid: los pasos entre clips que mejor encajan. Clic: tocarla o dejarla.",
-        // Generar
-        "gen.min-": "Baja la nota mínima: salen más combinaciones, aunque encajen peor.",
-        "gen.min+": "Sube la nota mínima: salen solo las que mejor encajan.",
-        "gen.routes": "Busca los mejores recorridos entre paisajes: una subida, un arco y una bajada de energía.",
-        "gen.bars": "Cuántos compases dura cada paso del camino. Cada clic cambia el valor.",
-        "gen.stop": "Para el camino. Lo que suena sigue sonando.",
-        "gen.route.": "Toca este camino: va de un paisaje al siguiente fundiéndolos.",
+        // Menu of a clip
+        "slot.load": "Choose an audio file and put it in this cell. You can also drag it from the Finder.",
+        "slot.scratch": "Opens this clip on the SCRATCH page, to move it like a record.",
+        "slot.distinct": "This clip is a near duplicate of another one in the column: replaces it with a different one of the same instrument, from the song or your library.",
+        "slot.morph": "Moves gradually from what's playing in this column to this clip. If they are not very alike, it goes through another clip in between.",
+        "slot.morphBars": "How many bars the fade between clips lasts. Each click moves to the next value.",
+        "slot.seq": "Opens this column's sequences: several clips that launch by themselves, one after another.",
+        "slot.degree-": "Moves the clip down one scale degree, so it stays in tune with the rest.",
+        "slot.degree+": "Moves the clip up one scale degree, so it stays in tune with the rest.",
+        "slot.degree0": "Returns the clip to its normal pitch.",
+        "slot.scale": "The scale the clips move up and down along. Each click moves to the next one.",
+        "slot.kind": "Loop: repeats and follows the tempo. One-shot: plays once, as is. Automatic: LoopGrid decides.",
+        "slot.autoPitch": "When on, LoopGrid changes the clip's pitch to match the session's key.",
+        "slot.finder": "Shows this clip's audio file in the Finder.",
+        "slot.copy": "Copies what LoopGrid has measured in the clip (tempo, key, notes…) as JSON text.",
+        "slot.arm": "Gets the clip ready to be cut into slices and played on the pads. Then, SLICE.",
+        "slot.mark": "Adds or removes this clip from SELECT, the group that launches and stops together.",
+        "slot.clear": "Removes the clip from the cell. The audio file is not deleted.",
+        "slot.rename": "Changes this column's name.",
+        "slot.sort": "Sorts this column from less to more intensity: soft clips with few notes at the top; loud, full ones at the bottom.",
+        "slot.clone": "Makes three clones of this drum or bass clip: copies played again by the computer, from nearly the same to quite different. It takes 10 to 30 seconds and what is playing goes on.",
+        "slot.variant": "Switches between the song's real sound and its clones, one after another. If it is playing, it comes in at the same point.",
+        "tablet.on": "Turns the Wi-Fi controller on or off. When off, nobody can connect.",
+        "tablet.copy": "Copies the address to open on the tablet.",
+        "tablet.code": "Changes the code. Connected tablets are dropped and must enter the new one.",
+        // Manual and settings
+        "manual.back": "Goes back to the page you were on.",
+        "manual.file": "Shows the manual's Markdown file in the Finder.",
+        "slot.listen": "Plays only in the headphones, in time, without touching what the speakers play. Again: stop.",
+        "out.main": "Where the main sound comes out. By default, the output set on the Mac. The key moves to the next one.",
+        "out.phones": "Where what you send to the headphones comes out. By default, the same as the main sound. The key moves to the next one.",
+        "out.vol-": "Turns the headphones down; the speakers don't change.",
+        "out.vol+": "Turns the headphones up; the speakers don't change.",
+        "out.align": "Bluetooth arrives late: with this on, the speakers wait for it and everything lines up. For playing the pads, better off.",
+        "out.trim-": "The speakers wait 5 ms less. Press it if you hear the speakers after the headphones.",
+        "out.trim+": "The speakers wait 5 ms more. Press it if you hear the speakers before the headphones.",
+        "out.track.": "Sends this column to the headphones and out of the speakers. Again: back.",
+        "out.none": "Stops the single clip and returns all columns to the speakers.",
+        "set.help": "Turns these bubbles on or off (also with ⇧º).",
+        "set.delay-": "The bubble comes out sooner: fewer seconds with the mouse still.",
+        "set.delay+": "The bubble takes longer: more seconds with the mouse still, up to 30.",
+        "set.text-": "Smaller text in the whole window (⌘−).",
+        "set.text+": "Larger text in the whole window (⌘+).",
+        "set.hints": "Shows or hides the key drawn on each control (also with º).",
+        "set.sort": "When on, each column always goes from less to more intensity: soft at the top, loud and full at the bottom.",
+        // Sharing
+        "share.sec.": "How much is shared: the last seconds that have played.",
+        "share.square": "The video comes out square, for posts.",
+        "share.vertical": "The video comes out vertical, for stories and reels.",
+        "share.title": "Writes the song's name inside the video.",
+        "share.video": "Makes a video of what has just played and opens the Mac's share menu.",
+        "share.audio": "Saves only the audio of what has just played and opens the Mac's share menu.",
+        "share.folder": "Opens the folder where shared recordings are saved.",
+        "share.link.video": "Uploads the video to your server and copies a link to send. It lasts 30 days.",
+        "share.link.audio": "Uploads the audio to your server and copies a link to send. It lasts 30 days.",
+        "share.link.copy": "Copies the last link again.",
+        "share.link.open": "Opens the last link in the browser, to see what others will see.",
+        "share.link.remove": "Deletes the last link's content from the server: it stops working for everyone.",
+        // Sequences
+        "seq.back": "Removes the last scene you added to the sequence.",
+        "seq.play": "Launches the column's clips in that order and starts over at the end.",
+        "seq.save": "Saves the sequence above the column, to play it with one click. If it is already saved, removes it.",
+        "seq.bars": "How long each clip plays before moving to the next. Each click changes the value.",
+        "seq.fav.": "Sequence you saved. Click: play it, or leave it if it is already playing.",
+        "seq.sug.": "Sequence suggested by LoopGrid: the steps between clips that fit best. Click: play it or leave it.",
+        // Generating
+        "gen.min-": "Lowers the minimum score: more combinations come out, even if they fit less well.",
+        "gen.min+": "Raises the minimum score: only the best-fitting ones come out.",
+        "gen.routes": "Finds the best routes between landscapes: an energy build, an arc and a breakdown.",
+        "gen.bars": "How many bars each step of the route lasts. Each click changes the value.",
+        "gen.stop": "Stops the route. What's playing keeps playing.",
+        "gen.route.": "Plays this route: goes from one landscape to the next, fading between them.",
         // Mac + iPad
-        "link.auto": "LoopGrid decide qué maneja el Launch Control: el iPad si está por cable con un tema abierto y el Mac no suena; si no, este Mac.",
-        "link.mac": "El Launch Control maneja siempre este Mac.",
-        "link.pad": "El Launch Control maneja siempre el iPad.",
-        "link.visible": "El Launch Control maneja el plato que tengas a la vista.",
-        "link.a": "El Launch Control maneja siempre el plato A.",
-        "link.b": "El Launch Control maneja siempre el plato B.",
-        "link.theirs": "Empieza a tocar a la vez con el iPad, usando el tema que tiene abierto el iPad.",
-        "link.mine": "Empieza a tocar a la vez con el iPad, usando el tema que tiene abierto este Mac.",
-        "link.soundPad": "El sonido sale por el iPad.",
-        "link.soundMac": "El sonido sale por este Mac.",
-        "link.stop": "Cada aparato vuelve a ir por su cuenta.",
+        "link.auto": "LoopGrid decides what the Launch Control controls: the iPad if it is connected by cable with a song open and the Mac isn't playing; otherwise, this Mac.",
+        "link.mac": "The Launch Control always controls this Mac.",
+        "link.pad": "The Launch Control always controls the iPad.",
+        "link.visible": "The Launch Control controls whichever deck you have in view.",
+        "link.a": "The Launch Control always controls deck A.",
+        "link.b": "The Launch Control always controls deck B.",
+        "link.theirs": "Starts playing together with the iPad, using the song open on the iPad.",
+        "link.mine": "Starts playing together with the iPad, using the song open on this Mac.",
+        "link.soundPad": "The sound comes out of the iPad.",
+        "link.soundMac": "The sound comes out of this Mac.",
+        "link.stop": "Each device goes its own way again.",
     ]
 
     static func session(_ a: KeyboardMap.Action) -> String {
         switch a {
-        case .sessionNew: return "Empieza una sesión vacía. Si hay cambios sin guardar, pregunta antes."
-        case .sessionOpen: return "Abre una sesión desde cualquier carpeta."
-        case .sessionSave: return "Guarda la sesión: clips, volúmenes, efectos, tempo y tono."
-        case .sessionSaveAs: return "Guarda una copia con otro nombre. La de antes se queda como estaba."
-        case .sessionSort: return "Ordena una vez todas las columnas de menos a más intensidad: arriba lo suave, abajo lo fuerte y lleno."
-        case .sessionAutoSort: return "Mantiene siempre las columnas de menos a más intensidad: arriba lo suave, abajo lo fuerte y las vacías al final. Se guarda con la sesión."
-        case .sessionFolder: return "Abre en el Finder la carpeta donde están tus sesiones."
-        case .sessionExport: return "Crea un proyecto de Ableton Live con todos los clips de la parrilla."
-        case .ui("export.sounding"): return "Crea un proyecto de Ableton Live solo con los clips que suenan ahora."
+        case .sessionNew: return "Starts an empty session. If there are unsaved changes, asks first."
+        case .sessionOpen: return "Opens a session from any folder."
+        case .sessionSave: return "Saves the session: clips, volumes, effects, tempo and key."
+        case .sessionSaveAs: return "Saves a copy under another name. The previous one stays as it was."
+        case .sessionSort: return "Sorts all columns once from less to more intensity: soft at the top, loud and full at the bottom."
+        case .sessionAutoSort: return "Always keeps the columns from less to more intensity: soft at the top, loud at the bottom and empty cells last. Saved with the session."
+        case .sessionFolder: return "Opens the folder with your sessions in the Finder."
+        case .sessionExport: return "Creates an Ableton Live project with all the clips in the grid."
+        case .ui("export.sounding"): return "Creates an Ableton Live project with only the clips playing now."
         default: return ""
         }
     }
 
     static func effect(_ k: EffectKind) -> String {
         switch k {
-        case .none: return "Quita el efecto de este hueco."
-        case .filter: return "Filtro: quita los agudos; cuanto más mando, más apagado suena."
-        case .delay: return "Delay: ecos al compás que van de un lado a otro."
-        case .reverb: return "Reverb: suena como dentro de una sala; con más mando, más lejos."
-        case .distortion: return "Distorsión: ensucia el sonido y le da más fuerza."
-        case .chorus: return "Chorus: ensancha el sonido, como si lo tocaran varios a la vez."
-        case .highpass: return "Filtro HP: quita los graves; sirve para dejar sitio al bajo o preparar una subida."
-        case .phaser: return "Phaser: un barrido suave que va y viene."
-        case .flanger: return "Flanger: un barrido metálico, como un avión que pasa."
-        case .tremolo: return "Trémolo: el volumen sube y baja al compás."
-        case .autopan: return "Autopan: el sonido va de izquierda a derecha al compás."
-        case .gate: return "Gate: corta el sonido a trozos cortos, al compás."
-        case .bitcrusher: return "Bitcrusher: sonido digital roto, como de consola antigua."
-        case .compressor: return "Compresor: iguala lo flojo y lo fuerte; suena más lleno."
-        case .ringmod: return "Ring mod: sonido metálico, de campana o robot."
-        case .width: return "Ancho: abre el sonido hacia los lados."
+        case .none: return "Removes the effect from this slot."
+        case .filter: return "Filter: removes the highs; the higher the knob, the duller it sounds."
+        case .delay: return "Delay: echoes in time that go from side to side."
+        case .reverb: return "Reverb: sounds like inside a room; the higher the knob, the farther away."
+        case .distortion: return "Distortion: dirties the sound and gives it more power."
+        case .chorus: return "Chorus: widens the sound, as if several people were playing it at once."
+        case .highpass: return "HP filter: removes the lows; useful to make room for the bass or prepare a build."
+        case .phaser: return "Phaser: a soft sweep that comes and goes."
+        case .flanger: return "Flanger: a metallic sweep, like a plane flying by."
+        case .tremolo: return "Tremolo: the volume goes up and down in time."
+        case .autopan: return "Autopan: the sound goes from left to right in time."
+        case .gate: return "Gate: cuts the sound into short pieces, in time."
+        case .bitcrusher: return "Bitcrusher: broken digital sound, like an old game console."
+        case .compressor: return "Compressor: evens out quiet and loud; sounds fuller."
+        case .ringmod: return "Ring mod: metallic sound, like a bell or a robot."
+        case .width: return "Width: opens the sound out to the sides."
         }
     }
 
     static func quantum(_ q: Double) -> String {
         switch q {
-        case 0: return "Lo que lances entra al momento, sin esperar."
-        case 1: return "Lo que lances entra en el siguiente tiempo del compás."
-        case 2: return "Lo que lances entra en el siguiente medio compás."
-        case 4: return "Lo que lances entra al empezar el siguiente compás."
-        default: return "Lo que lances espera al siguiente grupo de \(Int(q / 4)) compases."
+        case 0: return "Whatever you launch comes in right away, without waiting."
+        case 1: return "Whatever you launch comes in on the next beat of the bar."
+        case 2: return "Whatever you launch comes in on the next half bar."
+        case 4: return "Whatever you launch comes in at the start of the next bar."
+        default: return "Whatever you launch waits for the next group of \(Int(q / 4)) bars."
         }
     }
 
     static func page(_ p: AppModel.Page) -> String {
         switch p {
-        case .clips: return "CLIPS: la parrilla. Cada columna es una pista y cada casilla, un loop; en cada pista suena uno a la vez."
-        case .pads: return "PADS: toca la batería con el ratón o el teclado, graba patrones y aprende con lecciones."
-        case .scratch: return "SCRATCH: arrastra un clip que suena como si fuera un disco."
-        case .scapes: return "PAISAJES: combinaciones de clips listas para sonar con un clic: las que trae hechas cada canción, las que ya has tocado y otras nuevas."
-        case .news: return "NOVEDADES: lo que trae cada versión, con casillas para tachar lo que ya has probado."
-        case .manual: return "MANUAL: el libro del programa, con todo explicado despacio. Los globos de ayuda llevan a su apartado."
-        case .wiring: return "CONEXIONES: un mapa de lo que hay conectado a este Mac, por dónde va, con qué versión y cuánto tarda."
+        case .clips: return "CLIPS: the grid. Each column is a track and each cell, a loop; each track plays one at a time."
+        case .pads: return "PADS: play the drums with the mouse or the keyboard, record patterns and learn with lessons."
+        case .scratch: return "SCRATCH: drag a clip that's playing as if it were a record."
+        case .scapes: return "LANDSCAPES: combinations of clips ready to play with one click: the ones each song brings, the ones you have already played and new ones."
+        case .news: return "WHAT'S NEW: what each version brings, with boxes to tick off what you have already tried."
+        case .manual: return "MANUAL: the program's book, with everything explained slowly. The help bubbles lead to their section."
+        case .wiring: return "CONNECTIONS: a map of what's connected to this Mac, how it's connected, with which version and how long it takes."
         }
     }
 }

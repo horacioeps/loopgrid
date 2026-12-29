@@ -1,8 +1,8 @@
 import LoopGridRemote
 import SwiftUI
 
-/// Subpestaña NOVEDADES: cada versión y lo que trae, en una línea por cosa, con su casilla. Un clic en el
-/// texto lo despliega entero.
+/// WHAT'S NEW subtab: each version and what it brings, one line per item, with its checkbox. A click on the
+/// text expands it in full.
 public struct NewsPage: View {
     @ObservedObject var news: NewsStore
     let version: String
@@ -18,27 +18,27 @@ public struct NewsPage: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: s(10)) {
             HStack(spacing: s(12)) {
-                Text("Novedades").font(.lg(size: 15, weight: .semibold))
-                Text("esta es la \(version)").font(.lg(size: 12)).foregroundColor(.secondary)
+                Text("What's new").font(.lg(size: 15, weight: .semibold))
+                Text("this is \(version)").font(.lg(size: 12)).foregroundColor(.secondary)
                 Spacer(minLength: 0)
-                Text(news.pending == 0 ? "todo probado" : "\(news.pending) sin probar").font(.lg(size: 12).monospacedDigit()).foregroundColor(.secondary)
+                Text(news.pending == 0 ? "all tried" : "\(news.pending) not tried").font(.lg(size: 12).monospacedDigit()).foregroundColor(.secondary)
                 Button { news.onlyPending.toggle() } label: {
                     HStack(spacing: s(5)) {
                         Image(systemName: news.onlyPending ? "checkmark.square.fill" : "square")
-                        Text("Solo lo que falta por probar")
+                        Text("Only what is left to try")
                         LGKeyHint("news.filter")
                     }
                     .font(.lg(size: 12))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .lgHelp("Esconde lo que ya has marcado como probado.")
+                .lgHelp("Hides what you have already marked as tried.")
             }
             HStack(spacing: s(5)) {
                 LGKeyHint("news.up")
                 LGKeyHint("news.down")
                 LGKeyHint("news.tick")
-                Text("Marca la casilla de lo que ya hayas probado. Un clic en el texto lo enseña entero.").font(.lg(size: 11)).foregroundColor(.secondary)
+                Text("Tick the box of whatever you have already tried. Clicking the text shows it in full.").font(.lg(size: 11)).foregroundColor(.secondary)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -48,7 +48,7 @@ public struct NewsPage: View {
                             ForEach(v.items) { row($0) }
                         }
                         if news.visible.isEmpty {
-                            Text("Todo probado. Lo de la próxima versión saldrá aquí.").font(.lg(size: 13)).foregroundColor(.secondary).padding(.vertical, s(20))
+                            Text("All tried. The next version's changes will show up here.").font(.lg(size: 13)).foregroundColor(.secondary).padding(.vertical, s(20))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,9 +66,9 @@ public struct NewsPage: View {
             Text(v.id).font(.lg(size: 12, weight: .semibold))
             Text(v.date).font(.lg(size: 11)).foregroundColor(.secondary)
             Text("\(done)/\(all.count)").font(.lg(size: 11).monospacedDigit()).foregroundColor(done == all.count ? PadsColor.green : .secondary)
-            Button(done == all.count ? "Desmarcar todo" : "Marcar todo") { news.toggle(version: v) }
+            Button(done == all.count ? "Untick all" : "Tick all") { news.toggle(version: v) }
                 .buttonStyle(.plain).font(.lg(size: 11)).foregroundColor(.secondary)
-                .lgHelp("Marca o desmarca de una vez todo lo de esta versión.")
+                .lgHelp("Ticks or unticks everything in this version at once.")
         }
         .padding(.top, s(10))
     }
@@ -81,8 +81,8 @@ public struct NewsPage: View {
                     .foregroundColor(done ? PadsColor.green : .secondary).frame(width: s(20), height: s(20)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(done ? "Probado" : "Sin probar")
-            .lgHelp(done ? "Probado: clic para quitar la marca" : "Marcar como probado")
+            .accessibilityLabel(done ? "Tried" : "Not tried")
+            .lgHelp(done ? "Tried: click to remove the mark" : "Mark as tried")
             (i.title.map { Text($0).fontWeight(.semibold) + Text("  ") + Text(i.detail).foregroundColor(.secondary) } ?? Text(i.text))
                 .font(.lg(size: 12))
                 .strikethrough(done, color: .secondary)

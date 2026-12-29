@@ -1,17 +1,17 @@
 import Foundation
 
 public struct TempoEstimate: Codable, Sendable {
-    /// Tempo final. En un loop recortado sale de la duración, así que es exacto.
+    /// Final tempo. For a trimmed loop it comes from the duration, so it is exact.
     public var bpm: Double
-    /// Lo que dice la autocorrelación sola, sin mirar la duración. Sirve para comprobar.
+    /// What autocorrelation alone says, ignoring duration. Useful for checking.
     public var freeBpm: Double
-    /// Duración del loop en tiempos (negras). nil si no es un loop.
+    /// Loop length in beats (quarter notes). nil if it is not a loop.
     public var beats: Int?
-    /// "duration-snap" si el tempo sale de la duración del loop, "acf" si no cuadraba.
+    /// "duration-snap" if the tempo comes from the loop duration, "acf" if it did not fit.
     public var method: String
     /// 0...1
     public var confidence: Double
-    /// Los mejores candidatos, para las trazas.
+    /// The best candidates, for the traces.
     public var candidates: [Candidate]
 
     public struct Candidate: Codable, Sendable {
@@ -20,19 +20,19 @@ public struct TempoEstimate: Codable, Sendable {
     }
 }
 
-/// Tempo por flujo espectral + autocorrelación, con la duración del loop como pista fuerte.
+/// Tempo by spectral flux + autocorrelation, with the loop duration as a strong hint.
 ///
-/// Un loop bien cortado dura un número entero de tiempos, así que su tempo es
-/// 60·n/duración para algún n. La autocorrelación solo hace falta para elegir n
-/// (sobre todo para no equivocarse de octava: 60, 120 o 240).
+/// A well cut loop lasts a whole number of beats, so its tempo is
+/// 60·n/duration for some n. Autocorrelation is only needed to choose n
+/// (above all to avoid getting the octave wrong: 60, 120 or 240).
 public enum TempoDetector {
     public struct Params: Sendable {
         public var minBpm = 60.0
         public var maxBpm = 200.0
-        /// Centro del prior de octava y su anchura en octavas.
+        /// Center of the octave prior and its width in octaves.
         public var priorCenter = 118.0
         public var priorWidth = 0.9
-        /// Cuánto puede perder un candidato de duración frente al mejor libre y seguir ganando.
+        /// How much a duration candidate may lose to the best free one and still win.
         public var snapScoreRatio = 0.80
         public init() {}
     }
@@ -40,7 +40,7 @@ public enum TempoDetector {
     public static let fftSize = 1024
     public static let hop = 256
 
-    /// Envolvente de ataques: flujo espectral con compresión logarítmica, sin la media local.
+    /// Onset envelope: spectral flux with logarithmic compression, minus the local mean.
     public static func onsetEnvelope(_ mono: [Float], sampleRate: Double, fftSize: Int = fftSize,
                                      hop: Int = hop) -> (env: [Double], frameRate: Double) {
         let fft = RealFFT(size: fftSize)
@@ -62,7 +62,7 @@ public enum TempoDetector {
             env[f] = Double(flux)
         }
         let frameRate = sampleRate / Double(hop)
-        // Quitar la media local (≈0.4 s) deja solo los picos de ataque.
+        // Removing the local mean (≈0.4 s) leaves only the onset peaks.
         let w = max(1, Int(0.2 * frameRate))
         var out = [Double](repeating: 0, count: frames)
         var acc = 0.0
@@ -75,7 +75,7 @@ public enum TempoDetector {
         return (out, frameRate)
     }
 
-    /// Autocorrelación normalizada (r[0] = 1). Circular si el material es un loop.
+    /// Normalized autocorrelation (r[0] = 1). Circular if the material is a loop.
     static func autocorrelation(_ env: [Double], maxLag: Int, circular: Bool) -> [Double] {
         let n = env.count
         let mean = env.reduce(0, +) / Double(max(n, 1))
@@ -128,7 +128,7 @@ public enum TempoDetector {
             return exp(-0.5 * z * z)
         }
 
-        // Barrido libre.
+        // Free sweep.
         var grid: [(bpm: Double, s: Double)] = []
         var b = params.minBpm
         while b <= params.maxBpm {
@@ -151,7 +151,7 @@ public enum TempoDetector {
                                  confidence: freeConfidence, candidates: candidates)
         }
 
-        // Candidatos que hacen que el loop dure un número entero de tiempos.
+        // Candidates that make the loop last a whole number of beats.
         var snapped: (n: Int, bpm: Double, s: Double)?
         for n in 1...512 {
             let bpm = 60 * Double(n) / duration
@@ -170,8 +170,8 @@ public enum TempoDetector {
             }
         }
 
-        // No cuadra con la duración (cola de reverb, loop mal cortado): tempo libre y
-        // longitud redondeada hacia abajo a tiempos enteros.
+        // Does not fit the duration (reverb tail, badly cut loop): free tempo and
+        // length rounded down to whole beats.
         let beats = max(1, Int((duration * best.bpm / 60 + 0.1).rounded(.down)))
         return TempoEstimate(bpm: best.bpm, freeBpm: best.bpm, beats: beats, method: "acf",
                              confidence: freeConfidence, candidates: candidates)

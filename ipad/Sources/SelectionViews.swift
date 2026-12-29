@@ -1,21 +1,21 @@
 import LoopGridRemote
 import SwiftUI
 
-/// SELEC en el iPad: con el botón encendido, tocar casillas las marca (una por pista) y el panel
-/// que sale en lugar del mezclador actúa sobre todas a la vez: lanzar, parar, VARIAR (mantener),
-/// FIJA, el modo y tamaño de STUTTER y dos efectos (con su Pad 2D).
+/// SELECT on the iPad: with the button on, tapping cells marks them (one per track) and the panel
+/// shown in place of the mixer acts on all at once: launch, stop, VARY (hold),
+/// HOLD, the STUTTER mode and size and two effects (with their 2D Pad).
 extension PadModel {
     func toggleSelect(track: Int, scene: Int) {
         group(selection.toggle(track: track, scene: scene))
     }
 
-    /// Cada orden va en un solo mensaje: todas las casillas a la vez.
+    /// Each command goes in a single message: all cells at once.
     func group(_ commands: [GroupCommand]) {
         for c in commands { send(.group(c)) }
     }
 }
 
-/// Botón SELEC de la barra de arriba, junto a STUTTER.
+/// SELECT button in the top bar, next to STUTTER.
 struct SelectButton: View {
     @ObservedObject var model: PadModel
     var width: CGFloat = 74
@@ -23,7 +23,7 @@ struct SelectButton: View {
     var body: some View {
         let on = model.selectMode
         TouchButton { model.selectMode.toggle() } label: {
-            Text(model.selection.isEmpty ? "SELEC" : "SELEC \(model.selection.count)")
+            Text(model.selection.isEmpty ? "SELECT" : "SELECT \(model.selection.count)")
                 .font(.lg(size: 12, weight: .heavy)).lgFit(min: 0.7)
                 .frame(width: width, height: 40)
                 .background(on ? Color.lgInk : PadColor.panel)
@@ -33,7 +33,7 @@ struct SelectButton: View {
     }
 }
 
-/// Marca de casilla elegida.
+/// Selected cell mark.
 struct SelectedPadMark: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -47,8 +47,8 @@ struct SelectedPadMark: View {
     }
 }
 
-/// El panel de SELEC, del alto del mezclador. Sin menús en lo que se toca con VARIAR pulsado:
-/// un menú cancelaría el dedo que la mantiene.
+/// The SELECT panel, as tall as the mixer. No menus in what is touched with VARY pressed:
+/// a menu would cancel the finger holding it.
 struct SelectionPanel: View {
     @ObservedObject var model: PadModel
     let state: RemoteState
@@ -57,25 +57,25 @@ struct SelectionPanel: View {
         let sel = model.selection
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 6) {
-                Text(sel.isEmpty ? "Toca casillas" : "\(sel.count) \(sel.count == 1 ? "clip" : "clips")")
+                Text(sel.isEmpty ? "Tap cells" : "\(sel.count) \(sel.count == 1 ? "clip" : "clips")")
                     .font(.lg(size: 13, weight: .semibold)).lgFit().foregroundColor(PadColor.secondary)
                     .frame(height: 22)
-                button("LANZAR", icon: "play.fill") { model.group(model.selection.launch()) }
-                button("PARAR", icon: "stop.fill") { model.group(model.selection.stop()) }
-                button("LIMPIAR", icon: "xmark") { model.group(model.selection.clear()) }
+                button("LAUNCH", icon: "play.fill") { model.group(model.selection.launch()) }
+                button("STOP", icon: "stop.fill") { model.group(model.selection.stop()) }
+                button("CLEAR", icon: "xmark") { model.group(model.selection.clear()) }
             }
             .frame(width: 118)
 
             VStack(spacing: 6) {
                 HoldButton(hold: { model.group(model.selection.hold($0)) }) {
-                    Text("VARIAR").font(.lg(size: 17, weight: .heavy)).lgFit()
+                    Text("VARY").font(.lg(size: 17, weight: .heavy)).lgFit()
                         .frame(width: 128, height: 112)
                         .background(sel.active ? PadColor.queued : PadColor.panel)
                         .foregroundColor(sel.active ? .black : PadColor.text)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 TouchButton { model.group(model.selection.setLatched(!model.selection.latched)) } label: {
-                    Label("FIJA", systemImage: sel.latched ? "lock.fill" : "lock.open")
+                    Label("HOLD", systemImage: sel.latched ? "lock.fill" : "lock.open")
                         .font(.lg(size: 14, weight: .bold))
                         .frame(width: 128, height: 44)
                         .background(sel.latched ? PadColor.queued : PadColor.panel)
@@ -84,7 +84,7 @@ struct SelectionPanel: View {
                 }
             }
 
-            // Qué variación y de qué tamaño: los mismos de STUTTER.
+            // Which variation and what size: the same as STUTTER's.
             VStack(alignment: .leading, spacing: 4) {
                 let current = state.performMode ?? 0
                 ForEach(0..<3, id: \.self) { row in
@@ -104,7 +104,7 @@ struct SelectionPanel: View {
                 }
             }
 
-            // Dos efectos para todas las pistas marcadas, con su mando; y el Pad 2D que mueve los dos.
+            // Two effects for all marked tracks, with their knob; and the 2D Pad that moves both.
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(0..<2, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 4) {
@@ -139,6 +139,7 @@ struct SelectionPanel: View {
                 .frame(width: 168, height: 168)
                 .disabled(sel.isEmpty)
                 .opacity(sel.isEmpty ? 0.5 : 1)
+            if state.phones != nil { ClipColumn(model: model, state: state) }
             Spacer(minLength: 0)
         }
         .padding(.top, 4)
@@ -164,7 +165,7 @@ struct SelectionPanel: View {
     }
 }
 
-/// Pad 2D del grupo: X mueve el primer efecto y Y el segundo, en todas las pistas marcadas.
+/// Group 2D Pad: X moves the first effect and Y the second, on all marked tracks.
 struct GroupXYPad: View {
     @ObservedObject var model: PadModel
     @State private var lastSent = Date.distantPast
@@ -191,7 +192,7 @@ struct GroupXYPad: View {
         }
     }
 
-    /// Como mucho 30 veces por segundo por la red; el último valor siempre llega.
+    /// At most 30 times a second over the network; the last value always arrives.
     private func move(_ p: CGPoint, size: CGSize, force: Bool) {
         let x = Double(min(1, max(0, p.x / size.width))), y = Double(min(1, max(0, 1 - p.y / size.height)))
         let cx = model.selection.setAmount(0, x), cy = model.selection.setAmount(1, y)
@@ -202,12 +203,12 @@ struct GroupXYPad: View {
 }
 
 extension AutoTest {
-    /// SELEC: tres casillas de pistas distintas, lanzadas juntas, variadas, con efecto y paradas.
+    /// SELECT: three cells on different tracks, launched together, varied, with effect and stopped.
     static func selectSteps(_ model: PadModel) -> [(String, () -> Void, (RemoteState) -> Bool)] {
         final class Box { var cells: [GroupCommand.Cell] = [] }
         let box = Box()
         return [
-            ("SELEC: marcar y lanzar juntas", {
+            ("SELECT: mark and launch together", {
                 model.selectMode = true
                 _ = model.selection.clear()
                 let s = model.state
@@ -217,14 +218,14 @@ extension AutoTest {
                 for c in box.cells { model.toggleSelect(track: c.track, scene: c.scene) }
                 model.group(model.selection.launch())
             }, { s in !box.cells.isEmpty && s.playing && box.cells.allSatisfy { s.tracks[$0.track].playingSlot == $0.scene } }),
-            ("SELEC: variación fija y quitarla", {
+            ("SELECT: latched variation and removing it", {
                 model.group(model.selection.setLatched(true))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.group(model.selection.setLatched(false)) }
             }, { _ in !model.selection.active }),
-            ("SELEC: filtro de grupo al 50 %", { model.group(model.selection.setAmount(0, 0.5)) }, { s in
+            ("SELECT: group filter at 50%", { model.group(model.selection.setAmount(0, 0.5)) }, { s in
                 box.cells.allSatisfy { c in s.effects?[c.track].contains { $0.kind == 1 && $0.amount == 0.5 } == true }
             }),
-            ("SELEC: filtro a cero, parar y limpiar", {
+            ("SELECT: filter to zero, stop and clear", {
                 model.group(model.selection.setAmount(0, 0))
                 model.group(model.selection.stop())
                 _ = model.selection.clear()

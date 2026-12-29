@@ -1,23 +1,23 @@
 import Foundation
 
-/// Elige de las librerías de loops los mejores y más "cuadrados" para cada columna.
+/// Picks from the loop libraries the best and most "square" ones for each column.
 ///
-/// Cuadrado = dura un número entero de compases (2 a 8) a su tempo, y ese tempo lo
-/// confirma la autocorrelación del audio, no solo la duración. Entre los cuadrados
-/// gana el que menos hay que estirar y transponer para el tempo y la tonalidad del
-/// proyecto, el que cierra limpio y el que tiene tonalidad fiable (en los tonales).
+/// Square = lasts a whole number of bars (2 to 8) at its tempo, and that tempo is
+/// confirmed by the audio's autocorrelation, not just the duration. Among square ones
+/// the winner is the one needing least stretching and transposing to the project's
+/// tempo and key, the one that closes cleanly and has a reliable key (if tonal).
 public enum LibraryPicker {
     public enum Category: Int, CaseIterable, Codable, Sendable {
         case drums, percussion, bass, synth, keys, pad, instrument, vocal
 
         public var title: String {
-            ["Drums", "Perc / Tops", "Bass", "Synth / Lead", "Keys", "Pad / Atmos", "Instrumentos", "Voz"][rawValue]
+            ["Drums", "Perc / Tops", "Bass", "Synth / Lead", "Keys", "Pad / Atmos", "Instrument", "Vocals"][rawValue]
         }
 
         var tonal: Bool { self != .drums && self != .percussion }
     }
 
-    /// Por palabras de la ruta y el nombre, en orden de prioridad (la voz antes que el pad, etc.).
+    /// By words in the path and the name, in priority order (vocals before pad, etc.).
     static let rules: [(Category, [String])] = [
         (.vocal, ["vox", "vocal", "vocals", "voice", "choir", "acapella", "adlib", "chant"]),
         (.percussion, ["perc", "percussion", "top", "tops", "hat", "hats", "hihat", "shaker", "conga", "congas", "bongo",
@@ -38,15 +38,15 @@ public enum LibraryPicker {
         let text = url.path.lowercased()
         let words = Set(text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
         if excluded.contains(where: { words.contains($0) || text.contains("/\($0)/") }) { return nil }
-        // Primero el nombre del fichero (más específico), luego la carpeta.
+        // First the file name (more specific), then the folder.
         let nameWords = Set(url.deletingPathExtension().lastPathComponent.lowercased()
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
         for scope in [nameWords, words] {
             let hits = Set(rules.filter { $0.1.contains(where: { scope.contains($0) }) }.map(\.0))
             guard !hits.isEmpty else { continue }
             if hits.contains(.vocal) { return .vocal }
-            // Batería frente a percusión: con bombo o "full"/"kit" es el loop de batería; un
-            // "drum top" o unos "hats and snare" sin bombo van a percusión.
+            // Drums versus percussion: with a kick or "full"/"kit" it's the drum loop; a
+            // "drum top" or some "hats and snare" with no kick go to percussion.
             if hits.contains(.drums) || hits.contains(.percussion) {
                 if ["kick", "full", "kit"].contains(where: { scope.contains($0) }) { return .drums }
                 if hits.contains(.percussion) { return .percussion }
@@ -80,14 +80,14 @@ public enum LibraryPicker {
         if let i = parts.firstIndex(of: "Factory Packs"), i + 1 < parts.count { return parts[i + 1] }
         if let i = parts.firstIndex(of: "Core Library"), i + 3 < parts.count { return "Core " + parts[i + 3] }
         if parts.contains("Splice") || parts.contains("Loopcloud Exports") || parts.contains("Imported") {
-            // En las librerías de Splice el prefijo identifica la serie ("shs_haunt_tape").
+            // In Splice libraries the prefix identifies the series ("shs_haunt_tape").
             let name = url.lastPathComponent
             return String(name.split(separator: "_").prefix(2).joined(separator: "_"))
         }
         return url.deletingLastPathComponent().lastPathComponent
     }
 
-    /// Analiza un fichero y decide si es candidato (nil si no es cuadrado o no sirve).
+    /// Analyzes a file and decides if it's a candidate (nil if not square or no use).
     public static func candidate(_ url: URL, sampleRate: Double = 48000) -> Candidate? {
         guard let cat = category(for: url),
               let buffer = try? AudioIO.load(url: url, targetRate: sampleRate),
@@ -98,7 +98,7 @@ public enum LibraryPicker {
         let ratio = t.freeBpm / t.bpm
         let confirmed = [0.5, 1, 2].contains { abs(ratio / $0 - 1) < 0.02 }
         guard squareMethod, beats % 4 == 0, (8...32).contains(beats), t.bpm >= 70, t.bpm <= 180 else { return nil }
-        // Sin confirmación de la autocorrelación solo vale si el nombre trae el BPM.
+        // Without autocorrelation confirmation it's only valid if the name has the BPM.
         guard confirmed || t.method == "nombre+duración" else { return nil }
         let seam = Checks.seamJump(buffer.slice(0..<min(buffer.frames, Int((Double(beats) * 60 / t.bpm * sampleRate).rounded()))))
         let rms = DSP.rms(buffer.mono[...])
@@ -109,23 +109,23 @@ public enum LibraryPicker {
         )
     }
 
-    /// Puntuación para un proyecto a `bpm` y `key`. Más es mejor.
+    /// Score for a project at `bpm` and `key`. Higher is better.
     static func score(_ c: Candidate, bpm: Double, key: MusicalKey) -> (Double, [String]) {
         var s = 1.0
         var notes: [String] = []
-        // Estirar poco: cada 10 % de cambio de tempo cuesta.
+        // Stretch little: every 10 % of tempo change costs.
         let stretch = abs(log2(bpm / c.bpm))
         s -= stretch * 3
-        notes.append(String(format: "estira ×%.2f", bpm / c.bpm))
-        if c.method == "nombre+duración" { s += 0.1; notes.append("BPM del nombre cuadra") }
-        if c.seam > 3 { s -= 0.3; notes.append(String(format: "empalme sucio (%.1f)", c.seam)) }
-        if c.rmsDb < -32 { s -= 0.3; notes.append(String(format: "flojo (%.0f dB)", c.rmsDb)) }
+        notes.append(String(format: "stretches ×%.2f", bpm / c.bpm))
+        if c.method == "nombre+duración" { s += 0.1; notes.append("BPM in the name matches") }
+        if c.seam > 3 { s -= 0.3; notes.append(String(format: "dirty splice (%.1f)", c.seam)) }
+        if c.rmsDb < -32 { s -= 0.3; notes.append(String(format: "quiet (%.0f dB)", c.rmsDb)) }
         if c.beats > 16 { s -= 0.05 }
         if c.category.tonal {
             guard let conf = c.keyConfidence, conf != "baja", let chroma = c.chroma else {
-                // Una textura o una frase de voz sin tonalidad clara vale igual: no se transpone.
+                // A texture or a vocal phrase with no clear key counts the same: not transposed.
                 let textural = c.category == .pad || c.category == .vocal
-                return (s - (textural ? 0.3 : 1), notes + ["sin tonalidad clara: no se transpone"])
+                return (s - (textural ? 0.3 : 1), notes + ["no clear key: not transposed"])
             }
             if conf == "nombre" { s += 0.15 } else if conf == "alta" { s += 0.1 }
             let shift: Int
@@ -140,7 +140,7 @@ public enum LibraryPicker {
             notes.append("\(c.key ?? "?") (\(conf)) \(shift >= 0 ? "+" : "")\(shift) st")
             if c.tonalness < 0.5 { s -= 0.2 }
         } else {
-            // En la percusión importa que el tempo lo confirme el propio audio.
+            // In percussion it matters that the audio itself confirms the tempo.
             if abs(c.freeBpm / c.bpm - 1) < 0.02 { s += 0.1 }
         }
         return (s, notes)
@@ -155,12 +155,12 @@ public enum LibraryPicker {
 
     public static func pick(_ all: [Candidate], perColumn: Int = 8, bpm forcedBpm: Double? = nil,
                             key forcedKey: MusicalKey? = nil) -> Pick {
-        // Tempo: el que deja más loops buenos sin estirar más de un 12 %.
+        // Tempo: the one that keeps the most good loops without stretching more than 12 %.
         let bpm = forcedBpm ?? stride(from: 80.0, through: 140.0, by: 1).max { a, b in
             func fit(_ t: Double) -> Int { all.filter { abs(log2(t / $0.bpm)) < 0.163 }.count }
             return fit(a) < fit(b)
         }!
-        // Tonalidad: la escala más repetida entre los tonales fiables cercanos a ese tempo.
+        // Key: the most frequent scale among the reliable tonal ones near that tempo.
         var votes = [Int](repeating: 0, count: 12)
         var minorVotes = 0, majorVotes = 0
         for c in all where c.category.tonal && c.keyConfidence != "baja" && abs(log2(bpm / c.bpm)) < 0.3 {
@@ -182,7 +182,7 @@ public enum LibraryPicker {
             }
             counts[cat.title] = pool.count
             pool.sort { $0.score > $1.score }
-            // Variedad: como mucho 3 del mismo pack y nada repetido por nombre casi igual.
+            // Variety: at most 3 from the same pack and nothing repeated with a near-identical name.
             var chosen: [Candidate] = []
             var perPack: [String: Int] = [:]
             for c in pool where chosen.count < perColumn && c.score > -0.5 {

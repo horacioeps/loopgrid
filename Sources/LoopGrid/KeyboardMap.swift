@@ -5,33 +5,33 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// Teclado del Mac: cada control de la ventana tiene su tecla y la lleva pintada encima
-/// (`KeyHint`). Teclas sueltas para lo de más uso; combinaciones (⇧, ⌥, ⌃) solo donde no llegan.
+/// Mac keyboard: each control in the window has its key and carries it painted on it
+/// (`KeyHint`). Single keys for the most used; combinations (⇧, ⌥, ⌃) only where they run out.
 ///
-///     1 2 3 4 5 6 7 8 │ 9      clips de las escenas 1-4 (una columna de teclas = una pista)
-///     Q W E R T Y U I │ O      y, a la derecha, lanzar la escena de esa fila.
-///     A S D F G H J K │ L      Con ⇧: escenas 5-8.
+///     1 2 3 4 5 6 7 8 │ 9      clips of scenes 1-4 (one column of keys = one track)
+///     Q W E R T Y U I │ O      and, on the right, launch the scene of that row.
+///     A S D F G H J K │ L      With ⇧: scenes 5-8.
 ///     Z X C V B N M , │ .
 ///
-///     ⌥ + el mismo bloque: fila 1 parar pista, Q mute, A solo, Z efectos.
-///     ⌃Q…⌃I / ⌃A…⌃K: volumen +3 / −3 dB (⌃O / ⌃L el master).
-///     ⌃Z…⌃N: AUTO (− + Quieto, Cambia ya, Drop, Break); ⌃M / ⌃, una estrella menos / más.
-///     ⏎ play · espacio parar todo · ← → página · + − BPM · ' ¡ tono · ç mayor/menor ·
-///     ` cuantizar · 0 AUTO · P ¿Y ahora? · Ñ ARMAR · ´ TROCEAR · < ⓘ · º enseñar u ocultar las teclas.
-///     ⌥9 ⌥O ⌥L: las tarjetas de «¿Y ahora?» (con la tira abierta); ⌥. otros caminos.
+///     ⌥ + the same block: row 1 stop track, Q mute, A solo, Z effects.
+///     ⌃Q…⌃I / ⌃A…⌃K: volume +3 / −3 dB (⌃O / ⌃L the master).
+///     ⌃Z…⌃N: AUTO (− + Hold still, Change now, Drop, Break); ⌃M / ⌃, one star less / more.
+///     ⏎ play · space stop all · ← → page · + − BPM · ' ¡ key · ç major/minor ·
+///     ` quantize · 0 AUTO · P What next? · Ñ ARM · ´ SLICE · < ⓘ · º show or hide the keys.
+///     ⌥9 ⌥O ⌥L: the “What next?” cards (with the strip open); ⌥. other paths.
 ///
-/// Lo que sale encima (`Panel`: efectos de una pista, tono, cuantizar, sesión) se queda con el
-/// teclado mientras está abierto: sus teclas van pintadas dentro, el bloque deja de lanzar clips
-/// (y sus letras se apagan) y esc lo cierra. En el de efectos, cada hueco es una fila del teclado:
+/// What comes up on top (`Panel`: a track's effects, key, quantize, session) keeps the
+/// keyboard while open: its keys are painted inside, the block stops launching clips
+/// (and its letters dim) and esc closes it. In the effects one, each slot is a keyboard row:
 ///
-///     1 2 3 4 5 6     hueco 1: encender/apagar · knob − · knob + · efecto anterior · siguiente · quitar
-///     Q W E R T Y     hueco 2
-///     A S D F G H     hueco 3
+///     1 2 3 4 5 6     slot 1: on/off · knob − · knob + · previous effect · next · remove
+///     Q W E R T Y     slot 2
+///     A S D F G H     slot 3
 ///
-/// Las teclas son físicas (código de tecla): la tabla vale con cualquier distribución, y la
-/// letra pintada es la de la distribución puesta (en español: Ñ, ´, ç, º…). Mientras se
-/// escribe en un campo (BPM, renombrar) las teclas son del campo. En PADS, el bloque toca los pads
-/// (ver `AppModel.setUpPads`).
+/// The keys are physical (key code): the table works with any layout, and the
+/// painted letter is that of the current layout (in Spanish: Ñ, ´, ç, º…). While
+/// typing in a field (BPM, rename) the keys belong to the field. In PADS, the block plays the pads
+/// (see `AppModel.setUpPads`).
 final class KeyboardMap: ObservableObject {
     static let shared = KeyboardMap()
 
@@ -46,28 +46,28 @@ final class KeyboardMap: ObservableObject {
         case clip(track: Int, scene: Int)
         case scene(Int)
         case stopTrack(Int), mute(Int), solo(Int), fx(Int)
-        /// Pista 8 = master.
+        /// Track 8 = master.
         case volume(track: Int, up: Bool)
         case play, stopAll, page(Int), bpm(Int), tonic(Int), mode, quantum
         case auto, autoNudge(Int), autoHold, autoChange, autoDrop, autoBreak, autoStar(Int)
         case suggest, arm, slice, about, hints
-        /// Con ⌘ (las hace el menú Ver, como en cualquier app del Mac): solo se pintan.
+        /// With ⌘ (handled by the View menu, as in any Mac app): they are only painted.
         case textSmaller, textBigger, textReset
-        /// «¿Y ahora?»: la tarjeta N y «otros caminos».
+        /// “What next?”: card N and “other paths”.
         case card(Int), moreCards
-        /// Dentro del panel de efectos (de la pista del panel abierto), por hueco.
+        /// Inside the effects panel (of the track of the open panel), by slot.
         case fxPower(Int), fxAmount(slot: Int, up: Bool), fxKind(slot: Int, step: Int), fxNone(Int)
-        /// Dentro de los paneles de tono y cuantizar.
+        /// Inside the key and quantize panels.
         case pickTonic(Int), pickQuantum(Int)
-        /// Dentro del panel de sesión.
+        /// Inside the session panel.
         case sessionNew, sessionOpen, sessionSave, sessionSaveAs, sessionSort, sessionAutoSort, sessionFolder, sessionExport
         case sessionMove(Int), sessionPick
         case closePanel
-        /// Lo demás (PADS, SCRATCH, PAISAJES, SELEC, el menú de un clip, las listas): un control con
-        /// nombre, el mismo que pinta la vista compartida con `.lgKey("pads.rec")` (`KeyboardPages.swift`).
+        /// The rest (PADS, SCRATCH, LANDSCAPES, SELECT, a clip's menu, the lists): a control with
+        /// a name, the same one the shared view paints with `.lgKey("pads.rec")` (`KeyboardPages.swift`).
         case ui(String)
 
-        /// Lanzar clips y escenas: con un panel abierto no hacen nada.
+        /// Launch clips and scenes: with a panel open they do nothing.
         var isGrid: Bool {
             switch self {
             case .clip, .scene: return true
@@ -76,24 +76,24 @@ final class KeyboardMap: ObservableObject {
         }
     }
 
-    /// Lo que sale encima de la ventana y se queda con el teclado.
+    /// What comes up over the window and keeps the keyboard.
     enum Panel: Hashable {
         case fx(Int), tonic, quantum, session
-        /// SELEC con el teclado: las teclas de los clips los marcan (la barra de SELEC, sin capa encima).
+        /// SELECT with the keyboard: the clip keys mark them (the SELECT bar, with no layer on top).
         case select
-        /// «Menú de un clip»: primero su tecla (`clipPick`), luego lo que se hace con él (`slot`).
+        /// “Menu of a clip”: first its key (`clipPick`), then what is done with it (`slot`).
         case clipPick, slot(SlotID)
-        /// Una lista para elegir con ↑ ↓ ⏎ (bancos de PADS, lecciones, origen y destino de TRAVESÍA).
+        /// A list to choose from with ↑ ↓ ⏎ (PADS kits, lessons, JOURNEY origin and destination).
         case list(ListKind)
-        /// Secuencias de una columna, y compartir un trozo.
+        /// Sequences of a column, and sharing a slice.
         case sequence(Int), share
-        /// La tableta (iPad viejo, móvil…) como mando, por el navegador.
+        /// The tablet (old iPad, phone…) as remote, through the browser.
         case tablet
-        /// Ajustes: la ayuda, la letra, las teclas pintadas y el orden.
+        /// Settings: help, text size, painted keys and order.
         case settings
-        /// AURICULARES: las dos salidas y qué va por cada una.
+        /// HEADPHONES: the two outputs and what goes to each.
         case outputs
-        /// «Mac + iPad»: a quién maneja el Launch Control, y JUNTOS.
+        /// “Mac + iPad”: whom the Launch Control controls, and TOGETHER.
         case link
 
         enum ListKind: Hashable { case kit, lesson, travelFrom, travelTo, decks }
@@ -117,7 +117,7 @@ final class KeyboardMap: ObservableObject {
             }
         }
 
-        /// El control del que cuelga (`.lgAnchor`).
+        /// The control it hangs from (`.lgAnchor`).
         var anchorID: String {
             switch self {
             case .fx(let t): return "fx.\(t)"
@@ -140,11 +140,11 @@ final class KeyboardMap: ObservableObject {
             }
         }
 
-        /// Sale encima, con el resto oscurecido (SELEC no: es la barra de siempre).
+        /// Comes up on top, with the rest dimmed (not SELECT: that is the usual bar).
         var overlays: Bool { self != .select }
-        /// Las teclas de los clips siguen pintadas (y valen: marcan o eligen el clip).
+        /// The clip keys stay painted (and work: they mark or choose the clip).
         var usesGrid: Bool { self == .select || self == .clipPick }
-        /// Debajo del control (o encima, si es del mezclador o de abajo de la ventana).
+        /// Below the control (or above, if it is on the mixer or at the bottom of the window).
         var above: Bool {
             switch self {
             case .fx: return true
@@ -153,21 +153,21 @@ final class KeyboardMap: ObservableObject {
         }
     }
 
-    /// Bloque 4×8, con las mismas columnas que la parrilla.
+    /// 4×8 block, with the same columns as the grid.
     static let block: [[UInt16]] = [
         [18, 19, 20, 21, 23, 22, 26, 28],   // 1 2 3 4 5 6 7 8
         [12, 13, 14, 15, 17, 16, 32, 34],   // Q W E R T Y U I
         [0, 1, 2, 3, 5, 4, 38, 40],         // A S D F G H J K
         [6, 7, 8, 9, 11, 45, 46, 43],       // Z X C V B N M ,
     ]
-    /// La columna de después: escenas y master (9 O L .).
+    /// The column after: scenes and master (9 O L .).
     static let ninth: [UInt16] = [25, 31, 37, 47]
-    /// La fila de los números entera: 1 2 3 4 5 6 7 8 9 0 ' ¡ (las 12 notas en el panel de tono).
+    /// The whole number row: 1 2 3 4 5 6 7 8 9 0 ' ¡ (the 12 notes in the key panel).
     static let numberRow: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24]
-    /// La fila de debajo: Q W E R T Y U I O P ` + (las 12 escalas en el panel de tono).
+    /// The row below: Q W E R T Y U I O P ` + (the 12 scales in the key panel).
     static let scaleRow: [UInt16] = [12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30]
     static let escape: UInt16 = 53
-    /// Las demás teclas sueltas.
+    /// The other single keys.
     static let single: [UInt16: Action] = [
         36: .play, 76: .play, 49: .stopAll,
         123: .page(-1), 124: .page(1),
@@ -176,8 +176,8 @@ final class KeyboardMap: ObservableObject {
         42: .mode,                           // ç
         33: .quantum,                        // `
         29: .auto,                           // 0
-        48: .ui("select"),                   // ⇥ SELEC con el teclado
-        125: .ui("clipMenu"),                // ↓ menú de un clip
+        48: .ui("select"),                   // ⇥ SELECT with the keyboard
+        125: .ui("clipMenu"),                // ↓ menu of a clip
         35: .suggest,                        // P
         41: .arm,                            // Ñ
         39: .slice,                          // ´
@@ -188,7 +188,7 @@ final class KeyboardMap: ObservableObject {
     static let table: [Combo: Action] = {
         var t: [Combo: Action] = [:]
         func put(_ mod: Mod, _ key: UInt16, _ a: Action) {
-            precondition(t[Combo(mod: mod, key: key)] == nil, "tecla repetida: \(mod) \(key)")
+            precondition(t[Combo(mod: mod, key: key)] == nil, "repeated key: \(mod) \(key)")
             t[Combo(mod: mod, key: key)] = a
         }
         for (row, keys) in block.enumerated() {
@@ -214,34 +214,34 @@ final class KeyboardMap: ObservableObject {
         for i in 0..<3 { put(.option, ninth[i], .card(i)) }
         put(.option, ninth[3], .moreCards)
         put(.shift, 41, .ui("link"))        // ⇧Ñ: Mac + iPad
-        put(.shift, 10, .ui("help"))        // ⇧º: globos de ayuda
-        put(.shift, 35, .ui("voice"))       // ⇧P: órdenes por voz
-        put(.option, 35, .ui("share"))      // ⌥P: compartir lo que acaba de sonar
-        put(.option, 36, .ui("export.sounding")) // ⌥⏎: a Ableton, solo lo que suena
+        put(.shift, 10, .ui("help"))        // ⇧º: help bubbles
+        put(.shift, 35, .ui("voice"))       // ⇧P: voice commands
+        put(.option, 35, .ui("share"))      // ⌥P: share what has just played
+        put(.option, 36, .ui("export.sounding")) // ⌥⏎: to Ableton, only what is playing
         put(.control, 47, .ui("auto.slower"))    // ⌃.
         put(.control, 25, .ui("auto.explore"))   // ⌃9
         for t in 0..<8 { put(.control, block[0][t], .ui("seq.open.\(t)")) }
-        // Partes de la canción: ⌥0 ⌥' ⌥¡ ⌥` ⌥+ ⌥Ñ (lo que queda a la derecha del bloque).
+        // Song parts: ⌥0 ⌥' ⌥¡ ⌥` ⌥+ ⌥Ñ (what is left to the right of the block).
         for (i, key) in ([29, 27, 24, 33, 30, 41] as [UInt16]).enumerated() { put(.option, key, .ui("song.\(i)")) }
         put(.shift, 123, .ui("deck.a"))
         put(.shift, 124, .ui("deck.b"))
-        put(.shift, 27, .ui("deck.c"))      // ⇧' ⇧¡ platos C y D; ⌥ç ⌥´ de fondo o en la red; ⇧ç ⇧´ otro ritmo
+        put(.shift, 27, .ui("deck.c"))      // ⇧' ⇧¡ decks C and D; ⌥ç ⌥´ background or in the net; ⇧ç ⇧´ another rhythm
         put(.shift, 24, .ui("deck.d"))
         put(.option, 42, .ui("net.role.c"))
         put(.option, 39, .ui("net.role.d"))
         put(.shift, 42, .ui("net.rhythm.c"))
         put(.shift, 39, .ui("net.rhythm.d"))
-        put(.shift, 29, .ui("var.all"))     // ⇧0: real o imitado, toda la canción
-        put(.control, 29, .ui("bars.next")) // filtros: ⌃0 compases, ⌃' intensidad, ⌃¡ parte, ⌃⌫ ninguno
+        put(.shift, 29, .ui("var.all"))     // ⇧0: real or clone, the whole song
+        put(.control, 29, .ui("bars.next")) // filters: ⌃0 bars, ⌃' intensity, ⌃¡ part, ⌃⌫ none
         put(.control, 27, .ui("level.next"))
         put(.control, 24, .ui("part.next"))
         put(.control, 51, .ui("filter.clear"))
-        put(.shift, 50, .ui("tablet"))      // ⇧<: la tableta como mando
-        put(.option, 50, .ui("settings"))   // ⌥<: ajustes (también ⌘,)
-        put(.control, 41, .ui("outputs"))   // ⌃Ñ: auriculares
+        put(.shift, 50, .ui("tablet"))      // ⇧<: the tablet as remote
+        put(.option, 50, .ui("settings"))   // ⌥<: settings (also ⌘,)
+        put(.control, 41, .ui("outputs"))   // ⌃Ñ: headphones
         put(.shift, 125, .ui("deck.menu"))
         put(.shift, 126, .ui("deck.key"))
-        put(.shift, 36, .ui("xfa.on"))      // ⇧⏎ crossfader solo; ⇧− la manera; ⇧+ los compases
+        put(.shift, 36, .ui("xfa.on"))      // ⇧⏎ auto crossfader; ⇧− the style; ⇧+ the bars
         put(.shift, 44, .ui("xfa.mode"))
         put(.shift, 30, .ui("xfa.bars"))
         put(.option, 123, .ui("xf.left"))
@@ -252,12 +252,12 @@ final class KeyboardMap: ObservableObject {
         return t
     }()
 
-    /// Las teclas de cada panel (mandan sobre las de `table` mientras está abierto).
+    /// The keys of each panel (they override those in `table` while it is open).
     static let panelTables: [Panel.Kind: [Combo: Action]] = {
         func table(_ pairs: [(UInt16, Action)]) -> [Combo: Action] {
             var t: [Combo: Action] = [Combo(mod: .none, key: escape): .closePanel]
             for (key, a) in pairs {
-                precondition(t[Combo(mod: .none, key: key)] == nil, "tecla repetida en un panel: \(key)")
+                precondition(t[Combo(mod: .none, key: key)] == nil, "repeated key in a panel: \(key)")
                 t[Combo(mod: .none, key: key)] = a
             }
             return t
@@ -283,7 +283,7 @@ final class KeyboardMap: ObservableObject {
         for (kind, pairs) in uiPanelTables {
             var m: [Combo: Action] = [Combo(mod: .none, key: escape): .closePanel]
             for (mod, key, id) in pairs {
-                precondition(m[Combo(mod: mod, key: key)] == nil, "tecla repetida en un panel: \(mod) \(key)")
+                precondition(m[Combo(mod: mod, key: key)] == nil, "repeated key in a panel: \(mod) \(key)")
                 m[Combo(mod: mod, key: key)] = .ui(id)
             }
             t[kind] = m
@@ -291,13 +291,13 @@ final class KeyboardMap: ObservableObject {
         return t
     }()
 
-    /// Las teclas de cada página que no es CLIPS: mandan sobre las de `table` en esa página.
+    /// The keys of each page other than CLIPS: they override those in `table` on that page.
     static let pageTables: [AppModel.Page: [Combo: Action]] = {
         var out: [AppModel.Page: [Combo: Action]] = [:]
         for (page, pairs) in uiPageTables {
             var m: [Combo: Action] = [:]
             for (mod, key, id) in pairs {
-                precondition(m[Combo(mod: mod, key: key)] == nil, "tecla repetida en \(page): \(mod) \(key)")
+                precondition(m[Combo(mod: mod, key: key)] == nil, "repeated key in \(page): \(mod) \(key)")
                 m[Combo(mod: mod, key: key)] = .ui(id)
             }
             out[page] = m
@@ -305,22 +305,22 @@ final class KeyboardMap: ObservableObject {
         return out
     }()
 
-    /// PAISAJES con «Generar» a la vista: las suyas en lugar de las de la página.
+    /// LANDSCAPES with “Generate” in view: its own instead of the page's.
     static let generateTable: [Combo: Action] = {
         var m: [Combo: Action] = [:]
         for (mod, key, id) in uiGenerateKeys {
-            precondition(m[Combo(mod: mod, key: key)] == nil, "tecla repetida en Generar: \(mod) \(key)")
+            precondition(m[Combo(mod: mod, key: key)] == nil, "repeated key in Generate: \(mod) \(key)")
             m[Combo(mod: mod, key: key)] = .ui(id)
         }
         return m
     }()
 
-    /// Las acciones de dentro de los paneles (las de fuera se apagan si un panel les quita la tecla).
+    /// The actions inside the panels (outer ones dim if a panel takes their key).
     static let panelActions: Set<Action> = Set(panelTables.values.flatMap { $0.values })
 
     static let comboOf: [Action: Combo] = {
         var r: [Action: Combo] = [:]
-        // Si una acción tiene dos teclas (⏎ y el ⏎ del teclado numérico), se pinta la principal.
+        // If an action has two keys (⏎ and the numpad ⏎), the main one is painted.
         for (c, a) in table where r[a] == nil || c.key == 36 { r[a] = c }
         for t in pageTables.values { for (c, a) in t where r[a] == nil || c.key == 36 { r[a] = c } }
         for (c, a) in generateTable where r[a] == nil { r[a] = c }
@@ -328,53 +328,53 @@ final class KeyboardMap: ObservableObject {
         return r
     }()
 
-    // MARK: Estado de la pantalla
+    // MARK: Screen state
 
-    /// Letras encima de cada control (º las enseña u oculta). Se recuerda.
+    /// Letters on top of each control (º shows or hides them). Remembered.
     @Published var showHints = UserDefaults.standard.object(forKey: "keyHints") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(showHints, forKey: "keyHints")
             LGKeys.shared.show = showHints
         }
     }
-    /// El panel abierto (con su tecla o con clic): sus teclas mandan. Uno a la vez.
+    /// The open panel (by its key or by click): its keys rule. One at a time.
     @Published var panel: Panel? {
         didSet { if panel != oldValue { LGKeys.shared.changed() } }
     }
-    /// En las listas (bancos, lecciones, TRAVESÍA): la marcada.
+    /// In the lists (kits, lessons, JOURNEY): the marked one.
     @Published var listCursor = 0
-    /// Panel de secuencias: los pasos que se van tecleando y los compases de cada uno.
+    /// Sequence panel: the steps being typed and the bars of each.
     @Published var seqDraft: [Int] = []
     @Published var seqBars = 0
-    /// «Renombrar la pista…» desde el menú de un clip: la pista cuyo nombre se edita.
+    /// “Rename track…” from a clip's menu: the track whose name is being edited.
     @Published var renaming: Int?
-    /// Teclas mantenidas (CORTE, el disco de SCRATCH, el crossfader, VARIAR): al soltarlas, se sueltan.
+    /// Held keys (CUT, the SCRATCH record, the crossfader, VARY): releasing them releases.
     private var held: [UInt16: String] = [:]
 
     init() {
-        // Las vistas compartidas con el iPad preguntan aquí su tecla.
+        // The views shared with the iPad ask here for their key.
         LGKeys.shared.label = { [weak self] id in self?.label(.ui(id)) }
         LGKeys.shared.hidden = { [weak self] id in self?.coveredByPanel(.ui(id)) ?? false }
         LGKeys.shared.show = showHints
     }
-    /// El panel de efectos abierto (⌥Z…, o clic en FX).
+    /// The open effects panel (⌥Z…, or click on FX).
     var fxTrack: Int? {
         if case .fx(let t) = panel { return t }
         return nil
     }
-    /// En el panel de sesión: la guardada marcada (↑ ↓, ⏎ la abre).
+    /// In the session panel: the marked saved one (↑ ↓, ⏎ opens it).
     @Published var sessionCursor = 0
-    /// El ⓘ abierto con el teclado (<).
+    /// The ⓘ opened with the keyboard (<).
     @Published var aboutOpen = false
-    /// La última tecla pulsada: su letra se enciende un momento.
+    /// The last key pressed: its letter lights up for a moment.
     @Published private(set) var lit: Action?
     private var litWork: DispatchWorkItem?
 
-    // MARK: Letras
+    // MARK: Letters
 
     private var labelCache: [UInt16: String] = [:]
 
-    /// «Q», «⇧Q», «⌥1», «⌃Ñ», «⏎»…
+    /// “Q”, “⇧Q”, “⌥1”, “⌃Ñ”, “⏎”…
     func label(_ action: Action) -> String? {
         switch action {
         case .textSmaller: return "⌘−"
@@ -396,7 +396,7 @@ final class KeyboardMap: ObservableObject {
     func keyLabel(_ code: UInt16) -> String {
         switch code {
         case 36, 76: return "⏎"
-        case 49: return "espacio"
+        case 49: return "space"
         case 123: return "←"
         case 124: return "→"
         case 125: return "↓"
@@ -412,7 +412,7 @@ final class KeyboardMap: ObservableObject {
         return l
     }
 
-    /// La letra de esa tecla en la distribución de teclado puesta.
+    /// The letter of that key in the current keyboard layout.
     private static func layoutLabel(_ code: UInt16) -> String? {
         guard let src = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let ptr = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return nil }
@@ -430,7 +430,7 @@ final class KeyboardMap: ObservableObject {
         }
     }
 
-    /// Teclado español ISO (si no se puede leer la distribución).
+    /// Spanish ISO keyboard (if the layout can't be read).
     static let spanish: [UInt16: String] = [
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0", 27: "'", 24: "¡",
         12: "Q", 13: "W", 14: "E", 15: "R", 17: "T", 16: "Y", 32: "U", 34: "I", 31: "O", 35: "P", 33: "`", 30: "+",
@@ -438,9 +438,9 @@ final class KeyboardMap: ObservableObject {
         6: "Z", 7: "X", 8: "C", 9: "V", 11: "B", 45: "N", 46: "M", 43: ",", 47: ".", 44: "-", 10: "º", 50: "<",
     ]
 
-    // MARK: Pulsar
+    // MARK: Pressing
 
-    /// Lo que hace una tecla. true si era nuestra (y no sigue a la ventana).
+    /// What a key does. true if it was ours (and doesn't go on to the window).
     func handle(_ event: NSEvent, model: AppModel) -> Bool {
         if event.type == .keyUp {
             guard let id = held.removeValue(forKey: event.keyCode) else { return false }
@@ -458,18 +458,18 @@ final class KeyboardMap: ObservableObject {
         default: return false
         }
         let combo = Combo(mod: mod, key: event.keyCode)
-        // El de efectos se va con el mezclador (otra página).
+        // The effects one goes with the mixer (another page).
         if case .fx = panel, model.page != .clips { panel = nil }
         if let p = panel, let action = Self.panelTables[p.kind]?[combo] {
             return press(action, event: event, model: model)
         }
-        // Lo de la página (PADS, SCRATCH, PAISAJES) manda sobre lo de CLIPS.
+        // The page's own (PADS, SCRATCH, LANDSCAPES) overrides that of CLIPS.
         let page = model.page == .scapes && model.generateUI.on ? Self.generateTable : Self.pageTables[model.page]
         if let action = page?[combo], isOnScreen(action, model: model) {
             return press(action, event: event, model: model)
         }
         guard let action = Self.table[combo] else { return false }
-        // Con un panel abierto, el bloque no lanza clips (sus letras se apagan): nada, ni pitido.
+        // With a panel open, the block doesn't launch clips (letters dim): nothing, not even a beep.
         if panel != nil, action.isGrid { return true }
         guard isOnScreen(action, model: model) else { return false }
         return press(action, event: event, model: model)
@@ -477,7 +477,7 @@ final class KeyboardMap: ObservableObject {
 
     private func press(_ action: Action, event: NSEvent, model: AppModel) -> Bool {
         if case .ui(let id) = action, Self.holds.contains(id) {
-            // Mantenida: el primer golpe agarra; las repeticiones solo si el control las quiere.
+            // Held: the first press grabs; repeats only if the control wants them.
             if event.isARepeat {
                 if repeats(action) { perform(action, model: model) }
                 return true
@@ -491,8 +491,8 @@ final class KeyboardMap: ObservableObject {
         return true
     }
 
-    /// Con un panel abierto, la letra de un control de fuera se apaga si esa tecla ahora es del
-    /// panel (o si es del bloque de clips).
+    /// With a panel open, an outer control's letter dims if that key now belongs to the
+    /// panel (or if it is in the clip block).
     func coveredByPanel(_ action: Action) -> Bool {
         guard let p = panel else { return false }
         if action.isGrid { return !p.usesGrid }
@@ -500,7 +500,7 @@ final class KeyboardMap: ObservableObject {
         return Self.panelTables[p.kind]?[c] != nil
     }
 
-    /// Abrir (o cerrar, si ya lo está) un panel. El de sesión empieza marcando la sesión abierta.
+    /// Open (or close, if already open) a panel. The session one starts by marking the open session.
     func toggle(_ p: Panel, model: AppModel? = nil) {
         if panel == p {
             panel = nil
@@ -521,7 +521,7 @@ final class KeyboardMap: ObservableObject {
 
     static var suggestOpen: Bool { UserDefaults.standard.bool(forKey: "suggestPanel") || SuggestStrip.forceOpen }
 
-    /// Solo hace algo lo que se ve: la parrilla, el mezclador y AUTO están en CLIPS; la barra de arriba, siempre.
+    /// Only what is visible does anything: grid, mixer and AUTO are in CLIPS; the top bar, always.
     func isOnScreen(_ action: Action, model: AppModel) -> Bool {
         let grid = model.visibleSession
         switch action {
@@ -550,13 +550,13 @@ final class KeyboardMap: ObservableObject {
         }
     }
 
-    /// Cerrar el panel y luego hacer lo que abre un diálogo (abrir, guardar como…), ya sin él encima.
+    /// Close the panel and then do what opens a dialog (open, save as…), without it on top.
     func closeThen(_ work: @escaping () -> Void) {
         panel = nil
         DispatchQueue.main.async(execute: work)
     }
 
-    /// Los efectos en el orden del Launch Control con Shift: ninguno y luego el catálogo.
+    /// The effects in the order of the Launch Control with Shift: none and then the catalog.
     static let effectCycle: [EffectKind] = [.none] + EffectKind.selectable
 
     static let quanta: [Double] = [0, 1, 2, 4, 8]
@@ -565,12 +565,12 @@ final class KeyboardMap: ObservableObject {
     func perform(_ action: Action, model: AppModel) {
         let session = model.session
         let grid = model.visibleSession
-        trace("ui", "tecla", ["action": "\(action)"])
+        trace("ui", "key", ["action": "\(action)"])
         switch action {
         case .clip(let t, let s):
             let id = SlotID(track: t, scene: s)
             guard grid.slot(id).status == .ready else { return }
-            // Con ARMAR encendido, como el clic: arma el clip en vez de lanzarlo.
+            // With ARM on, like the click: arms the clip instead of launching it.
             if model.player.armMode {
                 model.player.armMode = false
                 grid.drums.toggleArm(id)
@@ -590,7 +590,7 @@ final class KeyboardMap: ObservableObject {
                 grid.setVolume(t, db: min(6, max(-60, grid.mix[t].volumeDb + step)))
             }
         case .play: session.play()
-        // Con dos platos, para los dos.
+        // With two decks, for both.
         case .stopAll: model.deckPair.stopBoth()
         case .page(let d):
             let i = Self.pages.firstIndex(of: model.page) ?? 0
@@ -626,7 +626,7 @@ final class KeyboardMap: ObservableObject {
             guard let t = fxTrack else { return }
             grid.setEffectOn(t, slot: s, on: !grid.effects[t][s].on)
         case .fxAmount(let s, let up):
-            // De 5 en 5 (de 0 a 100 en 20 pulsaciones; mantenida, repite).
+            // In steps of 5 (0 to 100 in 20 presses; held, it repeats).
             guard let t = fxTrack else { return }
             grid.setEffectAmount(t, slot: s, amount: ((grid.effects[t][s].amount + (up ? 0.05 : -0.05)) * 20).rounded() / 20)
         case .fxKind(let s, let step):
@@ -645,8 +645,8 @@ final class KeyboardMap: ObservableObject {
             panel = nil
         case .sessionNew: closeThen { model.newSession() }
         case .sessionOpen: closeThen { model.chooseAndOpen() }
-        case .sessionSave: closeThen { model.save() }
-        case .sessionSaveAs: closeThen { model.saveAs() }
+        case .sessionSave: closeThen { model.saveVisible() }
+        case .sessionSaveAs: closeThen { model.saveVisibleAs() }
         case .sessionSort:
             panel = nil
             session.sortByDensity()
@@ -679,16 +679,16 @@ final class KeyboardMap: ObservableObject {
     }
 }
 
-// MARK: - Letras en pantalla
+// MARK: - On-screen letters
 
-/// La tecla de un control, pintada encima o al lado. Se enciende en verde al pulsarla.
-/// Vista propia que observa el mapa: las casillas (Equatable) no se redibujan por esto.
+/// A control's key, painted on top or beside it. Lights up green when pressed.
+/// Its own view that observes the map: cells (Equatable) aren't redrawn because of this.
 struct KeyHint: View {
     @ObservedObject private var map = KeyboardMap.shared
     let action: KeyboardMap.Action
-    /// Para «−» / «+» al lado de la letra (volumen, estrellas).
+    /// For “−” / “+” next to the letter (volume, stars).
     var suffix = ""
-    /// La de enseñar u ocultar las letras se ve siempre.
+    /// The one for showing or hiding the letters is always visible.
     var always = false
 
     init(_ action: KeyboardMap.Action, suffix: String = "", always: Bool = false) {
@@ -704,7 +704,7 @@ struct KeyHint: View {
     }
 }
 
-/// Las de menú (⌘…): fijas, solo se pintan.
+/// The menu ones (⌘…): fixed, only painted.
 struct MenuKeyHint: View {
     @ObservedObject private var map = KeyboardMap.shared
     let text: String
@@ -715,8 +715,8 @@ struct MenuKeyHint: View {
 }
 
 extension View {
-    /// Un control de la barra de arriba con sus teclas en una fila propia debajo: no tapan nada y,
-    /// con los atajos ocultos, la fila desaparece.
+    /// A top bar control with its keys in their own row below: they cover nothing and,
+    /// with shortcuts hidden, the row disappears.
     func keyHintBelow(_ action: KeyboardMap.Action) -> some View { keyHintsBelow([action]) }
 
     func keyHintsBelow(_ actions: [KeyboardMap.Action]) -> some View {
@@ -727,16 +727,16 @@ extension View {
         BarItem(content: self, hints: hints())
     }
 
-    /// Un control o un texto de la barra sin tecla: a la misma altura que los demás.
+    /// A control or text in the bar without a key: at the same height as the others.
     func barRow() -> some View { frame(height: barHeight) }
 
-    /// La tecla del control en una esquina, sin moverlo.
+    /// The control's key in a corner, without moving it.
     func keyHint(_ action: KeyboardMap.Action, _ alignment: Alignment = .bottomTrailing, suffix: String = "") -> some View {
         overlay(alignment: alignment) { KeyHint(action, suffix: suffix).padding(2) }
     }
 }
 
-/// Alto de todos los controles de la barra de arriba.
+/// Height of all the controls in the top bar.
 var barHeight: CGFloat { lgs(26) }
 
 struct BarItem<Content: View, Hints: View>: View {
@@ -752,7 +752,7 @@ struct BarItem<Content: View, Hints: View>: View {
     }
 }
 
-/// Los botones de la barra de arriba, todos del mismo alto y con el mismo fondo.
+/// The top bar buttons, all the same height and with the same background.
 struct BarButtonStyle: ButtonStyle {
     var on = false
     @Environment(\.isEnabled) private var enabled
@@ -769,7 +769,7 @@ struct BarButtonStyle: ButtonStyle {
     }
 }
 
-/// «Atajos»: enseña u oculta de golpe las teclas pintadas en toda la ventana (también con º).
+/// “Shortcuts”: shows or hides at once the keys painted across the window (also with º).
 struct KeyHintsToggle: View {
     @ObservedObject private var map = KeyboardMap.shared
 
@@ -777,17 +777,17 @@ struct KeyHintsToggle: View {
         Button { map.showHints.toggle() } label: {
             HStack(spacing: 5) {
                 Image(systemName: map.showHints ? "keyboard.fill" : "keyboard").font(.lg(size: 11))
-                Text("Atajos").font(.lg(size: 11, weight: .semibold))
+                Text("Shortcuts").font(.lg(size: 11, weight: .semibold))
                 KeyHint(.hints, always: true)
             }
         }
         .buttonStyle(BarButtonStyle(on: map.showHints))
         .barRow()
-        .lgHelp(map.showHints ? "Ocultar los atajos de teclado de toda la ventana (º)" : "Mostrar los atajos de teclado de toda la ventana (º)")
+        .lgHelp(map.showHints ? "Hide the keyboard shortcuts across the whole window (º)" : "Show the keyboard shortcuts across the whole window (º)")
     }
 }
 
-/// «Ayuda»: enciende o apaga los globos que salen al dejar el ratón quieto (también con ⇧º).
+/// “Help”: turns on or off the bubbles that appear when the mouse rests (also with ⇧º).
 struct HelpToggle: View {
     @ObservedObject private var help = HoverHelp.shared
 
@@ -795,12 +795,12 @@ struct HelpToggle: View {
         Button { help.on.toggle() } label: {
             HStack(spacing: 5) {
                 Image(systemName: help.on ? "questionmark.circle.fill" : "questionmark.circle").font(.lg(size: 11))
-                Text(help.on ? "Ayuda: sí" : "Ayuda: no").font(.lg(size: 11, weight: .semibold))
+                Text(help.on ? "Help: on" : "Help: off").font(.lg(size: 11, weight: .semibold))
                 KeyHint(.ui("help"))
             }
         }
         .buttonStyle(BarButtonStyle(on: help.on))
         .barRow()
-        .lgHelp("Ayuda encendida: deja el ratón \(Int(help.delay)) segundos quieto encima de lo que sea y sale un globo como este. Clic: apagarla. Los segundos se cambian en Ajustes (⌥<).")
+        .lgHelp("Help is on: keep the mouse still for \(Int(help.delay)) seconds over anything and a bubble like this one comes out. Click: turn it off. Change the seconds in Settings (⌥<).")
     }
 }

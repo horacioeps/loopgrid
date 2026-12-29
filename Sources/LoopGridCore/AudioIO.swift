@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Audio estéreo en memoria, fuera del hilo de audio. Para el hilo de audio está `ClipBuffer`.
+/// Stereo audio in memory, off the audio thread. For the audio thread there is `ClipBuffer`.
 public struct StereoBuffer: Sendable {
     public var left: [Float]
     public var right: [Float]
@@ -39,9 +39,9 @@ public enum AudioIOError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .cannotAllocate: return "no se pudo reservar el buffer"
-        case .conversionFailed(let m): return "conversión fallida: \(m)"
-        case .empty: return "el fichero no tiene audio"
+        case .cannotAllocate: return "could not allocate the buffer"
+        case .conversionFailed(let m): return "conversion failed: \(m)"
+        case .empty: return "the file has no audio"
         }
     }
 }
@@ -49,7 +49,7 @@ public enum AudioIOError: Error, CustomStringConvertible {
 public enum AudioIO {
     public static let supportedExtensions: Set<String> = ["wav", "aif", "aiff", "aifc", "mp3", "m4a", "caf", "flac"]
 
-    /// Lee cualquier formato que entienda Core Audio y lo deja en estéreo a `targetRate`.
+    /// Reads any format Core Audio understands and leaves it in stereo at `targetRate`.
     public static func load(url: URL, targetRate: Double) throws -> StereoBuffer {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
@@ -60,15 +60,15 @@ public enum AudioIO {
         }
         try file.read(into: input)
 
-        // Primero a estéreo a la frecuencia original (mono se duplica, más de dos canales se recortan)…
+        // First to stereo at the original rate (mono is duplicated, more than two channels are cut)…
         let n = Int(input.frameLength)
         let channels = Int(format.channelCount)
-        guard let data = input.floatChannelData else { throw AudioIOError.conversionFailed("sin datos float") }
+        guard let data = input.floatChannelData else { throw AudioIOError.conversionFailed("no float data") }
         let l = Array(UnsafeBufferPointer(start: data[0], count: n))
         let r = channels > 1 ? Array(UnsafeBufferPointer(start: data[1], count: n)) : l
         let stereo = StereoBuffer(left: l, right: r, sampleRate: format.sampleRate)
 
-        // …y luego, si hace falta, conversión de frecuencia.
+        // …and then, if needed, sample rate conversion.
         if abs(format.sampleRate - targetRate) < 0.5 { return stereo }
         return try resample(stereo, to: targetRate)
     }
@@ -78,7 +78,7 @@ public enum AudioIO {
               let outFormat = AVAudioFormat(standardFormatWithSampleRate: targetRate, channels: 2),
               let converter = AVAudioConverter(from: inFormat, to: outFormat),
               let input = makePCM(buffer)
-        else { throw AudioIOError.conversionFailed("formatos") }
+        else { throw AudioIOError.conversionFailed("formats") }
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
         converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Normal
 
@@ -119,7 +119,7 @@ public enum AudioIO {
         return StereoBuffer(left: l, right: r, sampleRate: pcm.format.sampleRate)
     }
 
-    /// WAV float de 32 bits: lo que se escribe es exactamente lo que se ha calculado.
+    /// 32-bit float WAV: what is written is exactly what was computed.
     public static func writeWAV(_ buffer: StereoBuffer, to url: URL) throws {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,

@@ -2,52 +2,52 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// AUTO en directo: lleva el `Improviser` con el transporte de verdad. Vive en la sesión
-/// (`session.auto`), así que vale igual en el Mac y en el iPad Autónomo; la sesión le pasa
-/// cada evento del mezclador y le da cuerda en cada `pump()`.
+/// AUTO live: drives the `Improviser` with the real transport. Lives in the session
+/// (`session.auto`), so it works the same on the Mac and in iPad Standalone; the session passes
+/// it every mixer event and winds it up on each `pump()`.
 ///
-/// - Encender con todo parado: la primera frase arranca el transporte en el tiempo 0.
-/// - Encender con algo sonando: AUTO adopta lo que suena y empieza en el compás siguiente
-///   (en subida o en pico si ya suenan muchas pistas, no en intro).
-/// - Mientras está encendido, la cuantización va a 1 compás (las frases cuentan con ella);
-///   al apagar vuelve la de antes. Apagar no para nada: lo que suena sigue, ya en tus manos.
-/// - Parar el transporte apaga AUTO.
-/// - Si quien toca lanza o para un clip a mano, esa pista queda en sus manos hasta el final de
-///   la frase (o de la siguiente, si quedaban menos de 4 compases); AUTO sigue con las demás.
-///   Lo nota por los eventos del mezclador, venga de donde venga la orden (Mac, iPad, Launch Control).
-/// - Las estrellas se guardan al momento en lo aprendido (`ImproMemory`), y cada impro deja
-///   su registro frase a frase en Application Support/LoopGrid/Impro/Registros.
+/// - Turning on with everything stopped: the first phrase starts the transport at beat 0.
+/// - Turning on with something playing: AUTO adopts what plays and starts on the next bar
+///   (in build or peak if many tracks already play, not in intro).
+/// - While on, quantization goes to 1 bar (phrases count on it);
+///   turning off restores the previous one. Off stops nothing: what plays goes on, now in your hands.
+/// - Stopping the transport turns AUTO off.
+/// - If the player launches or stops a clip by hand, that track stays in their hands until the end of
+///   the phrase (or of the next, if fewer than 4 bars remained); AUTO carries on with the rest.
+///   It notices through mixer events, wherever the command comes from (Mac, iPad, Launch Control).
+/// - Stars are saved at once in what is learned (`ImproMemory`), and each impro leaves
+///   its phrase-by-phrase log in Application Support/LoopGrid/Impro/Registros.
 public final class AutoConductor: ObservableObject {
     @Published public private(set) var on = false
     @Published public private(set) var section = Improviser.Section.intro
     @Published public private(set) var intensity = 0.0
     @Published public private(set) var bias = 0.0
-    /// Tiempo del mezclador en que empieza a sonar la frase actual.
+    /// Mixer beat at which the current phrase starts playing.
     @Published public private(set) var phraseStartBeat = 0.0
     @Published public private(set) var hold = false
-    /// Estrellas puestas a la frase que suena (0 = ninguna).
+    /// Stars given to the phrase playing (0 = none).
     @Published public private(set) var stars = 0
-    /// Pistas en manos de quien toca ahora mismo.
+    /// Tracks in the player's hands right now.
     @Published public private(set) var manual = [Bool](repeating: false, count: SessionController.tracks)
     @Published public private(set) var message: String?
 
     @Published public private(set) var barsPerPhrase = 8
-    /// PROBAR: transiciones con los clips mejor puntuados.
+    /// TRY: transitions with the best rated clips.
     @Published public private(set) var exploring = false
-    /// Nombre de la sesión, para el registro (lo pone la app).
+    /// Session name, for the log (set by the app).
     public var title: () -> String = { "" }
-    /// Pruebas: semilla fija. Si no, una distinta cada vez (queda en el registro).
+    /// Tests: fixed seed. Otherwise, a different one each time (stays in the log).
     public var seed: UInt64?
-    /// Usar y guardar lo aprendido. Las pruebas lo apagan o cambian `ImproMemory.directory`.
+    /// Use and save what is learned. Tests turn it off or change `ImproMemory.directory`.
     public var learning = true
     public private(set) var improviser: Improviser?
 
     private unowned let session: SessionController
     private var subscription: AnyCancellable?
-    /// Tiempo del mezclador que es el tiempo 0 del improvisador, y el siguiente que toca.
+    /// Mixer beat that is the improviser's beat 0, and the next one due.
     private var origin = 0.0
     private var nextBeat = 0
-    /// El transporte ya va (si AUTO lo arrancó, desde que llega su evento).
+    /// The transport is running (if AUTO started it, from when its event arrives).
     private var started = false
     private var savedQuantum: Double?
     private var log: ImproLog?
@@ -56,11 +56,11 @@ public final class AutoConductor: ObservableObject {
 
     init(session: SessionController) {
         self.session = session
-        // Lo que cambia aquí lo ven también quienes miran la sesión (estado del iPad, Launch Control).
+        // What changes here is also seen by those watching the session (iPad state, Launch Control).
         subscription = objectWillChange.sink { [unowned session] _ in session.objectWillChange.send() }
     }
 
-    // MARK: - Encender y apagar
+    // MARK: - Turning on and off
 
     public func setOn(_ value: Bool) { value ? start() : stop() }
 
@@ -70,8 +70,8 @@ public final class AutoConductor: ObservableObject {
         let seed = self.seed ?? UInt64.random(in: 1...UInt64.max >> 1)
         let impro = Improviser(session: session, seed: seed, memory: memory)
         guard !impro.tracksWithClips.isEmpty else {
-            message = "AUTO: no hay loops listos"
-            trace("auto", "sin loops")
+            message = "AUTO: no loops ready"
+            trace("auto", "no loops")
             return
         }
         message = nil
@@ -81,7 +81,7 @@ public final class AutoConductor: ObservableObject {
         }
         let playing = session.transportPlaying
         if playing {
-            // Lo que suena (o está en cola) es de AUTO desde ya; empieza en el compás que viene.
+            // What plays (or is queued) belongs to AUTO from now; starts on the coming bar.
             let current = (0..<SessionController.tracks).map { t -> Int? in
                 if let q = session.queuedSlot[t] { return q >= 0 ? q : nil }
                 return session.playingSlot[t]
@@ -99,16 +99,16 @@ public final class AutoConductor: ObservableObject {
         lastPhrase = -1
         log = ImproLog(session: title(), started: Date(), seed: seed, bpm: session.bpm, key: session.key.short)
         let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
-        let name = title().isEmpty ? "sesión" : title()
+        let name = title().isEmpty ? "session" : title()
         logURL = ImproMemory.logsDirectory.appendingPathComponent("\(stamp) \(name).json".replacingOccurrences(of: "/", with: "-"))
-        trace("auto", "encendido", ["seed": seed, "origin": origin, "playing": playing])
-        // Primera frase ya: con el transporte parado, lo arranca en el tiempo 0; si no, cae en `origin`.
+        trace("auto", "on", ["seed": seed, "origin": origin, "playing": playing])
+        // First phrase now: with the transport stopped, starts it at beat 0; otherwise, lands on `origin`.
         impro.tick(beat: 0)
         nextBeat = 1
         publish()
     }
 
-    public func stop(reason: String = "apagado") {
+    public func stop(reason: String = "off") {
         guard on else { return }
         improviser?.release()
         if let q = savedQuantum, session.quantum == 4 { session.setQuantum(q) }
@@ -122,35 +122,35 @@ public final class AutoConductor: ObservableObject {
         trace("auto", reason)
     }
 
-    // MARK: - Meta-botones
+    // MARK: - Meta-buttons
 
-    /// +1 más intensidad, -1 menos.
+    /// +1 more intensity, -1 less.
     public func nudge(_ direction: Int) { command(direction > 0 ? "+" : "−") { $0.nudge(direction) } }
-    public func holdToggle() { command("quieto") { $0.hold() } }
-    public func changeNow() { command("cambia ya") { $0.changeNow() } }
+    public func holdToggle() { command("hold still") { $0.hold() } }
+    public func changeNow() { command("change now") { $0.changeNow() } }
     public func drop() { command("drop") { $0.drop() } }
     public func breakdown() { command("break") { $0.breakdown() } }
 
-    /// Más despacio: frases de 8, 16 o 32 compases. Se recuerda al apagar y encender.
+    /// Slower: phrases of 8, 16 or 32 bars. Remembered when turning off and on.
     public func slower() {
         guard on else { return }
-        command("más despacio") { $0.slower() }
+        command("slower") { $0.slower() }
         barsPerPhrase = improviser?.barsPerPhrase ?? 8
     }
 
     public func exploreToggle() {
         guard on else { return }
         exploring.toggle()
-        command("probar") { $0.setExploring(exploring) }
+        command("explore") { $0.setExploring(exploring) }
         if exploring, let impro = improviser {
             let n = impro.allCandidates.joined().filter { impro.memory.isTop($0.key) }.count
-            message = n < 2 ? "PROBAR: aún no hay clips con 4 estrellas o más; prueba con todos" : nil
+            message = n < 2 ? "EXPLORE: no clips with 4 stars or more yet; trying them all" : nil
         } else {
             message = nil
         }
     }
 
-    /// Estrellas (1-5) para lo que suena: se guardan al momento.
+    /// Stars (1-5) for what plays: saved at once.
     public func rate(_ value: Int) {
         guard on, let impro = improviser else { return }
         let v = max(1, min(5, value))
@@ -175,9 +175,9 @@ public final class AutoConductor: ObservableObject {
         publish()
     }
 
-    // MARK: - Lo que llama la sesión
+    // MARK: - What the session calls
 
-    /// Cada evento del mezclador: lo lanzado o parado que no pidió AUTO es de quien toca.
+    /// Each mixer event: anything launched or stopped that AUTO didn't ask for is the player's.
     func handle(_ e: MixerEvent) {
         guard on, let impro = improviser else { return }
         switch e {
@@ -186,9 +186,9 @@ public final class AutoConductor: ObservableObject {
         case .stopQueued(let t, _, let now):
             if impro.active[t] != nil { takeOver(t, nil, now) }
         case .transportStopped:
-            if started { stop(reason: "apagado al parar el transporte") }
+            if started { stop(reason: "turned off when the transport stopped") }
         case .slotsRemapped:
-            // Ordenar por densidad mueve las escenas: lo que suena sigue, con su número nuevo.
+            // Sorting by density moves the scenes: what plays goes on, with its new number.
             impro.resync((0..<SessionController.tracks).map { session.playingSlot[$0] ?? session.queuedSlot[$0].flatMap { $0 >= 0 ? $0 : nil } })
         default:
             break
@@ -199,19 +199,19 @@ public final class AutoConductor: ObservableObject {
         guard let impro = improviser else { return }
         impro.takeOver(track: t, scene: scene, beat: Int((now - origin).rounded(.down)))
         if var l = log, !l.phrases.isEmpty {
-            let name = scene.map { s in impro.allCandidates[t].first { $0.scene == s }?.name ?? "\(s + 1)" } ?? "parada"
-            l.phrases[l.phrases.count - 1].commands.append("a mano: \(session.mix[t].name) \(name)")
+            let name = scene.map { s in impro.allCandidates[t].first { $0.scene == s }?.name ?? "\(s + 1)" } ?? "stopped"
+            l.phrases[l.phrases.count - 1].commands.append("by hand: \(session.mix[t].title) \(name)")
             log = l
         }
         publish()
     }
 
-    /// Cada `pump()`: un tick por tiempo que haya pasado desde el anterior.
+    /// Each `pump()`: one tick per beat elapsed since the previous one.
     func tick(now: Double, playing: Bool) {
         guard on, let impro = improviser else { return }
         if playing { started = true }
         guard started, playing else { return }
-        // Muy atrás (la app estuvo parada): se salta al tiempo actual en vez de soltar todo de golpe.
+        // Far behind (the app was stalled): jumps to the current beat instead of dumping everything at once.
         if now - (origin + Double(nextBeat)) > 8 { nextBeat = Int((now - origin).rounded(.down)) }
         var ticked = false
         while now >= origin + Double(nextBeat) {
@@ -222,11 +222,11 @@ public final class AutoConductor: ObservableObject {
         if ticked { publish() }
     }
 
-    // MARK: - Estado
+    // MARK: - State
 
     private func publish() {
         guard let impro = improviser else { return }
-        // Una frase nueva se decide un compás antes de sonar: cuenta desde que suena.
+        // A new phrase is decided one bar before playing: counts from when it plays.
         let sounding = impro.currentBar >= impro.phraseBar
         if impro.phrase != lastPhrase && sounding {
             lastPhrase = impro.phrase
@@ -235,7 +235,7 @@ public final class AutoConductor: ObservableObject {
                                       intensity: (impro.intensity * 100).rounded() / 100, clips: clips(impro)))
             saveLog()
         } else if var l = log, !l.phrases.isEmpty, l.phrases[l.phrases.count - 1].clips != clips(impro) {
-            // Variación o cambio a mano dentro de la frase: se apunta lo último que sonó.
+            // Variation or manual change within the phrase: the last thing that played is noted.
             l.phrases[l.phrases.count - 1].clips = clips(impro)
             log = l
         }
@@ -249,7 +249,7 @@ public final class AutoConductor: ObservableObject {
         set(\.manual, (0..<SessionController.tracks).map { impro.isLocked($0, bar: impro.currentBar) })
     }
 
-    /// Solo publica si cambia: cada publicación redibuja la sesión y manda el estado al iPad.
+    /// Only publishes if it changes: each publication redraws the session and sends the state to the iPad.
     private func set<T: Equatable>(_ key: ReferenceWritableKeyPath<AutoConductor, T>, _ value: T) {
         if self[keyPath: key] != value { self[keyPath: key] = value }
     }
@@ -266,7 +266,7 @@ public final class AutoConductor: ObservableObject {
         ImproMemory.saveLog(log, to: logURL)
     }
 
-    /// El registro de la impro en curso (pruebas e informe).
+    /// The log of the impro in progress (tests and report).
     public var currentLog: ImproLog? { log }
     public var currentLogURL: URL? { logURL }
 }

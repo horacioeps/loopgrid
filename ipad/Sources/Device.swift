@@ -1,14 +1,14 @@
 import LoopGridRemote
 import UIKit
 
-/// La misma app corre en el iPad (LoopGrid Pad) y en el iPhone (LoopGrid Phone).
-/// Los textos que nombran el aparato salen de aquí.
+/// The same app runs on the iPad (LoopGrid Pad) and on the iPhone (LoopGrid Phone).
+/// Texts that name the device come from here.
 enum Device {
     static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-    /// "iPhone" o "iPad", para los textos.
+    /// "iPhone" or "iPad", for the texts.
     static let name = isPhone ? "iPhone" : "iPad"
     static let appName = isPhone ? "LoopGrid Phone" : "LoopGrid Pad"
-    /// Cómo se presenta al Mac: aparato, app con su versión y sistema (página CONEXIONES).
+    /// How it introduces itself to the Mac: device, app with its version and system (CONNECTIONS page).
     static func hello(mode: String = "control") -> RemoteHello {
         var u = utsname()
         uname(&u)
@@ -16,6 +16,6 @@ enum Device {
         return RemoteHello(role: "pad", name: UIDevice.current.name, mode: mode, app: "\(appName) \(BuildInfo.version)",
                            system: "\(isPhone ? "iOS" : "iPadOS") \(UIDevice.current.systemVersion)", model: model)
     }
-    /// Icono del modo Autónomo.
+    /// Standalone mode icon.
     static let symbol = isPhone ? "iphone.landscape" : "ipad.landscape"
 }

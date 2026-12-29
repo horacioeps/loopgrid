@@ -1,19 +1,19 @@
 import Foundation
 
-/// Evaluación contra loops reales: el BPM y la tonalidad del nombre del fichero
-/// son la respuesta esperada ("Suitcase Piano Loop Gmin 91bpm.aif",
+/// Evaluation against real loops: the BPM and key in the file name
+/// are the expected answer ("Suitcase Piano Loop Gmin 91bpm.aif",
 /// "DW_BASS_130_E_11.wav", "ah2_bass_loop_sense_90_Cm.wav").
 public enum Corpus {
     public struct Truth: Codable, Sendable {
         public var bpm: Double?
         public var tonic: Int?
-        /// nil si el nombre no dice si es mayor o menor.
+        /// nil if the name doesn't say whether it is major or minor.
         public var mode: Mode?
     }
 
     public static func truth(fromName name: String) -> Truth {
         var t = Truth()
-        // Solo se quita una extensión de audio de verdad: "Loop 92.5 bpm" no tiene extensión ".5 bpm".
+        // Only a real audio extension is removed: "Loop 92.5 bpm" has no ".5 bpm" extension.
         let ext = (name as NSString).pathExtension.lowercased()
         let base = AudioIO.supportedExtensions.contains(ext) ? (name as NSString).deletingPathExtension : name
         if let m = base.range(of: #"(\d{2,3}(?:\.\d+)?)\s*[Bb][Pp][Mm]"#, options: .regularExpression) {
@@ -21,8 +21,8 @@ public enum Corpus {
         }
         let tokens = base.split(whereSeparator: { " _-()[].,".contains($0) }).map(String.init)
         if t.bpm == nil {
-            // Número suelto solo entre guiones bajos o espacios ("DW_BASS_130_E_11"), no dentro
-            // de cadenas con guiones, que suelen ser parámetros ("WT_01-91-127-0").
+            // A lone number only between underscores or spaces ("DW_BASS_130_E_11"), not inside
+            // hyphenated strings, which are usually parameters ("WT_01-91-127-0").
             let loose = base.split(whereSeparator: { " _()[]".contains($0) }).map(String.init)
             t.bpm = loose.compactMap { tok -> Double? in
                 guard tok.count >= 2, tok.count <= 3, let v = Double(tok), v >= 60, v <= 200 else { return nil }
@@ -58,8 +58,8 @@ public enum Corpus {
         public var key: String?
         public var keyConfidence: String?
         /// exact | octave | wrong | n/a
-        /// ¿El desplazamiento elegido para llevarlo a Do mayor/La menor es el que pide la etiqueta?
-        /// nil si no aplica (sin tonalidad en el nombre o sin transponer por poco fiable).
+        /// Is the shift chosen to take it to C major/A minor the one the label calls for?
+        /// nil if not applicable (no key in the name or not transposed as unreliable).
         public var shiftOk: Bool?
         public var tempoResult: String
         /// exact | relative | tonic | fifth | wrong | n/a
@@ -84,7 +84,7 @@ public enum Corpus {
             if g.mode == mode && (g.tonic == (tonic + 7) % 12 || g.tonic == (tonic + 5) % 12) { return "fifth" }
             return "wrong"
         }
-        // Sin modo en el nombre: vale la tónica, o la relativa de cualquiera de los dos modos.
+        // No mode in the name: the tonic counts, or the relative of either mode.
         if g.tonic == tonic { return "tonic" }
         if (g.mode == .major && g.tonic == (tonic + 3) % 12) || (g.mode == .minor && g.tonic == (tonic + 9) % 12) {
             return "relative"
@@ -108,7 +108,7 @@ public enum Corpus {
         let truth = truth(fromName: name)
         guard truth.bpm != nil || truth.tonic != nil else { return nil }
         guard let buffer = try? AudioIO.load(url: url, targetRate: sampleRate) else { return nil }
-        // Los one-shots no tienen tempo: fuera de la evaluación.
+        // One-shots have no tempo: left out of the evaluation.
         guard buffer.duration >= Analyzer.oneShotMaxDuration else { return nil }
         let analysis = Analyzer.analyze(buffer, name: name, forcedKind: .loop, useNameHints: false)
         var shiftOk: Bool?
@@ -145,7 +145,7 @@ public enum Corpus {
             "tempo": ["n": tempoRows.count, "counts": tempo, "exactPct": pct(tempo["exact"] ?? 0, tempoRows.count)],
             "key": [
                 "n": keyRows.count, "counts": key,
-                // Para transponer, acertar la escala basta: exacta, relativa o tónica sin modo.
+                // For transposing, getting the scale right is enough: exact, relative or tonic without mode.
                 "scaleOkPct": pct((key["exact"] ?? 0) + (key["relative"] ?? 0) + (key["tonic"] ?? 0), keyRows.count),
                 "reliableN": reliable.count, "reliableScaleOkPct": pct(reliableOk, reliable.count),
             ],

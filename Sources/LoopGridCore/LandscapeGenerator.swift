@@ -1,32 +1,32 @@
 import Combine
 import Foundation
 
-/// GENERAR: paisajes inventados con los clips de la sesión (por tipo y con nota mínima) y los mejores
-/// caminos entre paisajes, listos para tocarse con morphing. No guarda nada solo: los que gustan se
-/// guardan a mano, o solos si suenan cuatro compases, como cualquier otro.
+/// GENERATE: landscapes invented with the session's clips (by type, with a minimum score) and the best
+/// paths between landscapes, ready to play with morphing. Saves nothing by itself: the ones you like are
+/// saved by hand, or on their own if they play four bars, like any other.
 public final class LandscapeGenerator: ObservableObject {
     public enum Kind: String, CaseIterable, Sendable {
         case all, calm, groove, melodic, voice, full
 
         public var title: String {
             switch self {
-            case .all: return "Todos"
-            case .calm: return "Calma"
+            case .all: return "All"
+            case .calm: return "Calm"
             case .groove: return "Groove"
-            case .melodic: return "Melódico"
-            case .voice: return "Con voz"
-            case .full: return "Lleno"
+            case .melodic: return "Melodic"
+            case .voice: return "With vocals"
+            case .full: return "Full"
             }
         }
 
         public var help: String {
             switch self {
-            case .all: return "De todos los tipos"
-            case .calm: return "Dos o tres pistas poco densas, sin batería"
-            case .groove: return "Batería y bajo, con una o dos pistas más"
-            case .melodic: return "Sin batería: armonía y melodía"
-            case .voice: return "La voz delante, con poco debajo"
-            case .full: return "Casi todas las pistas"
+            case .all: return "All types"
+            case .calm: return "Two or three tracks, not very dense, without drums"
+            case .groove: return "Drums and bass, with one or two more tracks"
+            case .melodic: return "No drums: harmony and melody"
+            case .voice: return "Vocals up front, with little underneath"
+            case .full: return "Almost all the tracks"
             }
         }
     }
@@ -34,18 +34,18 @@ public final class LandscapeGenerator: ObservableObject {
     public struct Item: Identifiable, Equatable, Sendable {
         public var scape: Landscape
         public var kind: Kind
-        /// Lo bien que casan sus clips entre sí, 0-100.
+        /// How well its clips go together, 0-100.
         public var score: Int
         public var why: String
         public var id: Int { scape.id }
     }
 
-    /// Un camino: paisajes en orden y la nota de cada paso.
+    /// A path: landscapes in order and the score of each step.
     public struct Route: Identifiable, Equatable, Sendable {
         public var id: Int
         public var title: String
         public var path: [Landscape]
-        /// `scores[i]`: de `path[i]` a `path[i+1]`.
+        /// `scores[i]`: from `path[i]` to `path[i+1]`.
         public var scores: [Int]
         public var worst: Int { scores.min() ?? 0 }
     }
@@ -53,7 +53,7 @@ public final class LandscapeGenerator: ObservableObject {
     @Published public private(set) var items: [Item] = []
     @Published public private(set) var routes: [Route] = []
     @Published public private(set) var kind = Kind.all
-    /// Solo se enseñan los de esta nota o más.
+    /// Only those with this score or higher are shown.
     @Published public var minScore = 60
 
     public var visible: [Item] { items.filter { $0.score >= minScore } }
@@ -61,7 +61,7 @@ public final class LandscapeGenerator: ObservableObject {
     unowned let session: SessionController
     private var subscription: AnyCancellable?
     private var nextID = -200_000
-    /// Pruebas: semilla fija.
+    /// Tests: fixed seed.
     public var seed: UInt64?
 
     static let wanted = 12
@@ -71,16 +71,16 @@ public final class LandscapeGenerator: ObservableObject {
         subscription = objectWillChange.sink { [unowned session] _ in session.objectWillChange.send() }
     }
 
-    // MARK: - Un clip, visto por el generador
+    // MARK: - A clip, as seen by the generator
 
     struct Clip {
         var track: Int
         var part: Landscape.Part
         var role: Improviser.Role
         var density: Double
-        /// Parte de su energía en graves.
+        /// Share of its energy in the low end.
         var bass: Double
-        /// 0-1: cuánto cae en la escala de la sesión, tal como suena ahora. nil: sin notas (percusión).
+        /// 0-1: how much falls in the session's scale, as it sounds now. nil: no notes (percussion).
         var fit: Double?
         var key: String
     }
@@ -101,18 +101,18 @@ public final class LandscapeGenerator: ObservableObject {
         }
     }
 
-    // MARK: - Nota
+    // MARK: - Note
 
-    /// Cuánto casan los clips: todos en la escala, un solo grave que mande, la densidad que pide el
-    /// tipo y las estrellas de sus parejas.
+    /// How well the clips go together: all in scale, a single leading low end, the density the
+    /// type calls for and the stars of their pairs.
     static func rate(_ set: [Clip], kind: Kind, memory: ImproMemory) -> (score: Int, why: String) {
         var why: [String] = []
         let fits = set.compactMap(\.fit)
         let tonal = fits.isEmpty ? 0.9 : max(0, min(1, (fits.reduce(0, +) / Double(fits.count) - 0.5) / 0.45))
-        why.append(fits.isEmpty ? "sin notas que choquen" : "\(Int((fits.reduce(0, +) / Double(fits.count) * 100).rounded())) % en la escala")
+        why.append(fits.isEmpty ? "no notes to clash" : "\(Int((fits.reduce(0, +) / Double(fits.count) * 100).rounded()))% in the scale")
         let heavy = set.filter { $0.bass > 0.5 }.count
         let low = heavy <= 1 ? 1.0 : heavy == 2 ? 0.55 : 0.2
-        if heavy > 1 { why.append("\(heavy) clips con muchos graves") }
+        if heavy > 1 { why.append("\(heavy) clips with a lot of bass") }
         let mean = set.map { log2(1 + max(0, $0.density)) }.reduce(0, +) / Double(max(1, set.count))
         let target: Double
         switch kind {
@@ -122,7 +122,7 @@ public final class LandscapeGenerator: ObservableObject {
         case .full: target = 1.7
         }
         let dens = max(0, 1 - abs(mean - target) / 1.6)
-        why.append(mean < 1 ? "poco denso" : mean < 1.8 ? "densidad media" : "denso")
+        why.append(mean < 1 ? "not very dense" : mean < 1.8 ? "medium density" : "dense")
         var w = 1.0, rated = 0
         for (i, a) in set.enumerated() {
             for b in set[(i + 1)...] {
@@ -132,12 +132,12 @@ public final class LandscapeGenerator: ObservableObject {
             }
         }
         let taste = max(0, min(1, 0.6 + 0.4 * log2(max(0.1, w)) / 1.5))
-        if rated > 0 { why.append(w > 1 ? "parejas con buenas estrellas" : "parejas con pocas estrellas") }
+        if rated > 0 { why.append(w > 1 ? "pairs with good stars" : "pairs with few stars") }
         let total = 0.40 * tonal + 0.25 * low + 0.20 * dens + 0.15 * taste
         return (Int((total * 100).rounded()), why.joined(separator: " · "))
     }
 
-    // MARK: - Generar
+    // MARK: - Generating
 
     public func generate(_ k: Kind) {
         kind = k
@@ -155,10 +155,10 @@ public final class LandscapeGenerator: ObservableObject {
             for _ in 0..<1500 {
                 guard let set = Self.draw(kd, all, random) else { break }
                 let sig = set.map(\.part.path).joined(separator: "|")
-                // El mismo conjunto puede salir en dos tipos: se queda en el primero.
+                // The same set can come out in two types: it stays in the first.
                 if found[sig] == nil, !used.contains(sig) { let r = Self.rate(set, kind: kd, memory: memory); found[sig] = (set, r.score, r.why) }
             }
-            // De mejor a peor, y que no sean casi el mismo: al menos dos clips distintos.
+            // Best to worst, and not almost the same: at least two different clips.
             var chosen: [(set: [Clip], score: Int, why: String)] = []
             for f in found.sorted(by: { ($1.value.score, $0.key) < ($0.value.score, $1.key) }).map(\.value) {
                 let mine = Set(f.set.map(\.part.path))
@@ -177,11 +177,11 @@ public final class LandscapeGenerator: ObservableObject {
             }
         }
         items = Array(out.sorted { ($1.score, $0.id) < ($0.score, $1.id) }.prefix(Self.wanted))
-        trace("scapes", "paisajes generados", ["kind": k.rawValue, "count": items.count, "best": items.first?.score ?? -1])
+        trace("scapes", "landscapes generated", ["kind": k.rawValue, "count": items.count, "best": items.first?.score ?? -1])
         findRoutes()
     }
 
-    /// Una combinación al azar de ese tipo; nil si la sesión no tiene con qué.
+    /// A random combination of that type; nil if the session has nothing to make it with.
     static func draw(_ kind: Kind, _ all: [[Clip]], _ random: () -> Double) -> [Clip]? {
         let tracks = all.indices.filter { !all[$0].isEmpty }
         func of(_ r: Improviser.Role) -> [Int] { tracks.filter { all[$0][0].role == r } }
@@ -210,16 +210,16 @@ public final class LandscapeGenerator: ObservableObject {
         guard chosen.count >= 2 else { return nil }
         return chosen.map { t in
             var c = all[t]
-            // La calma tira a los clips menos densos de cada pista.
+            // Calm pulls toward each track's sparsest clips.
             if kind == .calm { c = Array(c.sorted { $0.density < $1.density }.prefix(max(1, (c.count + 1) / 2))) }
             return c[min(c.count - 1, Int(random() * Double(c.count)))]
         }
     }
 
-    // MARK: - Caminos
+    // MARK: - Paths
 
-    /// Los mejores caminos de cuatro paisajes entre los generados que se ven y los guardados mejores:
-    /// uno que sube de energía, uno que sube y baja y uno que baja. Manda la peor transición.
+    /// The best four-landscape paths among the visible generated ones and the best saved ones:
+    /// one rising in energy, one that rises and falls and one that falls. The worst transition rules.
     public func findRoutes(steps: Int = 4) {
         let saved = session.scapes.scapes.filter { !session.scapes.scenes($0).contains(-2) }
             .sorted { ($0.isBest ? 0 : 1, -$0.id) < ($1.isBest ? 0 : 1, -$1.id) }.prefix(10)
@@ -232,13 +232,13 @@ public final class LandscapeGenerator: ObservableObject {
         for i in 0..<n { for j in 0..<n where i != j { s[i][j] = score(pool[i], pool[j]) } }
         let level = pool.map { LandscapeScore.level($0) }
         let shapes: [(String, (Int, Double, Double) -> Bool)] = [
-            ("Subida", { _, a, b in b > a + 0.1 }),
-            ("Arco", { i, a, b in i <= steps / 2 ? b > a + 0.1 : b < a - 0.1 }),
-            ("Bajada", { _, a, b in b < a - 0.1 }),
+            ("Build", { _, a, b in b > a + 0.1 }),
+            ("Arc", { i, a, b in i <= steps / 2 ? b > a + 0.1 : b < a - 0.1 }),
+            ("Breakdown", { _, a, b in b < a - 0.1 }),
         ]
         var out: [Route] = []
         for (title, ok) in shapes {
-            // Haz de 60 caminos a medias: con 22 paisajes y 4 pasos, de sobra.
+            // Beam of 60 partial paths: with 22 landscapes and 4 steps, plenty.
             var beam = (0..<n).map { (path: [$0], scores: [Int]()) }
             for i in 1..<min(steps, n) {
                 var next: [(path: [Int], scores: [Int])] = []
@@ -258,7 +258,7 @@ public final class LandscapeGenerator: ObservableObject {
         routes = out
     }
 
-    // MARK: - Tocar y guardar
+    // MARK: - Playing and saving
 
     @discardableResult
     public func launch(_ item: Item) -> Bool { session.scapes.launch(item.scape) }
@@ -270,23 +270,23 @@ public final class LandscapeGenerator: ObservableObject {
         return id
     }
 
-    /// Compases por paso al tocar un camino.
+    /// Bars per step when playing a path.
     @Published public var routeBars = 8
 
-    /// El camino entero con morphing: cada paisaje se funde con el siguiente.
+    /// The whole path with morphing: each landscape fades into the next.
     @discardableResult
     public func play(_ r: Route) -> Bool {
         let barrier = (r.scores.firstIndex(of: r.worst) ?? 0) + 1
         return session.scapes.travel.morph(result: .init(path: r.path, scores: [-1] + r.scores, direct: r.worst, barrier: barrier, nodes: r.path.count), bars: routeBars)
     }
 
-    /// `param("scape/generate")`: el número de tipo.
+    /// `param("scape/generate")`: the type number.
     func handle(_ value: Double) {
         let i = Int(value)
         if Kind.allCases.indices.contains(i) { generate(Kind.allCases[i]) }
     }
 
-    /// Otra sesión: lo generado con la anterior ya no vale.
+    /// Another session: what was generated with the previous one no longer applies.
     public func reset() {
         items = []
         routes = []

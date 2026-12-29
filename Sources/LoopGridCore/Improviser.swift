@@ -1,20 +1,20 @@
 import Foundation
 
-/// Auto impro: LoopGrid toca solo una sesión.
+/// Auto impro: LoopGrid plays a session by itself.
 ///
-/// Va por frases de 8 compases. Cada frase tiene una intensidad objetivo (0...1) que sale de
-/// una curva intro → subida → pico → break → subida → pico… con algo de azar. La intensidad
-/// decide cuántas pistas suenan y qué clips: con poca, pocas pistas y clips poco densos;
-/// con mucha, todas y los más densos. Batería y bajo son la base: entran en la subida y salen
-/// en el break. A mitad de frase cambia un clip (variación) y, al final de algunas frases,
-/// hace un STUTTER, reverse o tape stop en la batería para anunciar el cambio.
+/// It goes in 8-bar phrases. Each phrase has a target intensity (0...1) taken from
+/// a curve intro → build → peak → break → build → peak… with some randomness. The intensity
+/// decides how many tracks play and which clips: when low, few tracks and sparse clips;
+/// when high, all of them and the densest. Drums and bass are the base: they enter on the build and drop
+/// out on the break. Mid-phrase one clip changes (variation) and, at the end of some phrases,
+/// it does a STUTTER, reverse or tape stop on the drums to announce the change.
 ///
-/// Se le puede guiar en directo (`nudge`, `hold`, `changeNow`, `drop`, `breakdown`) y puntuar
-/// lo que suena (`rate`): las estrellas se guardan por clip y por pareja (`ImproMemory`) y
-/// pesan al elegir. No junta dos clips con muchos graves (bombo + bajo): cambia uno por otro
-/// más ligero de su pista o, si no hay, lo deja fuera esa frase.
-/// Todo depende de `seed` y de lo aprendido: misma sesión, misma semilla y mismas estrellas,
-/// misma impro.
+/// It can be steered live (`nudge`, `hold`, `changeNow`, `drop`, `breakdown`) and what plays
+/// can be rated (`rate`): stars are saved per clip and per pair (`ImproMemory`) and
+/// weigh in the choice. It doesn't combine two clips with heavy low end (kick + bass): it swaps one for
+/// a lighter one from its track or, if there is none, leaves it out that phrase.
+/// Everything depends on `seed` and on what's learned: same session, same seed and same stars,
+/// same impro.
 public final class Improviser {
     public enum Role: String, Codable, Sendable { case drums, bass, voice, melodic }
 
@@ -22,19 +22,19 @@ public final class Improviser {
         public var track: Int
         public var scene: Int
         public var name: String
-        /// 0...1 dentro de su pista: ataques por tiempo relativos a los demás clips de la pista.
+        /// 0...1 within its track: onsets per beat relative to the track's other clips.
         public var density: Double
-        /// Clave para lo aprendido (`ImproMemory.key`).
+        /// Key for what's learned (`ImproMemory.key`).
         public var key: String
-        /// Parte de la energía por debajo de 200 Hz (la misma medida que la nota de `ImproRender`).
+        /// Share of energy below 200 Hz (the same measure as in the `ImproRender` score).
         public var low: Double
-        /// Energía media del clip (RMS²), para estimar los graves de la mezcla.
+        /// Average energy of the clip (RMS²), to estimate the mix's low end.
         public var energy: Double
     }
 
     public enum Section: String, Codable, Sendable { case intro, build, peak, breakdown, outro }
 
-    /// Una decisión, para el informe y para aprender de las estrellas.
+    /// One decision, for the report and to learn from the stars.
     public struct Event: Codable, Sendable {
         public var bar: Int
         public var kind: String
@@ -43,38 +43,38 @@ public final class Improviser {
         public var intensity: Double
     }
 
-    /// Compases por frase: 8, y con «Más despacio» 16 o 32 (los cambios llegan la mitad o la cuarta parte de veces).
+    /// Bars per phrase: 8, and with "Slower" 16 or 32 (changes come half or a quarter as often).
     public private(set) var barsPerPhrase = 8
-    /// PROBAR: solo los clips mejor puntuados, y antes los cambios entre ellos que aún no se han puntuado.
+    /// TRY: only the best-rated clips, and first the changes between them not yet rated.
     public private(set) var exploring = false
     private var lastMoves: [(from: String, to: String)] = []
     private var previousMoves: [(from: String, to: String)] = []
     public private(set) var section = Section.intro
     public private(set) var intensity = 0.25
     public private(set) var events: [Event] = []
-    /// Lo que suena ahora: escena por pista (nil = callada).
+    /// What's playing now: scene per track (nil = silent).
     public private(set) var active: [Int?]
-    /// Frases empezadas (0 = la primera) y compás en que suena la actual.
+    /// Phrases started (0 = the first) and bar where the current one starts playing.
     public private(set) var phrase = -1
     public private(set) var phraseBar = 0
-    /// Sección de la primera frase. Si AUTO entra con música sonando, no empieza en intro.
+    /// Section of the first phrase. If AUTO comes in with music playing, it doesn't start at intro.
     public var firstSection = Section.intro
-    /// Estrellas aprendidas (las de antes y las de esta impro).
+    /// Learned stars (earlier ones and those from this impro).
     public private(set) var memory: ImproMemory
-    /// Pistas en manos de quien toca: AUTO no las toca hasta este compás (ver `takeOver`).
+    /// Tracks in the player's hands: AUTO leaves them alone until this bar (see `takeOver`).
     public private(set) var lockedUntil = [Int](repeating: 0, count: SessionController.tracks)
-    /// No juntar dos clips con muchos graves.
+    /// Don't combine two clips with heavy low end.
     public var avoidLowClash = true
-    /// Un clip con más de esta parte de su energía por debajo de 200 Hz es "grave".
+    /// A clip with more than this share of its energy below 200 Hz is "heavy".
     public var heavyLow = 0.55
-    /// Mezcla con más graves que esto (estimado): se quita o cambia un clip grave.
+    /// Mix with more low end than this (estimated): a heavy clip is removed or swapped.
     public var maxMixLow = 0.6
-    /// La próxima frase repite la combinación actual.
+    /// The next phrase repeats the current combination.
     public private(set) var holdNext = false
-    /// Compás del último `tick`.
+    /// Bar of the last `tick`.
     public private(set) var currentBar = 0
-    /// Lo que sonaba antes del último cambio y el compás en que entra el cambio: las estrellas
-    /// puestas antes de ese compás son para lo de antes.
+    /// What played before the last change and the bar where the change comes in: stars
+    /// given before that bar are for what was before.
     private var previous: [Int?] = []
     private var changeBar = 0
 
@@ -86,11 +86,11 @@ public final class Improviser {
     private var forceChange = false
     private var bias = 0.0
     private var performing: SlotID?
-    /// Master de la sesión al empezar: con más pistas sonando, se baja desde aquí. Si quien toca
-    /// mueve el master, su valor pasa a ser la base.
+    /// Session master at the start: with more tracks playing, it's lowered from here. If the player
+    /// moves the master, that value becomes the base.
     private var baseMasterDb: Double
     private var lastMasterSet: Double?
-    /// Graves medidos de cada clip (por `ClipBuffer.id`): no se vuelven a medir.
+    /// Measured low end of each clip (by `ClipBuffer.id`): not measured again.
     private var lowCache: [Int: (low: Double, energy: Double)] = [:]
 
     public init(session: SessionController, seed: UInt64, memory: ImproMemory = ImproMemory()) {
@@ -102,9 +102,9 @@ public final class Improviser {
         scan()
     }
 
-    // MARK: - Lo que hay en la sesión
+    // MARK: - What's in the session
 
-    /// Papel de cada pista (por su nombre o por sus clips) y clips listos con su densidad relativa.
+    /// Role of each track (by its name or its clips) and ready clips with their relative density.
     public func scan() {
         roles = (0..<SessionController.tracks).map { t in
             let name = session.mix[t].name.lowercased()
@@ -136,7 +136,7 @@ public final class Improviser {
     public var allCandidates: [[Candidate]] { candidates }
     public func role(_ t: Int) -> Role { roles[t] }
 
-    /// Graves del clip tal como suena (ya estirado): filtro de un polo a 200 Hz, como la nota.
+    /// Low end of the clip as it sounds (already stretched): one-pole filter at 200 Hz, as in the score.
     private func measureLow(_ id: SlotID) -> (low: Double, energy: Double) {
         guard let clip = session.clipBuffer(id) else { return (0, 0) }
         if let v = lowCache[clip.id] { return v }
@@ -153,67 +153,67 @@ public final class Improviser {
         return v
     }
 
-    // MARK: - Mando en directo
+    // MARK: - Live controller
 
-    /// Más (+1) o menos (-1) intensidad para las próximas frases.
+    /// More (+1) or less (-1) intensity for the coming phrases.
     public func nudge(_ direction: Int) {
         bias = max(-0.5, min(0.5, bias + 0.15 * Double(direction)))
-        log("mando", direction > 0 ? "+ intensidad" : "- intensidad")
+        log("control", direction > 0 ? "+ intensity" : "- intensity")
     }
 
-    /// Más despacio: frases de 8 → 16 → 32 compases, y otra vez 8.
+    /// Slower: phrases of 8 → 16 → 32 bars, and back to 8.
     public func slower() { setPace(barsPerPhrase >= 32 ? 8 : barsPerPhrase * 2) }
 
     public func setPace(_ bars: Int) {
         guard [8, 16, 32].contains(bars), bars != barsPerPhrase else { return }
         barsPerPhrase = bars
-        log("mando", "frases de \(bars) compases")
+        log("control", "\(bars)-bar phrases")
     }
 
     public func setExploring(_ on: Bool) {
         guard on != exploring else { return }
         exploring = on
-        log("mando", on ? "probar transiciones" : "probar no")
+        log("control", on ? "explore transitions" : "explore off")
     }
 
-    /// Cuánto se ha empujado la intensidad (-0,5...0,5).
+    /// How far the intensity has been pushed (-0.5...0.5).
     public var intensityBias: Double { bias }
 
-    /// La próxima frase repite la combinación actual (otra pulsación lo deshace).
-    public func hold() { holdNext.toggle(); log("mando", holdNext ? "quieto" : "quieto no") }
+    /// The next phrase repeats the current combination (pressing again undoes it).
+    public func hold() { holdNext.toggle(); log("control", holdNext ? "hold still" : "hold still off") }
 
-    /// Cambia en el próximo compás, sin esperar al final de la frase.
-    public func changeNow() { forceChange = true; log("mando", "cambia ya") }
+    /// Changes on the next bar, without waiting for the phrase to end.
+    public func changeNow() { forceChange = true; log("control", "change now") }
 
-    /// Todo a la vez en el próximo compás.
-    public func drop() { plan.insert(.peak, at: 0); forceChange = true; bias = max(bias, 0.2); log("mando", "drop") }
+    /// Everything at once on the next bar.
+    public func drop() { plan.insert(.peak, at: 0); forceChange = true; bias = max(bias, 0.2); log("control", "drop") }
 
-    /// Se queda la base en el próximo compás.
-    public func breakdown() { plan.insert(.breakdown, at: 0); forceChange = true; log("mando", "break") }
+    /// Only the base remains on the next bar.
+    public func breakdown() { plan.insert(.breakdown, at: 0); forceChange = true; log("control", "break") }
 
-    /// Estrellas (1-5) para lo que suena: cada clip y cada pareja ganan o pierden peso.
-    /// Devuelve las claves puntuadas.
+    /// Stars (1-5) for what's playing: each clip and each pair gain or lose weight.
+    /// Returns the rated keys.
     @discardableResult
     public func rate(_ stars: Int) -> [String] {
         let keys = soundingKeys()
         memory.rate(stars, keys: keys)
         memory.rate(stars, moves: currentBar < changeBar ? previousMoves : lastMoves)
         let names = sounding.enumerated().compactMap { t, s in s.map { s in candidates[t].first { $0.scene == s }?.name ?? "\(s + 1)" } }
-        log("estrellas", "\(stars)★ " + names.joined(separator: " + "))
+        log("stars", "\(stars)★ " + names.joined(separator: " + "))
         return keys
     }
 
-    /// Claves de lo que suena, en orden de pista.
+    /// Keys of what's playing, in track order.
     public func soundingKeys() -> [String] {
         sounding.enumerated().compactMap { t, s in s.flatMap { s in candidates[t].first { $0.scene == s }?.key } }
     }
 
-    /// Lo que se oye ahora: `active` es lo pedido, que entra en el compás del cambio.
+    /// What is heard now: `active` is what was requested, which comes in on the change bar.
     public var sounding: [Int?] { currentBar < changeBar && !previous.isEmpty ? previous : active }
 
-    /// quien toca lanzó (o paró, con `scene` nil) un clip a mano en el tiempo `beat`: esa pista
-    /// queda en sus manos hasta el final de la frase (o de la siguiente, si quedaban menos de
-    /// 4 compases). Luego AUTO la vuelve a llevar, partiendo de lo que suene.
+    /// the player launched (or stopped, with `scene` nil) a clip by hand at beat `beat`: that track
+    /// stays in their hands until the end of the phrase (or of the next one, if fewer than
+    /// 4 bars remained). Then AUTO takes it back, starting from whatever is playing.
     public func takeOver(track t: Int, scene: Int?, beat: Int) {
         let bar = max(0, beat) / 4
         var end = (bar / barsPerPhrase + 1) * barsPerPhrase
@@ -221,12 +221,12 @@ public final class Improviser {
         lockedUntil[t] = end
         active[t] = scene
         if performing?.track == t { performing = nil }
-        log("a mano", "\(session.mix[t].name): \(scene.map { s in candidates[t].first { $0.scene == s }?.name ?? "\(s + 1)" } ?? "parada") hasta el compás \(end + 1)", bar: bar)
+        log("by hand", "\(session.mix[t].title): \(scene.map { s in candidates[t].first { $0.scene == s }?.name ?? "\(s + 1)" } ?? "stopped") until bar \(end + 1)", bar: bar)
     }
 
     public func isLocked(_ t: Int, bar: Int) -> Bool { lockedUntil[t] > bar }
 
-    /// Lo que ya suena al encender AUTO (y por dónde empezar la primera frase).
+    /// What's already playing when AUTO turns on (and where to start the first phrase).
     public func adopt(_ playing: [Int?]) {
         active = playing
         let n = playing.compactMap { $0 }.count, total = max(1, tracksWithClips.count)
@@ -234,28 +234,28 @@ public final class Improviser {
         firstSection = f >= 0.6 ? .peak : (f >= 0.3 ? .build : .intro)
     }
 
-    /// Una pista se reordenó (orden por densidad): las escenas cambian de número.
+    /// A track was reordered (sort by density): the scenes change number.
     public func resync(_ playing: [Int?]) {
         scan()
         active = playing
     }
 
-    /// Al apagar AUTO: suelta el efecto de anuncio y devuelve el master a su sitio. Lo que suena sigue.
+    /// When AUTO turns off: releases the announcing effect and restores the master. What plays goes on.
     public func release() {
         if let id = performing { session.stutter(id, on: false); performing = nil }
         if let last = lastMasterSet, abs(session.masterDb - last) < 0.05 { session.setMaster(db: baseMasterDb) }
         lastMasterSet = nil
     }
 
-    // MARK: - El reloj
+    // MARK: - The clock
 
-    /// Llamar una vez por tiempo, justo después de que empiece (`beat` entero desde el principio).
-    /// Las órdenes salen ahora y el mezclador las cuadra al compás siguiente.
+    /// Call once per beat, just after it starts (whole `beat` from the beginning).
+    /// Commands go out now and the mixer fits them to the next bar.
     public func tick(beat: Int) {
         let bar = beat / 4, inBar = beat % 4
         let inPhrase = bar % barsPerPhrase
         currentBar = bar
-        // Fin de frase: efecto de anuncio en el último tiempo, y se suelta al empezar la siguiente.
+        // End of phrase: announcing effect on the last beat, released when the next one starts.
         if inBar == 0, let id = performing {
             session.stutter(id, on: false)
             performing = nil
@@ -273,11 +273,11 @@ public final class Improviser {
         }
     }
 
-    // MARK: - Frases
+    // MARK: - Phrases
 
     private func nextSection() -> Section {
         if plan.isEmpty {
-            // Arco de unas 8 frases (64 compases, ~2 min a 120 BPM); luego otro, distinto.
+            // Arc of about 8 phrases (64 bars, ~2 min at 120 BPM); then another, different one.
             plan = [.build, .peak, .peak, .breakdown, .build, .peak, .breakdown]
             if random() < 0.4 { plan.insert(.build, at: 4) }
             if random() < 0.3 { plan.append(.outro) }
@@ -288,11 +288,11 @@ public final class Improviser {
     private func startPhrase(bar: Int) {
         phrase += 1
         phraseBar = bar
-        // Clips que acaban de cargar o que se han movido.
+        // Clips that have just loaded or have moved.
         if phrase > 0 { scan() }
         if holdNext {
             holdNext = false
-            log("frase", "se repite", bar: bar)
+            log("phrase", "repeats", bar: bar)
             return
         }
         section = phrase == 0 ? firstSection : nextSection()
@@ -307,10 +307,10 @@ public final class Improviser {
         intensity = max(0.05, min(1, base + bias + (random() - 0.5) * 0.15))
         var target = chooseSet(bar: bar)
         let fixed = fixLows(&target, bar: bar)
-        apply(target: target, bar: bar, kind: "frase", note: fixed)
+        apply(target: target, bar: bar, kind: "phrase", note: fixed)
     }
 
-    /// Variación a mitad de frase: otro clip en una pista que ya suena.
+    /// Mid-phrase variation: another clip on a track that's already playing.
     private func vary(bar: Int) {
         let playing = active.enumerated().compactMap { t, s in s == nil ? nil : t }
             .filter { candidates[$0].count > 1 && !isLocked($0, bar: bar) }
@@ -319,11 +319,11 @@ public final class Improviser {
         var target = active
         target[t] = pick(t, avoid: active[t], with: keys(of: target, except: t))
         let fixed = fixLows(&target, bar: bar)
-        apply(target: target, bar: bar, kind: "variación", note: fixed)
+        apply(target: target, bar: bar, kind: "variation", note: fixed)
     }
 
-    /// Cuántas pistas y cuáles: la intensidad manda; la base entra en la subida y sale en el break.
-    /// Las pistas en manos de quien toca siguen como están y cuentan como sonando.
+    /// How many tracks and which: intensity rules; the base enters on the build and leaves on the break.
+    /// Tracks in the player's hands stay as they are and count as playing.
     private func chooseSet(bar: Int) -> [Int?] {
         let locked = (0..<SessionController.tracks).filter { isLocked($0, bar: bar) }
         let tracks = tracksWithClips.filter { !locked.contains($0) }
@@ -342,16 +342,16 @@ public final class Improviser {
             case .build: p += r == .drums || r == .bass ? 0.8 : 0
             case .peak: p += r == .drums || r == .bass ? 1 : 0.2
             }
-            if active[t] != nil { p += 0.25 } // continuidad
+            if active[t] != nil { p += 0.25 } // continuity
             return p
         }
-        // La prioridad lleva azar: se calcula una vez por pista, en orden, para que se repita igual.
+        // Priority has randomness: computed once per track, in order, so it repeats identically.
         let p = Dictionary(uniqueKeysWithValues: tracks.map { ($0, priority($0)) })
         let chosen = tracks.sorted { p[$0]! > p[$1]! }.prefix(n).sorted()
         var toPick: [Int] = []
         for t in chosen {
-            // Si ya suena y encaja con la intensidad, se queda (no todo cambia a la vez); lo que
-            // tiene pocas estrellas se queda menos.
+            // If it's already playing and fits the intensity, it stays (not everything changes at once); what
+            // has few stars stays less.
             if let s = active[t], let c = candidates[t].first(where: { $0.scene == s }),
                abs(c.density - intensity) < 0.35, random() < min(0.9, 0.6 * memory.clipWeight(c.key)) {
                 target[t] = s
@@ -363,13 +363,13 @@ public final class Improviser {
         return target
     }
 
-    /// El clip de la pista cuya densidad se parece más a la intensidad, con azar y con lo
-    /// aprendido: estrellas del clip y de cada pareja con lo que ya va a sonar.
+    /// The track's clip whose density is closest to the intensity, with randomness and with what's
+    /// learned: stars of the clip and of each pair with what is going to play.
     private func pick(_ t: Int, avoid: Int?, with others: [String], among: [Candidate]? = nil) -> Int? {
         var pool = among ?? candidates[t]
         let from = candidate(t, avoid ?? active[t])?.key
         if exploring {
-            // Con dos o más bien puntuados en la pista, solo esos (lo que suena cuenta como salida, no como destino).
+            // With two or more well rated on the track, only those (what's playing counts as origin, not target).
             let top = pool.filter { memory.isTop($0.key) }
             if top.contains(where: { $0.scene != avoid }) { pool = top }
         }
@@ -400,7 +400,7 @@ public final class Improviser {
         return candidates[t].first { $0.scene == s }
     }
 
-    /// Ganancia de la pista tal como se oye (fader, mute y solo), al cuadrado.
+    /// Track gain as heard (fader, mute and solo), squared.
     private func audibleGain(_ t: Int) -> Double {
         let m = session.mix[t]
         let anySolo = session.mix.contains { $0.solo }
@@ -409,7 +409,7 @@ public final class Improviser {
         return g * g
     }
 
-    /// Parte de graves estimada de la mezcla: suma de la energía grave de cada clip sobre la total.
+    /// Estimated low-end share of the mix: sum of each clip's low energy over the total.
     public func mixLow(_ target: [Int?]) -> Double {
         var low = 0.0, all = 0.0
         for t in 0..<target.count {
@@ -421,17 +421,17 @@ public final class Improviser {
         return all > 0 ? low / all : 0
     }
 
-    /// No juntar dos clips con muchos graves (el bombo de un loop de batería con el bajo): si la
-    /// mezcla pasa de `maxMixLow`, el clip grave que sobra se cambia por el más ligero de su pista
-    /// que no sea grave; si no hay, se queda fuera. Se respeta antes el bajo y lo que está en manos
-    /// de quien toca. Devuelve qué hizo, para el registro.
+    /// Don't combine two clips with heavy low end (a drum loop's kick with the bass): if the
+    /// mix exceeds `maxMixLow`, the surplus heavy clip is swapped for the lightest on its track
+    /// that isn't heavy; if there is none, it stays out. The bass and what's in the player's
+    /// hands are respected first. Returns what it did, for the log.
     private func fixLows(_ target: inout [Int?], bar: Int) -> String? {
         guard avoidLowClash else { return nil }
         var notes: [String] = []
         for _ in 0..<SessionController.tracks {
             let heavy = (0..<target.count).filter { (candidate($0, target[$0])?.low ?? 0) >= heavyLow && audibleGain($0) > 0 }
             guard heavy.count >= 2, mixLow(target) > maxMixLow else { break }
-            // Se queda el que más importa: en manos de quien toca, luego el bajo, luego el que más graves aporta.
+            // The one that matters most stays: in the player's hands, then the bass, then the most low end.
             func importance(_ t: Int) -> (Int, Double) {
                 let c = candidate(t, target[t])!
                 return ((isLocked(t, bar: bar) ? 2 : 0) + (roles[t] == .bass ? 1 : 0), c.low * c.energy * audibleGain(t))
@@ -442,10 +442,10 @@ public final class Improviser {
             let lighter = candidates[t].filter { $0.low < heavyLow }
             if lighter.isEmpty {
                 target[t] = nil
-                notes.append("fuera \(session.mix[t].name) (graves)")
+                notes.append("\(session.mix[t].title) out (bass)")
             } else {
                 target[t] = pick(t, avoid: nil, with: keys(of: target, except: t), among: lighter)
-                notes.append("\(session.mix[t].name) más ligero (graves)")
+                notes.append("\(session.mix[t].title) lighter (bass)")
             }
         }
         return notes.isEmpty ? nil : notes.joined(separator: ", ")
@@ -461,28 +461,28 @@ public final class Improviser {
             if let s = target[t] {
                 if let a = candidate(t, active[t]), let b = candidate(t, s) { lastMoves.append((a.key, b.key)) }
                 session.launch(SlotID(track: t, scene: s))
-                changes.append("+\(session.mix[t].name): \(candidates[t].first { $0.scene == s }?.name ?? "\(s + 1)")")
+                changes.append("+\(session.mix[t].title): \(candidates[t].first { $0.scene == s }?.name ?? "\(s + 1)")")
             } else {
                 session.stopTrack(t)
-                changes.append("−\(session.mix[t].name)")
+                changes.append("−\(session.mix[t].title)")
             }
             active[t] = target[t]
         }
-        // Si quien toca movió el master, su valor es la nueva base.
+        // If the player moved the master, that value is the new base.
         if let last = lastMasterSet, abs(session.masterDb - last) > 0.05 {
             baseMasterDb = session.masterDb + (baseMasterDb - last)
         }
-        // Margen: n pistas sin relación suman 10·log10(n) dB; a partir de 2, se baja el master eso.
+        // Headroom: n unrelated tracks add 10·log10(n) dB; from 2 up, the master is lowered by that.
         let n = Double(active.compactMap { $0 }.count)
         let db = baseMasterDb - max(0, 10 * log10(n / 2))
         session.setMaster(db: db)
         lastMasterSet = session.masterDb
-        var detail = changes.isEmpty ? "sin cambios" : changes.joined(separator: ", ")
+        var detail = changes.isEmpty ? "no changes" : changes.joined(separator: ", ")
         if let note { detail += " [\(note)]" }
         log(kind, detail, bar: bar)
     }
 
-    /// Último tiempo antes del cambio: stutter, reverse o tape stop en la batería (o en lo que suene).
+    /// Last beat before the change: stutter, reverse or tape stop on the drums (or on what plays).
     private func announce(bar: Int) {
         guard performing == nil, random() < 0.55 else { return }
         let drums = active.enumerated().compactMap { t, s in s == nil || isLocked(t, bar: bar) ? nil : t }
@@ -495,10 +495,10 @@ public final class Improviser {
         let id = SlotID(track: t, scene: s)
         session.stutter(id, on: true)
         performing = id
-        log("efecto", "\(mode) en \(session.mix[t].name)", bar: bar)
+        log("effect", "\(mode) on \(session.mix[t].title)", bar: bar)
     }
 
-    // MARK: - Utilidades
+    // MARK: - Utilities
 
     public func clipName(_ t: Int) -> String {
         guard let s = active[t] else { return "" }
@@ -511,7 +511,7 @@ public final class Improviser {
         trace("impro", kind, ["bar": bar ?? -1, "detail": detail, "section": section.rawValue, "intensity": intensity])
     }
 
-    /// 0..<1, xorshift: rápido y repetible con la misma semilla.
+    /// 0..<1, xorshift: fast and repeatable with the same seed.
     private func random() -> Double {
         rng ^= rng << 13
         rng ^= rng >> 7

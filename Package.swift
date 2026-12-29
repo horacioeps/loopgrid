@@ -5,21 +5,21 @@ let package = Package(
     name: "LoopGrid",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
-        // Protocolo Mac ↔ iPad: lo usa también la app del iPad (loopgrid/ipad).
+        // Mac ↔ iPad protocol: the iPad app (ipad) uses it too.
         .library(name: "LoopGridRemote", targets: ["LoopGridRemote"]),
-        // El motor entero: el modo Autónomo del iPad lo ejecuta allí.
+        // The whole engine: the iPad's Standalone mode runs it there.
         .library(name: "LoopGridCore", targets: ["LoopGridCore"]),
-        // La página PADS (finger drumming), la misma vista en el Mac, el iPad y el iPhone.
+        // The PADS page (finger drumming), the same view on the Mac, the iPad and the iPhone.
         .library(name: "LoopGridPadsUI", targets: ["LoopGridPadsUI"]),
     ],
     targets: [
-        // Todo lo que no es interfaz: audio, análisis, warp, trazas y herramientas de depuración.
+        // Everything that isn't interface: audio, analysis, warp, traces and debugging tools.
         .target(name: "LoopGridCore", dependencies: ["LoopGridRemote"], path: "Sources/LoopGridCore"),
-        // Mensajes y conexión entre el Mac y el iPad. Solo Foundation y Network.
+        // Messages and connection between the Mac and the iPad. Only Foundation and Network.
         .target(name: "LoopGridRemote", path: "Sources/LoopGridRemote"),
-        // SwiftUI de la página PADS: habla solo el protocolo (`RemoteDrums`, `RemoteCommand`).
+        // SwiftUI for the PADS page: speaks only the protocol (`RemoteDrums`, `RemoteCommand`).
         .target(name: "LoopGridPadsUI", dependencies: ["LoopGridRemote"], path: "Sources/LoopGridPadsUI"),
-        // Un solo ejecutable: sin argumentos abre la app; con subcomando hace de CLI de depuración.
+        // A single executable: with no arguments it opens the app; with a subcommand, a debug CLI.
         .executableTarget(
             name: "LoopGrid",
             dependencies: ["LoopGridCore", "LoopGridRemote", "LoopGridPadsUI"],

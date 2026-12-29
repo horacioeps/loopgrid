@@ -1,9 +1,9 @@
 import Foundation
 import LoopGridCore
 
-/// `prepare-scapes SESIÓN… | --todas [--parte I/N] [--lista] [--fuera CARPETA]`: deja hechos los PAISAJES de cada
-/// canción antes de abrirla. Con --todas, la última versión de cada una. Nunca toca las que ya tienen alguno.
-/// --lista enseña lo que haría sin escribir; --fuera escribe en otra carpeta (pruebas).
+/// `prepare-scapes SESIÓN… | --todas [--parte I/N] [--lista] [--fuera CARPETA]`: pre-makes the LANDSCAPES of
+/// each song before opening it. With --todas, the latest version of each. Never touches those with some.
+/// --lista shows what it would do without writing; --fuera writes to another folder (tests).
 enum PrepareCLI {
     static func run(_ rest: [String]) throws -> Int32 {
         setlinebuf(stdout)
@@ -20,12 +20,12 @@ enum PrepareCLI {
         for url in urls {
             autoreleasepool {
                 let name = url.deletingPathExtension().lastPathComponent, t0 = Date()
-                guard let file = AppModel.read(url) else { print("MAL   \(name): no se puede leer"); failed += 1; return }
+                guard let file = AppModel.read(url) else { print("BAD   \(name): can't be read"); failed += 1; return }
                 let s = SessionController(mixer: Mixer(sampleRate: 48000), synchronous: true)
                 s.useCache = true
                 s.scapes.persist = false
                 s.scapes.open(name)
-                guard s.scapes.scapes.isEmpty else { print("YA    \(name): \(s.scapes.scapes.count) paisajes"); return }
+                guard s.scapes.scapes.isEmpty else { print("DONE  \(name): \(s.scapes.scapes.count) landscapes"); return }
                 s.suggest.library = library
                 s.restore(file)
                 s.suggest.measureMissing()
@@ -36,14 +36,14 @@ enum PrepareCLI {
                 if n == 0 { failed += 1 }
                 let by = Dictionary(uniqueKeysWithValues: s.scapes.scapes.map { ($0.id, $0.title ?? "") })
                 let ready = links.filter { l in s.scapes.moves.contains { $0.from == l.a && $0.to == l.b } }
-                print("\(n == 0 ? "NADA " : "BIEN ") \(name): \(n) paisajes, \(ready.count) pasos preparados (nota media \(ready.isEmpty ? 0 : ready.map(\.score).reduce(0, +) / ready.count)) y \(links.count - ready.count) posibles · \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
+                print("\(n == 0 ? "NONE " : "OK   ") \(name): \(n) landscapes, \(ready.count) steps prepared (average score \(ready.isEmpty ? 0 : ready.map(\.score).reduce(0, +) / ready.count)) and \(links.count - ready.count) possible · \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
                 if dry { print("      " + s.scapes.scapes.map { "#\($0.id) \($0.title ?? "")(\($0.trackCount))" }.joined(separator: " ") + "\n      " + ready.map { "\(by[$0.a]!)→\(by[$0.b]!) \($0.score)" }.joined(separator: ", ")) }
             }
         }
         return failed == 0 ? 0 : 1
     }
 
-    /// La última versión de cada sesión: «night-drive (v4)», no «night-drive (v3)».
+    /// The latest version of each session: “night-drive (v4)”, not “night-drive (v3)”.
     static func latest() -> [URL] {
         let dir = SampleLibrary.musicDir.appendingPathComponent("Sesiones")
         let all = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }

@@ -1,21 +1,21 @@
 import Foundation
 
-/// Vigila las columnas de la sesión: marca los clips casi iguales a otro de antes en la misma
-/// columna y cambia uno por otro distinto del mismo instrumento («Cambiar por uno distinto»).
+/// Watches the session columns: flags clips that are near duplicates of an earlier one in the same
+/// column and swaps one for a different one of the same instrument (“Swap for a different one”).
 public final class NearDuplicateWatcher {
     unowned let session: SessionController
-    /// Huella por ruta (sale del clip que suena, ya estirado). La ruta sobrevive a ordenar columnas.
+    /// Fingerprint by path (from the clip that plays, already stretched). The path survives column sorting.
     private var prints: [String: LoopPrint] = [:]
     private var measuring: Set<String> = []
-    /// [pista][escena]
+    /// [track][scene]
     public private(set) var marks: [[NearDuplicates.Mark?]] =
         Array(repeating: Array(repeating: nil, count: SessionController.scenes), count: SessionController.tracks)
-    /// Lo último que ha pasado al cambiar un clip (se borra solo a los pocos segundos).
+    /// The last thing that happened when swapping a clip (cleared by itself after a few seconds).
     public private(set) var notice: String?
     private var noticeGeneration = 0
-    /// Casillas buscando sustituto.
+    /// Cells looking for a replacement.
     public private(set) var replacing: Set<SlotID> = []
-    /// Para las pruebas: qué se eligió en el último cambio.
+    /// For the tests: what was chosen in the last swap.
     public private(set) var lastReplacement: Replacement?
 
     public struct Replacement: Sendable {
@@ -37,9 +37,9 @@ public final class NearDuplicateWatcher {
 
     func tonal(track t: Int) -> Bool { !role(track: t).percussive }
 
-    // MARK: - Marcas
+    // MARK: - Marks
 
-    /// Mide lo que falte y recalcula las marcas. Barato: se llama al terminar cada tanda de cargas.
+    /// Measures what is missing and recomputes the flags. Cheap: called when each batch of loads ends.
     public func refresh() {
         var todo: [(String, ClipBuffer)] = []
         var live = Set<String>()
@@ -92,7 +92,7 @@ public final class NearDuplicateWatcher {
         let list = (0..<SessionController.tracks).flatMap { t in
             (0..<SessionController.scenes).compactMap { s in out[t][s].map { "\(t),\(s)≈\($0.of) \($0.pct)%" } }
         }
-        trace("dupes", "casi iguales", ["marcas": list])
+        trace("dupes", "near duplicates", ["marks": list])
         session.objectWillChange.send()
     }
 
@@ -109,23 +109,23 @@ public final class NearDuplicateWatcher {
         }
     }
 
-    // MARK: - Cambiar por uno distinto
+    // MARK: - Swap for a different one
 
     struct Candidate {
         var path: String
         var name: String
-        /// 0 misma canción, 1 librería.
+        /// 0 same song, 1 library.
         var tier: Int
         var from: String
     }
 
-    /// Busca un loop del mismo instrumento (primero de la misma canción, luego de la librería),
-    /// compatible en tempo y tonalidad, que se parezca lo menos posible a los demás de la columna,
-    /// y lo pone en la casilla. Si no hay, lo dice en `notice`.
+    /// Looks for a loop of the same instrument (first from the same song, then from the library),
+    /// compatible in tempo and key, as unlike the others in the column as possible,
+    /// and puts it in the cell. If there is none, it says so in `notice`.
     public func replace(_ id: SlotID) {
         let info = session.slot(id)
         guard info.status == .ready, let current = info.path else {
-            say("Escena \(id.scene + 1): la casilla está vacía")
+            say("Scene \(id.scene + 1): the cell is empty")
             return
         }
         guard !replacing.contains(id) else { return }
@@ -139,19 +139,19 @@ public final class NearDuplicateWatcher {
         let candidates = self.candidates(for: id, role: role, current: current)
         guard !candidates.isEmpty else {
             let why = role == .otro
-                ? "no sé qué instrumento es la pista «\(session.mix[t].name)»"
-                : "no hay más loops de \(role.title.lowercased()) en la canción ni en la librería que casen en tempo y tonalidad"
-            finishReplace(id, Replacement(slot: id, path: nil, before: before, after: nil, message: "No lo cambio: \(why)."))
+                ? "I can't tell what instrument the track “\(session.mix[t].title)” is"
+                : "there are no more \(role.title.lowercased()) loops in the song or the library that fit in tempo and key"
+            finishReplace(id, Replacement(slot: id, path: nil, before: before, after: nil, message: "Not changed: \(why)."))
             return
         }
         replacing.insert(id)
-        say("Buscando uno distinto para la escena \(id.scene + 1)…")
+        say("Looking for a different one for scene \(id.scene + 1)…")
         let sr = session.mixer.sampleRate
         let job: () -> (Candidate, Double)? = {
             var best: (Candidate, Double)?
             var bestTier = Int.max
             for c in candidates {
-                // Lo de la canción manda: la librería solo si en la canción no hay nada claramente distinto.
+                // The song comes first: the library only if the song has nothing clearly different.
                 if let b = best, c.tier > bestTier, b.1 < NearDuplicates.threshold { break }
                 guard let buf = try? AudioIO.load(url: URL(fileURLWithPath: c.path), targetRate: sr) else { continue }
                 let a = Analyzer.analyze(buf, name: URL(fileURLWithPath: c.path).lastPathComponent)
@@ -167,23 +167,23 @@ public final class NearDuplicateWatcher {
         let apply: ((Candidate, Double)?) -> Void = { [weak self] best in
             guard let self else { return }
             self.replacing.remove(id)
-            // Si mientras tanto cambió la casilla, no se toca.
+            // If the cell changed in the meantime, it is left alone.
             guard self.session.slot(id).path == current else { return }
             guard let (c, v) = best else {
                 self.finishReplace(id, Replacement(slot: id, path: nil, before: before, after: nil,
-                                                   message: "No lo cambio: no he podido leer ninguno de los \(candidates.count) candidatos."))
+                                                   message: "Not changed: none of the \(candidates.count) candidates could be read."))
                 return
             }
             guard v < before - 0.02 else {
                 self.finishReplace(id, Replacement(slot: id, path: nil, before: before, after: v, message:
-                    "No lo cambio: los \(candidates.count) loops de \(role.title.lowercased()) que casan se parecen tanto o más "
-                    + "(el menos parecido, \(Int((v * 100).rounded())) %; ahora \(Int((before * 100).rounded())) %)."))
+                    "Not changed: the \(candidates.count) \(role.title.lowercased()) loops that fit are just as similar or more "
+                    + "(the least similar, \(Int((v * 100).rounded()))%; now \(Int((before * 100).rounded()))%)."))
                 return
             }
             self.session.load(URL(fileURLWithPath: c.path), into: id, autoPitch: !role.percussive)
-            let pct = { (x: Double) in "\(Int((x * 100).rounded())) %" }
+            let pct = { (x: Double) in "\(Int((x * 100).rounded()))%" }
             self.finishReplace(id, Replacement(slot: id, path: c.path, before: before, after: v, message:
-                "Escena \(id.scene + 1): «\(SlotInfo.displayName(c.name))» \(c.from). Parecido con la columna \(pct(before)) → \(pct(v))."))
+                "Scene \(id.scene + 1): “\(SlotInfo.displayName(c.name))” \(c.from). Similarity to the column \(pct(before)) → \(pct(v))."))
         }
         if session.synchronous {
             apply(job())
@@ -197,13 +197,13 @@ public final class NearDuplicateWatcher {
 
     private func finishReplace(_ id: SlotID, _ r: Replacement) {
         lastReplacement = r
-        trace("dupes", "cambiar por uno distinto", ["slot": "\(id.track),\(id.scene)", "path": r.path ?? "-",
+        trace("dupes", "swap for a different one", ["slot": "\(id.track),\(id.scene)", "path": r.path ?? "-",
                                                     "antes": r.before, "despues": r.after ?? -1, "mensaje": r.message])
         say(r.message)
     }
 
-    /// Candidatos en orden: misma canción (por parecido de rasgos, de más distinto a menos) y
-    /// luego la librería compatible en tempo y tonalidad. Como mucho 12 + 16, para que sea rápido.
+    /// Candidates in order: same song (by trait similarity, from most to least different) and
+    /// then the library compatible in tempo and key. At most 12 + 16, to keep it fast.
     func candidates(for id: SlotID, role: SampleRole, current: String) -> [Candidate] {
         guard role != .otro else { return [] }
         var inSession = Set<String>()
@@ -223,30 +223,30 @@ public final class NearDuplicateWatcher {
         var seen = Set<String>()
         var tier0: [(Double, Candidate)] = []
         var tier1: [(Double, Candidate)] = []
-        // Lo más distinto (por rasgos) de la columna primero.
+        // The most different (by traits) from the column first.
         func spread(_ f: SampleFeatures?) -> Double {
             guard let f, !columnFeatures.isEmpty else { return 0 }
             return -(columnFeatures.map { Similarity.distance($0, f, audioOnly: true) }.min() ?? 0)
         }
-        // 1. La misma carpeta (las parrillas de canciones van en <canción>_vN).
-        // (En el iPad todo va a una carpeta Samples: ahí manda el índice.)
+        // 1. The same folder (song grids go in <canción>_vN).
+        // (On the iPad everything goes into one Samples folder: there the index rules.)
         let dir = currentURL.deletingLastPathComponent()
         if SampleIndex.songName(currentURL) != nil, let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
             for u in files where AudioIO.supportedExtensions.contains(u.pathExtension.lowercased()) {
                 let p = u.path.precomposedStringWithCanonicalMapping
                 guard !inSession.contains(p), SampleRole.guess(track: nil, path: p) == role, SampleIndex.isLocal(p) else { continue }
                 seen.insert(p)
-                tier0.append((spread(lib?.entry(p)), Candidate(path: p, name: SampleIndex.displayName(u), tier: 0, from: "de la misma canción")))
+                tier0.append((spread(lib?.entry(p)), Candidate(path: p, name: SampleIndex.displayName(u), tier: 0, from: "from the same song")))
             }
         }
-        // 2. El índice: misma canción (otras versiones) y luego el resto de la librería, compatible.
+        // 2. The index: same song (other versions) and then the rest of the library, compatible.
         let bpm = session.bpm, key = session.key
         for e in lib?.entries ?? [] where e.role == role && e.kind == .loop {
             let p = e.path
             guard !inSession.contains(p), !seen.contains(p), SampleIndex.isLocal(p) else { continue }
             if e.group == song {
                 seen.insert(p)
-                tier0.append((spread(e), Candidate(path: p, name: e.name, tier: 0, from: "de la misma canción")))
+                tier0.append((spread(e), Candidate(path: p, name: e.name, tier: 0, from: "from the same song")))
                 continue
             }
             if let b = e.bpm {
@@ -255,7 +255,7 @@ public final class NearDuplicateWatcher {
             }
             if e.tonal, !Similarity.keyRelation(key, e.musicalKey).compatible { continue }
             seen.insert(p)
-            tier1.append((spread(e), Candidate(path: p, name: e.name, tier: 1, from: "de la librería («\(e.group)»)")))
+            tier1.append((spread(e), Candidate(path: p, name: e.name, tier: 1, from: "from the library (“\(e.group)”)")))
         }
         tier0.sort { $0.0 < $1.0 }
         tier1.sort { $0.0 < $1.0 }

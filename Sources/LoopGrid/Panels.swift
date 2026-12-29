@@ -3,16 +3,16 @@ import LoopGridCore
 import LoopGridPadsUI
 import SwiftUI
 
-/// Lo que sale encima de la ventana: efectos de una pista, tono, cuantizar y sesión
-/// (`KeyboardMap.Panel`). Uno a la vez; mientras está abierto, el teclado es suyo (sus teclas van
-/// pintadas dentro) y el resto se oscurece. Esc, clic fuera o su botón otra vez lo cierran.
+/// What comes up over the window: a track's effects, key, quantize and session
+/// (`KeyboardMap.Panel`). One at a time; while open, the keyboard is its own (its keys are
+/// painted inside) and the rest dims. Esc, click outside or its button again close it.
 ///
-/// Van dentro de la ventana y no en un popover de AppKit: así las teclas no dependen de qué
-/// ventana tenga el foco y `ui-snapshot --panel` los pinta sin enseñar nada.
+/// They go inside the window, not in an AppKit popover: so keys don't depend on which
+/// window has focus and `ui-snapshot --panel` paints them without showing anything.
 
 extension View {
-    /// Dónde está el botón de un panel (para sacarlo pegado a él): `LGAnchorKey`, compartida con las
-    /// vistas del iPad (el banco de PADS, las lecciones, TRAVESÍA).
+    /// Where a panel's button is (to bring it out next to it): `LGAnchorKey`, shared with the
+    /// iPad views (the PADS kit, the lessons, JOURNEY).
     func panelAnchor(_ panel: KeyboardMap.Panel) -> some View {
         lgAnchor(panel.anchorID)
     }
@@ -24,7 +24,7 @@ extension View {
     }
 }
 
-/// La capa de encima: fondo oscurecido (clic: cerrar) y el panel abierto junto a su botón.
+/// The top layer: dimmed background (click: close) and the open panel next to its button.
 struct PanelLayer: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var keys = KeyboardMap.shared
@@ -34,7 +34,7 @@ struct PanelLayer: View {
         GeometryReader { proxy in
             if let p = keys.panel, p.overlays, p.kind != .fx || model.page == .clips {
                 ZStack(alignment: .topLeading) {
-                    // «Menú de un clip»: sin oscurecer, que se vean las teclas de los clips.
+                    // “Menu of a clip”: without dimming, so the clip keys are visible.
                     Color.black.opacity(p == .clipPick ? 0.08 : 0.3)
                         .contentShape(Rectangle())
                         .onTapGesture { keys.panel = nil }
@@ -46,7 +46,7 @@ struct PanelLayer: View {
         }
     }
 
-    /// El apartado del manual de cada panel.
+    /// The manual section of each panel.
     private static func manual(_ p: KeyboardMap.Panel) -> String {
         switch p {
         case .fx: return "efectos"
@@ -70,7 +70,7 @@ struct PanelLayer: View {
 
     @ViewBuilder private func content(_ p: KeyboardMap.Panel) -> some View {
         switch p {
-        case .fx(let t): FXPanel(session: model.visibleSession, track: t)
+        case .fx(let t): FXPanel(session: model.visibleSession, fine: model.visibleSession.fine, track: t)
         case .tonic: TonicPanel(model: model, session: model.session)
         case .quantum: QuantumPanel(session: model.session)
         case .session: SessionPanel(model: model, session: model.session)
@@ -88,8 +88,8 @@ struct PanelLayer: View {
     }
 }
 
-/// Coloca el panel debajo de su botón (o encima, el de efectos, que sale del mezclador), sin
-/// salirse de la ventana. Sin botón a la vista, centrado arriba.
+/// Places the panel below its button (or above, the effects one, which comes from the mixer),
+/// without leaving the window. With no button in view, centered at the top.
 struct PanelPlacement: Layout {
     let anchor: CGRect?
     let above: Bool
@@ -104,7 +104,7 @@ struct PanelPlacement: Layout {
         let a = anchor ?? CGRect(x: bounds.width / 2, y: 40, width: 0, height: 0)
         var x = above || anchor == nil ? a.midX - s.width / 2 : a.minX
         var y = above ? a.minY - 8 - s.height : a.maxY + 8
-        // Si no cabe por ese lado, por el otro.
+        // If it doesn't fit on that side, on the other.
         if !above, y + s.height > bounds.height - 8, a.minY - 8 - s.height >= 8 { y = a.minY - 8 - s.height }
         if above, y < 8, a.maxY + 8 + s.height <= bounds.height - 8 { y = a.maxY + 8 }
         x = min(max(8, x), max(8, bounds.width - s.width - 8))
@@ -113,7 +113,7 @@ struct PanelPlacement: Layout {
     }
 }
 
-/// Título del panel, y a la derecha cerrar (con su tecla, esc).
+/// Panel title, and on the right close (with its key, esc).
 struct PanelHeader: View {
     let title: String
 
@@ -126,12 +126,12 @@ struct PanelHeader: View {
                 Image(systemName: "xmark").font(.lg(size: 10, weight: .bold)).foregroundColor(Palette.secondary)
             }
             .buttonStyle(.plain)
-            .lgHelp("Cerrar (esc)")
+            .lgHelp("Close (esc)")
         }
     }
 }
 
-/// Botón de la barra de arriba que abre un panel (tono, cuantizar): el valor y la flechita.
+/// Top bar button that opens a panel (key, quantize): the value and the little arrow.
 struct PanelButton: View {
     @ObservedObject private var keys = KeyboardMap.shared
     let panel: KeyboardMap.Panel
@@ -154,14 +154,14 @@ struct PanelButton: View {
     }
 }
 
-/// Tono: las 12 notas en la fila de los números (1 = C … ¡ = B), como en el teclado.
+/// Key: the 12 notes on the number row (1 = C … ¡ = B), as on the keyboard.
 struct TonicPanel: View {
     let model: AppModel
     @ObservedObject var session: SessionController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PanelHeader(title: "Tono")
+            PanelHeader(title: "Key")
             HStack(spacing: 4) {
                 ForEach(0..<12, id: \.self) { pc in
                     VStack(spacing: 4) {
@@ -170,17 +170,17 @@ struct TonicPanel: View {
                             KeyboardMap.shared.panel = nil
                         }
                         .frame(width: lgs(44))
-                        .lgHelp("Pone la sesión en \(NoteName.pitchClass(pc)): los clips se transponen a ese tono.")
+                        .lgHelp("Sets the session to \(NoteName.pitchClass(pc)): the clips are transposed to that key.")
                         KeyHint(.pickTonic(pc))
                     }
                 }
             }
-            Text("Escala por la que se sube o baja cada clip (menú del clip, + y −)").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+            Text("Scale each clip moves up or down along (clip menu, + and −)").font(.lg(size: 11)).foregroundColor(Palette.secondary)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(lgs(138)), spacing: 4), count: 4), spacing: 6) {
                 ForEach(Array(ScaleKind.allCases.enumerated()), id: \.offset) { i, k in
                     HStack(spacing: 4) {
                         Chip(title: k.title, selected: session.scale == k, hue: nil) { model.eachDeck { $0.setScale(k) } }
-                            .lgHelp("Escala \(k.title.lowercased()): las notas por las que se mueve un clip al subirlo o bajarlo por grados.")
+                            .lgHelp("The \(k.title.lowercased()) scale: the notes a clip moves through when you raise or lower it by degrees.")
                         KeyHint(.ui("scale.\(i)")).frame(width: lgs(18))
                     }
                 }
@@ -192,13 +192,13 @@ struct TonicPanel: View {
     }
 }
 
-/// Cuantizar: cuándo entra lo que se lanza (1 = nada … 5 = 2 compases).
+/// Quantize: when what is launched comes in (1 = none … 5 = 2 bars).
 struct QuantumPanel: View {
     @ObservedObject var session: SessionController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PanelHeader(title: "Cuantizar")
+            PanelHeader(title: "Quantize")
             HStack(spacing: 4) {
                 ForEach(KeyboardMap.quanta.indices, id: \.self) { i in
                     let q = KeyboardMap.quanta[i]
@@ -220,7 +220,7 @@ struct QuantumPanel: View {
     }
 }
 
-/// Sesión: lo del antiguo menú, cada cosa con su letra, y las guardadas (↑ ↓ y ⏎).
+/// Session: the old menu's items, each with its letter, and the saved ones (↑ ↓ and ⏎).
 struct SessionPanel: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -228,28 +228,28 @@ struct SessionPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PanelHeader(title: "Sesión · \(model.title)")
+            PanelHeader(title: "Session · \(model.title)")
             VStack(alignment: .leading, spacing: 1) {
-                row(.sessionNew, "Nueva")
-                row(.sessionOpen, "Abrir…")
-                row(.sessionSave, "Guardar")
-                row(.sessionSaveAs, "Guardar como…")
-                row(.sessionSort, "Ordenar todas las columnas: de suave a intenso")
-                row(.sessionAutoSort, "Mantenerlas siempre ordenadas", check: session.autoSort)
-                row(.sessionFolder, "Mostrar carpeta de sesiones")
-                row(.ui("export.sounding"), "Exportar a Ableton solo lo que suena…", disabled: model.exporting)
-                row(.sessionExport, model.exporting ? "Exportando…" : "Exportar a Ableton Live…", disabled: model.exporting)
+                row(.sessionNew, "New")
+                row(.sessionOpen, "Open…")
+                row(.sessionSave, "Save")
+                row(.sessionSaveAs, "Save as…")
+                row(.sessionSort, "Sort all columns: from soft to loud")
+                row(.sessionAutoSort, "Always keep them sorted", check: session.autoSort)
+                row(.sessionFolder, "Show sessions folder")
+                row(.ui("export.sounding"), "Export only what's playing to Ableton…", disabled: model.exporting)
+                row(.sessionExport, model.exporting ? "Exporting…" : "Export to Ableton Live…", disabled: model.exporting)
             }
             Divider()
             HStack(spacing: 4) {
-                Text("Guardadas (\(model.savedSessions.count))")
+                Text("Saved (\(model.savedSessions.count))")
                     .font(.lg(size: 11, weight: .semibold)).foregroundColor(Palette.secondary)
                 Spacer(minLength: 8)
                 KeyHint(.sessionMove(-1))
                 KeyHint(.sessionMove(1))
-                Text("elegir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                Text("choose").font(.lg(size: 10)).foregroundColor(Palette.secondary)
                 KeyHint(.sessionPick).padding(.leading, 4)
-                Text("abrir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                Text("open").font(.lg(size: 10)).foregroundColor(Palette.secondary)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -263,7 +263,7 @@ struct SessionPanel: View {
                                     Text(url.deletingPathExtension().lastPathComponent).font(.lg(size: 12)).lineLimit(1)
                                     Spacer(minLength: 4)
                                     if url == model.currentURL {
-                                        Text("abierta").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                                        Text("open").font(.lg(size: 10)).foregroundColor(Palette.secondary)
                                     }
                                 }
                                 .padding(.horizontal, 8)
@@ -272,7 +272,7 @@ struct SessionPanel: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .lgHelp("Abre esta sesión guardada. Si hay cambios sin guardar, pregunta antes.")
+                            .lgHelp("Opens this saved session. If there are unsaved changes, asks first.")
                             .id(i)
                         }
                     }
@@ -309,12 +309,12 @@ struct SessionPanel: View {
     }
 }
 
-/// «Menú de un clip» (↓): primero la tecla del clip; luego sale lo de su clic derecho.
+/// “Menu of a clip” (↓): first the clip's key; then its right-click items come up.
 struct ClipPickPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PanelHeader(title: "Menú de un clip")
-            Text("Pulsa la tecla del clip (con ⇧ las escenas 5-8): sale lo mismo que con el clic derecho, cada cosa con su letra.")
+            PanelHeader(title: "Clip menu")
+            Text("Press the clip's key (with ⇧ for scenes 5-8): you get the same as with a right-click, each thing with its letter.")
                 .font(.lg(size: 12)).foregroundColor(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -325,7 +325,7 @@ struct ClipPickPanel: View {
     }
 }
 
-/// Lo del clic derecho de una casilla, con letras.
+/// What the right click on a cell offers, with letters.
 struct SlotPanel: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -337,42 +337,42 @@ struct SlotPanel: View {
         let ready = info.status == .ready
         let file = info.path != nil
         VStack(alignment: .leading, spacing: 8) {
-            PanelHeader(title: "\(session.mix[id.track].name) · escena \(id.scene + 1)")
-            Text(info.status == .empty ? "vacía" : SlotInfo.displayName(info.name))
+            PanelHeader(title: "\(session.mix[id.track].title) · scene \(id.scene + 1)")
+            Text(info.status == .empty ? "empty" : SlotInfo.displayName(info.name))
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary).lineLimit(1)
             VStack(alignment: .leading, spacing: 1) {
-                row("slot.load", "Cargar sample…")
+                row("slot.load", "Load sample…")
                 row("slot.scratch", "Scratch", enabled: ready)
-                row("slot.listen", session.phonesSlot == id ? "Dejar de escucharlo en los auriculares" : "Escuchar solo en los auriculares", enabled: ready)
+                row("slot.listen", session.phonesSlot == id ? "Stop listening to it in the headphones" : "Listen only in the headphones", enabled: ready)
                 if let m = session.dupes.mark(id) {
-                    row("slot.distinct", "Cambiar por uno distinto (se parece a la escena \(m.of + 1), \(m.pct) %)")
+                    row("slot.distinct", "Swap for a different one (similar to scene \(m.of + 1), \(m.pct)%)")
                 }
                 row("slot.morph", morphTitle, enabled: ready)
-                row("slot.morphBars", "Compases del fundido: \(session.clipMorph.bars)")
-                row("slot.seq", "Secuencias de la columna…")
+                row("slot.morphBars", "Fade bars: \(session.clipMorph.bars)")
+                row("slot.seq", "Column sequences…")
                 Divider().padding(.vertical, 3)
-                ClonesView(session: session, id: id)
+                ClonesView(session: session, cloner: session.cloner, model: model, id: id)
                 Divider().padding(.vertical, 3)
                 HStack(spacing: 6) {
                     degree("slot.degree-", "−", file)
                     degree("slot.degree+", "+", file)
                     degree("slot.degree0", "0", file && info.degree != 0)
-                    Text("Tono en la escala: " + session.degreeText(id)).font(.lg(size: 12)).lineLimit(1).opacity(file ? 1 : 0.45)
+                    Text("Pitch in the scale: " + session.degreeText(id)).font(.lg(size: 12)).lineLimit(1).opacity(file ? 1 : 0.45)
                 }
                 .padding(.horizontal, 6).frame(height: lgs(24))
-                row("slot.scale", "Escala: \(session.scale.title)")
+                row("slot.scale", "Scale: \(session.scale.title)")
                 Divider().padding(.vertical, 3)
-                row("slot.kind", "Tipo: " + kindTitle(info.kindOverride), enabled: file)
-                row("slot.autoPitch", "Ajustar tono automáticamente", check: info.autoPitch, enabled: file)
-                row("slot.finder", "Mostrar en el Finder", enabled: file)
-                row("slot.copy", "Copiar análisis (JSON)", enabled: file)
-                row("slot.arm", session.drums.armed == id ? "Desarmar" : "Armar para trocear en los pads", enabled: ready)
-                row("slot.mark", model.selection.contains(track: id.track, scene: id.scene) ? "Quitar de SELEC" : "Marcar para SELEC",
+                row("slot.kind", "Type: " + kindTitle(info.kindOverride), enabled: file)
+                row("slot.autoPitch", "Match key automatically", check: info.autoPitch, enabled: file)
+                row("slot.finder", "Show in Finder", enabled: file)
+                row("slot.copy", "Copy analysis (JSON)", enabled: file)
+                row("slot.arm", session.drums.armed == id ? "Disarm" : "Arm to slice on the pads", enabled: ready)
+                row("slot.mark", model.selection.contains(track: id.track, scene: id.scene) ? "Remove from SELECT" : "Mark for SELECT",
                     enabled: ready)
-                row("slot.clear", "Vaciar casilla", enabled: info.status != .empty)
+                row("slot.clear", "Empty cell", enabled: info.status != .empty)
                 Divider().padding(.vertical, 3)
-                row("slot.rename", "Renombrar la pista…")
-                row("slot.sort", "Ordenar la columna: de suave (arriba) a intenso (abajo)")
+                row("slot.rename", "Rename track…")
+                row("slot.sort", "Sort column: from soft (top) to loud (bottom)")
             }
         }
         .padding(14)
@@ -383,12 +383,12 @@ struct SlotPanel: View {
 
     static let morphBarChoices = [1, 2, 4, 8, 16, 32]
 
-    /// Lo que va a pasar al fundir: directo o con un puente.
+    /// What is going to happen on fading: direct or with a bridge.
     private var morphTitle: String {
-        guard session.transportPlaying, let from = session.playingSlot[id.track] else { return "Fundir con este (ahora no suena nada: entra sin más)" }
-        guard from != id.scene else { return "Fundir con este (ya es el que suena)" }
+        guard session.transportPlaying, let from = session.playingSlot[id.track] else { return "Fade into this one (nothing is playing now: it just comes in)" }
+        guard from != id.scene else { return "Fade into this one (it's already playing)" }
         let via = session.clipMorph.bridge(track: id.track, from: from, to: id.scene)
-        return "Fundir la escena \(from + 1) con esta" + (via.map { ", pasando por la \($0 + 1)" } ?? "")
+        return "Fade scene \(from + 1) into this one" + (via.map { ", through scene \($0 + 1)" } ?? "")
     }
 
     private func degree(_ key: String, _ title: String, _ enabled: Bool) -> some View {
@@ -401,7 +401,7 @@ struct SlotPanel: View {
 
     private func kindTitle(_ k: SampleKind?) -> String {
         switch k {
-        case .none: return "automático"
+        case .none: return "automatic"
         case .some(.loop): return "loop"
         case .some(.oneShot): return "one-shot"
         }
@@ -426,7 +426,7 @@ struct SlotPanel: View {
     }
 }
 
-/// Una lista para elegir con ↑ ↓ y ⏎ (o con clic): bancos de PADS, lecciones, origen y destino de TRAVESÍA.
+/// A list to choose with ↑ ↓ and ⏎ (or click): PADS kits, lessons, JOURNEY origin and destination.
 struct ListPanel: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var keys = KeyboardMap.shared
@@ -443,11 +443,11 @@ struct ListPanel: View {
 
     private var title: String {
         switch kind {
-        case .kit: return "Banco de sonidos"
-        case .lesson: return "Aprender: lecciones"
-        case .travelFrom: return "TRAVESÍA desde"
-        case .travelTo: return "TRAVESÍA hasta"
-        case .decks: return "Cargar en el plato \(DeckPair.letters[model.loadTarget])"
+        case .kit: return "Sound kit"
+        case .lesson: return "Learn: lessons"
+        case .travelFrom: return "JOURNEY from"
+        case .travelTo: return "JOURNEY to"
+        case .decks: return "Load on deck \(DeckPair.letters[model.loadTarget])"
         }
     }
 
@@ -458,9 +458,9 @@ struct ListPanel: View {
             HStack(spacing: 4) {
                 KeyHint(.ui("list.up"))
                 KeyHint(.ui("list.down"))
-                Text("elegir").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                Text("choose").font(.lg(size: 10)).foregroundColor(Palette.secondary)
                 KeyHint(.ui("list.pick")).padding(.leading, 4)
-                Text("aceptar").font(.lg(size: 10)).foregroundColor(Palette.secondary)
+                Text("accept").font(.lg(size: 10)).foregroundColor(Palette.secondary)
                 Spacer(minLength: 0)
             }
             ScrollViewReader { proxy in

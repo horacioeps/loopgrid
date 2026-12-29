@@ -12,25 +12,25 @@ public struct SampleAnalysis: Codable, Sendable {
     public var tempo: TempoEstimate?
     public var key: KeyEstimate?
     public var pitch: PitchEstimate?
-    /// Lo que dice el nombre del fichero, si dice algo.
+    /// What the file name says, if it says anything.
     public var nameBpm: Double?
     public var nameKey: String?
-    /// El nombre indica percusión (drum, perc, hat...): no se transpone.
+    /// The name indicates percussion (drum, perc, hat...): not transposed.
     public var percussiveByName = false
-    /// Ataques por tiempo: la "densidad de notas".
+    /// Onsets per beat: the "note density".
     public var onsetsPerBeat: Double?
-    /// Lo fuerte que se oye, en LUFS (ITU-R BS.1770, sin puertas).
+    /// How loud it sounds, in LUFS (ITU-R BS.1770, ungated).
     public var loudness: Double?
-    /// Golpes o notas por tiempo, contados por bandas (`Loudness.notes`). `onsetsPerBeat` es la medida de antes, con la que
-    /// están ajustados AUTO, los paisajes y el índice: esos siguen con ella.
+    /// Hits or notes per beat, counted by bands (`Loudness.notes`). `onsetsPerBeat` is the old measure, with which
+    /// AUTO, the landscapes and the index are tuned: those still use it.
     public var notesPerBeat: Double?
-    /// Con lo que se ordenan las columnas: lo fuerte que se oye más lo lleno que va de notas.
+    /// What the columns are sorted by: how loud it sounds plus how full of notes it is.
     public var intensity: Double? { loudness.map { Loudness.intensity(lufs: $0, notesPerBeat: notesPerBeat) } }
     public var ms: Double
 }
 
 public enum Analyzer {
-    /// Por debajo de esto, sin pista del nombre, se trata como golpe o nota suelta.
+    /// Below this, with no hint from the name, it is treated as a hit or single note.
     public static let oneShotMaxDuration = 1.6
 
     static let percussiveWords = ["drum", "beat", "perc", "kick", "snare", "hat", "hihat", "top", "break", "shaker",
@@ -41,10 +41,10 @@ public enum Analyzer {
         return tokens.contains { t in percussiveWords.contains { t == $0 || t == $0 + "s" } }
     }
 
-    /// Con `useNameHints` (lo normal en la app) manda el nombre del fichero cuando trae
-    /// BPM o tonalidad: los packs de Splice, Loopcloud o Ableton los etiquetan bien, y
-    /// acertar el doble o la mitad del tempo solo con el audio es una lotería. Los
-    /// detectores se ejecutan igual, y su resultado queda en las trazas para comparar.
+    /// With `useNameHints` (the normal case in the app) the file name rules when it carries
+    /// BPM or key: packs from Splice, Loopcloud or Ableton label them well, and
+    /// getting double or half tempo right from audio alone is a lottery. The
+    /// detectors run anyway, and their result stays in the traces for comparison.
     public static func analyze(_ buffer: StereoBuffer, name: String, forcedKind: SampleKind? = nil,
                                useNameHints: Bool = true) -> SampleAnalysis {
         let (result, ms): (SampleAnalysis, Double) = measureMs {
@@ -53,13 +53,13 @@ public enum Analyzer {
             let reason: String
             if let forced = forcedKind {
                 kind = forced
-                reason = "forzado"
+                reason = "forced"
             } else if buffer.duration < oneShotMaxDuration {
                 kind = .oneShot
-                reason = "dura \(String(format: "%.2f", buffer.duration)) s < \(oneShotMaxDuration) s"
+                reason = "lasts \(String(format: "%.2f", buffer.duration)) s < \(oneShotMaxDuration) s"
             } else {
                 kind = .loop
-                reason = "dura \(String(format: "%.2f", buffer.duration)) s"
+                reason = "lasts \(String(format: "%.2f", buffer.duration)) s"
             }
 
             var analysis = SampleAnalysis(kind: kind, kindReason: reason, duration: buffer.duration,
@@ -75,7 +75,7 @@ public enum Analyzer {
                     let beats = buffer.duration * bpm / 60
                     let n = beats.rounded()
                     if n >= 1, abs(beats - n) <= 0.02 * n + 0.05 {
-                        // Cuadra: el tempo exacto sale de la duración (el nombre suele redondear).
+                        // Fits: the exact tempo comes from the duration (the name usually rounds).
                         tempo.bpm = 60 * n / buffer.duration
                         tempo.beats = Int(n)
                         tempo.method = "nombre+duración"
@@ -90,13 +90,13 @@ public enum Analyzer {
                         .first { $0.key.tonic == tonic }?.key.mode ?? .major)
                     let named = MusicalKey(tonic: tonic, mode: mode)
                     analysis.nameKey = named.short
-                    key.top.insert(.init(key: "detectada \(key.key.short)", score: key.score), at: 0)
+                    key.top.insert(.init(key: "detected \(key.key.short)", score: key.score), at: 0)
                     key.key = named
                     key.confidence = "nombre"
                 }
-                // Percusión por el nombre: nunca se transpone. Poco contenido armónico: solo cuenta
-                // si la tonalidad no viene del nombre. Una voz gritada tiene poca armonía estable,
-                // pero si es el stem de una canción en Mi menor tiene que moverse con el resto.
+                // Percussion by name: never transposed. Little harmonic content: only counts
+                // if the key does not come from the name. A shouted voice has little stable harmony,
+                // but if it is the stem of a song in E minor it has to move with the rest.
                 if analysis.percussiveByName || (key.confidence != "nombre" && key.tonalness < KeyDetector.minTonalness) {
                     key.confidence = "baja"
                 }
@@ -113,37 +113,37 @@ public enum Analyzer {
         }
         var out = result
         out.ms = ms
-        trace("analysis", "analizado", ["name": name, "analysis": out])
+        trace("analysis", "analyzed", ["name": name, "analysis": out])
         return out
     }
 }
 
-/// Qué hay que hacerle a un clip para que cuadre con el tempo y la tonalidad del proyecto.
+/// What must be done to a clip so that it fits the project's tempo and key.
 public struct WarpPlan: Codable, Sendable, Equatable {
     public var kind: SampleKind
     public var targetBpm: Double
     public var targetKey: MusicalKey
     public var sourceBpm: Double?
     public var beats: Double
-    /// Fotogramas del original que se usan (un loop con cola se recorta a tiempos enteros).
+    /// Frames of the original that are used (a loop with a tail is trimmed to whole beats).
     public var sourceFrames: Int
-    /// Fotogramas del resultado. En un loop, exactamente `beats` tiempos al tempo del proyecto.
+    /// Frames of the result. In a loop, exactly `beats` beats at the project tempo.
     public var outFrames: Int
-    /// Velocidad: >1 acelera.
+    /// Speed: >1 speeds up.
     public var rate: Double
     public var semitones: Int
-    /// Desplazamiento total de afinación en cents (semitonos·100 más la corrección fina).
+    /// Total pitch shift in cents (semitones·100 plus the fine correction).
     public var cents: Double
     public var pitchReason: String
-    /// Semitonos del grado de escala puesto a mano al clip (van ya sumados en `semitones` y `cents`). nil: ninguno.
+    /// Semitones of the scale degree set by hand on the clip (already added into `semitones` and `cents`). nil: none.
     public var shift: Int? = nil
 
     public var isIdentity: Bool { abs(rate - 1) < 1e-9 && abs(cents) < 0.5 && outFrames == sourceFrames }
 }
 
 public enum WarpPlanner {
-    /// `shift`: semitonos de más por el grado de escala del clip. Es una orden a mano: se aplica
-    /// aunque el ajuste automático esté apagado o el clip sea de percusión.
+    /// `shift`: extra semitones from the clip's scale degree. It is a manual command: applied
+    /// even if automatic adjustment is off or the clip is percussion.
     public static func plan(analysis: SampleAnalysis, sourceFrames: Int, sampleRate: Double,
                             targetBpm: Double, targetKey: MusicalKey, autoPitch: Bool, shift: Int = 0) -> WarpPlan {
         var p = base(analysis: analysis, sourceFrames: sourceFrames, sampleRate: sampleRate, targetBpm: targetBpm,
@@ -152,7 +152,7 @@ public enum WarpPlanner {
         p.semitones += shift
         p.cents += Double(shift * 100)
         p.shift = shift
-        p.pitchReason += "; grado de escala \(shift > 0 ? "+" : "")\(shift) st"
+        p.pitchReason += "; scale degree \(shift > 0 ? "+" : "")\(shift) st"
         return p
     }
 
@@ -166,23 +166,23 @@ public enum WarpPlanner {
             let used = min(sourceFrames, Int((beats * 60 / srcBpm * sampleRate).rounded()))
             let out = Int((beats * 60 / targetBpm * sampleRate).rounded())
             var semitones = 0
-            var reason = "auto-pitch desactivado"
+            var reason = "auto-pitch off"
             if autoPitch {
                 if let key = analysis.key, key.confidence == "nombre" {
-                    // Misma escala: Am y C no se mueven. Se compara la tónica mayor equivalente.
+                    // Same scale: Am and C don't move. The equivalent major tonic is compared.
                     let from = key.key.mode == .minor ? key.key.tonic + 3 : key.key.tonic
                     let to = targetKey.mode == .minor ? targetKey.tonic + 3 : targetKey.tonic
                     semitones = shortestShift(to - from)
-                    reason = "\(key.key.short) (del nombre) → \(targetKey.short): \(semitones >= 0 ? "+" : "")\(semitones) st"
+                    reason = "\(key.key.short) (from the name) → \(targetKey.short): \(semitones >= 0 ? "+" : "")\(semitones) st"
                 } else if let key = analysis.key, key.isReliable {
                     let shift = KeyDetector.bestShift(chroma: key.chroma, target: targetKey)
                     semitones = shift.best.semitones
                     reason = "\(key.key.short) → \(targetKey.short): \(semitones >= 0 ? "+" : "")\(semitones) st, "
-                        + "\(Int((shift.best.inScale * 100).rounded()))% en escala"
+                        + "\(Int((shift.best.inScale * 100).rounded()))% in the scale"
                 } else if analysis.percussiveByName {
-                    reason = "percusión (por el nombre): sin transponer"
+                    reason = "percussion (by its name): not transposed"
                 } else {
-                    reason = "tonalidad poco fiable (\(analysis.key?.confidence ?? "sin análisis")): sin transponer"
+                    reason = "unreliable key (\(analysis.key?.confidence ?? "no analysis")): not transposed"
                 }
             }
             return WarpPlan(kind: .loop, targetBpm: targetBpm, targetKey: targetKey, sourceBpm: srcBpm,
@@ -193,16 +193,16 @@ public enum WarpPlanner {
         case .oneShot:
             var semitones = 0
             var cents = 0.0
-            var reason = "auto-pitch desactivado"
+            var reason = "auto-pitch off"
             if autoPitch {
                 if let p = analysis.pitch, p.confidence >= 0.5 {
-                    // A la tónica más cercana, y de paso se corrige la desafinación.
+                    // To the nearest tonic, correcting the detuning along the way.
                     semitones = shortestShift(targetKey.tonic - p.nearestMidi % 12)
                     cents = Double(semitones * 100) - p.cents
                     reason = "\(p.note) \(p.cents >= 0 ? "+" : "")\(p.cents)c → \(NoteName.pitchClass(targetKey.tonic)): "
                         + "\(String(format: "%+.0f", cents)) cents"
                 } else {
-                    reason = "sin altura clara (confianza \(String(format: "%.2f", analysis.pitch?.confidence ?? 0))): sin transponer"
+                    reason = "no clear pitch (confidence \(String(format: "%.2f", analysis.pitch?.confidence ?? 0))): not transposed"
                 }
             }
             return WarpPlan(kind: .oneShot, targetBpm: targetBpm, targetKey: targetKey, sourceBpm: nil,

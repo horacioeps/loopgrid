@@ -3,10 +3,10 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// SCRATCH en el iPad y el iPhone: la superficie a pantalla completa. Se abre desde la flecha
-/// junto a STUTTER, con lo que suena en una pista o con un clip tocado en la parrilla.
+/// SCRATCH on iPad and iPhone: the surface in full screen. It opens from the arrow
+/// next to STUTTER, with what's playing on a track or with a clip tapped in the grid.
 extension PadModel {
-    /// La superficie con el clip de esa casilla.
+    /// The surface with that cell's clip.
     func openScratch(track: Int, scene: Int) {
         scratchPick = false
         stutterMode = false
@@ -15,7 +15,7 @@ extension PadModel {
         showScratch = true
     }
 
-    /// La superficie con lo que suena en la primera pista que suene (o vacía, para elegir pista).
+    /// The surface with what plays on the first playing track (or empty, to pick a track).
     func openScratchPlaying() {
         if let s = state, let t = s.tracks.firstIndex(where: { $0.playingSlot != nil }), let scene = s.tracks[t].playingSlot {
             openScratch(track: t, scene: scene)
@@ -26,7 +26,7 @@ extension PadModel {
         }
     }
 
-    /// Con «toca un clip» pendiente, el toque en la parrilla abre la superficie en vez de lanzar.
+    /// With "tap a clip" pending, a touch on the grid opens the surface instead of launching.
     func scratchTap(_ t: Int, _ s: Int) -> Bool {
         guard scratchPick else { return false }
         if state?.slots[t][s].status == "ready" { openScratch(track: t, scene: s) } else { scratchPick = false }
@@ -39,7 +39,7 @@ extension PadModel {
         showScratch = false
     }
 
-    /// Medidores: dónde va el cabezal (en Mando; en Autónomo se lee del motor).
+    /// Meters: where the playhead is (in Remote; in Standalone it's read from the engine).
     func feedScratch(_ m: RemoteMeters) {
         guard showScratch else { return }
         let sc = state?.scratch
@@ -49,8 +49,8 @@ extension PadModel {
 
     private func configureScratchPad() {
         scratchPad.send = { [weak self] in self?.send($0) }
-        // Retraso con que el motor sigue al dedo: lo justo para que los tirones de la red no se
-        // oigan (si un punto llega más tarde, el motor alarga el retraso él solo).
+        // Delay with which the engine follows the finger: just enough so that network jerks aren't
+        // heard (if a point arrives later, the engine lengthens the delay by itself).
         switch transport {
         case "ipad": scratchPad.delay = 0.012
         case "usb": scratchPad.delay = 0.015
@@ -82,16 +82,16 @@ struct ScratchScreen: View {
     }
 }
 
-/// Aviso encima de la parrilla mientras se elige el clip para el SCRATCH.
+/// Notice above the grid while the clip for SCRATCH is being chosen.
 struct ScratchPickBanner: View {
     @ObservedObject var model: PadModel
 
     var body: some View {
         if model.scratchPick {
             HStack(spacing: 14) {
-                Text("SCRATCH: toca un clip").font(.lg(size: Device.isPhone ? 13 : 16, weight: .bold))
+                Text("SCRATCH: tap a clip").font(.lg(size: Device.isPhone ? 13 : 16, weight: .bold))
                 TouchButton { model.scratchPick = false } label: {
-                    Text("Cancelar").font(.lg(size: Device.isPhone ? 13 : 15))
+                    Text("Cancel").font(.lg(size: Device.isPhone ? 13 : 15))
                         .padding(.horizontal, 12).frame(height: 32).background(Color.black.opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
@@ -105,14 +105,14 @@ struct ScratchPickBanner: View {
     }
 }
 
-/// Las dos entradas del menú de la flecha junto a STUTTER.
+/// The two entries in the arrow menu next to STUTTER.
 struct ScratchMenuSection: View {
     let model: PadModel
 
     var body: some View {
         Section("Scratch") {
-            Button("Scratch con lo que suena") { model.openScratchPlaying() }
-            Button("Scratch: toca un clip…") {
+            Button("Scratch what is playing") { model.openScratchPlaying() }
+            Button("Scratch: tap a clip…") {
                 model.stutterMode = false
                 model.scratchPick = true
             }

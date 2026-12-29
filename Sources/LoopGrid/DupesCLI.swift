@@ -2,7 +2,7 @@ import Foundation
 import LoopGridCore
 import LoopGridRemote
 
-/// `dupes` y `dupes-test`: clips casi iguales en las columnas de una sesión.
+/// `dupes` and `dupes-test`: near-duplicate clips in a session's columns.
 enum DupesCLI {
     struct Pair: Codable {
         var session: String
@@ -15,7 +15,7 @@ enum DupesCLI {
         var rhythm: Double, envelope: Double, timbre: Double, harmony: Double, level: Double, total: Double
     }
 
-    /// Huellas de los clips de una sesión: [pista][escena], medidas como en el motor (análisis de LoopGrid).
+    /// Hashes of a session's clips: [track][scene], measured as in the engine (LoopGrid analysis).
     static func prints(_ file: SessionController.File, sampleRate: Double = 48000) -> [[LoopPrint?]] {
         var out = [[LoopPrint?]](repeating: [LoopPrint?](repeating: nil, count: SessionController.scenes),
                                  count: SessionController.tracks)
@@ -84,22 +84,22 @@ enum DupesCLI {
                 clips += column.compactMap { $0 }.count
                 let lines = marks.enumerated().compactMap { s, m -> String? in
                     guard let m else { return nil }
-                    return "    escena \(s + 1) ≈ escena \(m.of + 1)  \(m.pct) %   «\(clipName(s))» ≈ «\(clipName(m.of))»"
+                    return "    scene \(s + 1) ≈ scene \(m.of + 1)  \(m.pct)%   “\(clipName(s))” ≈ “\(clipName(m.of))”"
                 }
                 flagged += lines.count
                 if !lines.isEmpty {
-                    print("  \(trackName)\(tonal ? "" : " (ritmo)"):")
+                    print("  \(trackName)\(tonal ? "" : " (rhythm)"):")
                     lines.forEach { print($0) }
                 }
             }
         }
-        print("\n\(flagged) de \(clips) clips marcados como casi iguales (umbral \(Int(NearDuplicates.threshold * 100)) %)")
-        if let out = CLI.option(rest, "--pares") { CLI.write(pairs, to: URL(fileURLWithPath: out)); print("pares: \(out)") }
+        print("\n\(flagged) of \(clips) clips marked as near duplicates (threshold \(Int(NearDuplicates.threshold * 100))%)")
+        if let out = CLI.option(rest, "--pares") { CLI.write(pairs, to: URL(fileURLWithPath: out)); print("pairs: \(out)") }
         return 0
     }
 
-    /// `dupes-test [SESIÓN v1] [--diversa SESIÓN v3]`: el detector en el motor (con los clips ya
-    /// estirados) y «cambiar por uno distinto» con la librería de verdad.
+    /// `dupes-test [SESIÓN v1] [--diversa SESIÓN v3]`: the detector in the engine (with clips already
+    /// stretched) and “swap for a different one” with the real library.
     static func test(_ rest: [String]) throws -> Int32 {
         var checks: [CheckResult] = []
         let name = CLI.positional(rest).first ?? "night-drive-b (v1)"
@@ -112,27 +112,27 @@ enum DupesCLI {
         let marksV1 = rawMarks(file, raw)
         let countV1 = marksV1.joined().compactMap { $0 }.count
         let clipsV1 = raw.joined().compactMap { $0 }.count
-        // La columna con más casi iguales.
+        // The column with the most near duplicates.
         guard let track = (0..<SessionController.tracks).max(by: {
             marksV1[$0].compactMap { $0 }.count < marksV1[$1].compactMap { $0 }.count }),
               marksV1[track].contains(where: { $0 != nil }) else {
-            checks.append(CheckResult("hay casi iguales en \(name)", pass: false, "ninguna columna con marcas"))
+            checks.append(CheckResult("there are near duplicates in \(name)", pass: false, "no column with marks"))
             CLI.printChecks(checks)
             return 1
         }
-        checks.append(CheckResult("casi iguales en \(name)", pass: countV1 >= 1, value: Double(countV1),
-                                  limit: ">= 1", "\(countV1) de \(clipsV1) clips; columna \(track + 1) con más"))
+        checks.append(CheckResult("near duplicates in \(name)", pass: countV1 >= 1, value: Double(countV1),
+                                  limit: ">= 1", "\(countV1) of \(clipsV1) clips; column \(track + 1) has the most"))
 
-        // Diversa (hecha para que no se parezcan): menos marcas que la v1.
+        // Diverse (made so they don't resemble each other): fewer marks than v1.
         if let f3 = try? JSONDecoder().decode(SessionController.File.self, from: Data(contentsOf: sessionURL(diverse))) {
             let p3 = prints(f3)
             let c3 = rawMarks(f3, p3).joined().compactMap { $0 }.count
             let n3 = p3.joined().compactMap { $0 }.count
-            checks.append(CheckResult("\(diverse): menos casi iguales", pass: Double(c3) / Double(max(1, n3)) < Double(countV1) / Double(max(1, clipsV1)),
-                                      value: Double(c3), limit: "< proporción de la v1", "\(c3) de \(n3) clips"))
+            checks.append(CheckResult("\(diverse): fewer near duplicates", pass: Double(c3) / Double(max(1, n3)) < Double(countV1) / Double(max(1, clipsV1)),
+                                      value: Double(c3), limit: "< proportion in v1", "\(c3) of \(n3) clips"))
         }
 
-        // En el motor: solo esa columna, más un mismo fichero dos veces en la pista 8.
+        // In the engine: just that column, plus the same file twice on track 8.
         var one = file
         one.slots = file.slots.filter { $0.track == track }
         let session = SessionController(mixer: Mixer(sampleRate: 48000), synchronous: true)
@@ -149,56 +149,56 @@ enum DupesCLI {
         let rawSet = Set(marksV1[track].enumerated().compactMap { $0.element == nil ? nil : $0.offset })
         let engSet = Set(engine.enumerated().compactMap { $0.element == nil ? nil : $0.offset })
         let agree = Double(rawSet.intersection(engSet).count) / Double(max(1, rawSet.union(engSet).count))
-        checks.append(CheckResult("motor marca la columna \(track + 1)", pass: !engSet.isEmpty && agree >= 0.5, value: agree,
-                                  limit: "coincide >= 0,5 con los ficheros",
-                                  "motor \(engSet.sorted().map { $0 + 1 }), ficheros \(rawSet.sorted().map { $0 + 1 }); "
+        checks.append(CheckResult("engine marks column \(track + 1)", pass: !engSet.isEmpty && agree >= 0.5, value: agree,
+                                  limit: "matches the files >= 0.5",
+                                  "engine \(engSet.sorted().map { $0 + 1 }), files \(rawSet.sorted().map { $0 + 1 }); "
                                   + String(format: "%.1f s", Date().timeIntervalSince(t0))))
         let twinMark = session.dupes.mark(SlotID(track: 7, scene: 1))
-        checks.append(CheckResult("el mismo fichero dos veces", pass: twinMark?.of == 0 && (twinMark?.pct ?? 0) >= 95,
-                                  value: Double(twinMark?.pct ?? 0), limit: "≈ escena 1, >= 95 %", "\(String(describing: twinMark))"))
+        checks.append(CheckResult("the same file twice", pass: twinMark?.of == 0 && (twinMark?.pct ?? 0) >= 95,
+                                  value: Double(twinMark?.pct ?? 0), limit: "≈ scene 1, >= 95%", "\(String(describing: twinMark))"))
         let state = RemoteAdapter.state(session, title: "", dirty: false, sessions: [])
         let remoteMarked = state.slots[track].filter { $0.nearDuplicateOf != nil }.count
-        checks.append(CheckResult("estado remoto con nearDuplicateOf", pass: remoteMarked == engSet.count, value: Double(remoteMarked),
-                                  limit: "= \(engSet.count)", "campos opcionales en RemoteState.Slot"))
-        // Un cliente viejo (sin los campos) sigue leyendo el estado.
+        checks.append(CheckResult("remote state with nearDuplicateOf", pass: remoteMarked == engSet.count, value: Double(remoteMarked),
+                                  limit: "= \(engSet.count)", "optional fields in RemoteState.Slot"))
+        // An old client (without the fields) still reads the state.
         if let data = try? JSONEncoder().encode(state),
            var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             obj["dupesNotice"] = nil
             let back = try? JSONDecoder().decode(RemoteState.self, from: JSONSerialization.data(withJSONObject: obj))
-            checks.append(CheckResult("compatible sin los campos nuevos", pass: back != nil, "decodifica sin dupesNotice"))
+            checks.append(CheckResult("compatible without the new fields", pass: back != nil, "decodes without dupesNotice"))
         }
 
-        // Cambiar el más parecido por uno distinto (como desde el menú: por la orden remota).
+        // Swap the most similar one for a different one (as from the menu: by the remote command).
         let worst = engine.enumerated().compactMap { s, m in m.map { (s, $0) } }.max { $0.1.similarity < $1.1.similarity }!
         let id = SlotID(track: track, scene: worst.0)
         let oldPath = session.slot(id).path
         RemoteAdapter.apply(.param(target: "dupes/replace/\(track)/\(worst.0)", value: 1), to: session)
         let r = session.dupes.lastReplacement
-        print("cambiar escena \(worst.0 + 1): \(r?.message ?? "-")")
-        // Con «ordenar por densidad» activo (las sesiones de canciones), la columna se reordena al
-        // terminar de cargar: el clip nuevo se busca por su ruta, no por la escena.
+        print("swap scene \(worst.0 + 1): \(r?.message ?? "-")")
+        // With “sort by density” on (song sessions), the column is reordered when
+        // loading finishes: the new clip is looked up by its path, not by scene.
         let newScene = (0..<SessionController.scenes).first { session.slot(SlotID(track: track, scene: $0)).path == r?.path }
         let newID = newScene.map { SlotID(track: track, scene: $0) }
         let paths = (0..<SessionController.scenes).compactMap { session.slot(SlotID(track: track, scene: $0)).path }
-        checks.append(CheckResult("cambiar por uno distinto pone otro",
+        checks.append(CheckResult("swap for a different one puts in another",
                                   pass: r?.path != nil && newID.map { session.slot($0).status == .ready } == true && !paths.contains(oldPath ?? ""),
                                   "\(URL(fileURLWithPath: oldPath ?? "").lastPathComponent) → \(URL(fileURLWithPath: r?.path ?? "").lastPathComponent)"
-                                  + " (escena \((newScene ?? -1) + 1))"))
+                                  + " (scene \((newScene ?? -1) + 1))"))
         let slotBefore = r?.before ?? 1, slotAfter = r?.after ?? 1
-        checks.append(CheckResult("baja el parecido de esa casilla", pass: slotAfter < slotBefore, value: slotAfter,
-                                  limit: String(format: "< %.2f", slotBefore), "máximo con el resto de la columna"))
-        // Parecido máximo de la columna (dos a dos) antes y después, medido en los ficheros.
+        checks.append(CheckResult("that cell's similarity goes down", pass: slotAfter < slotBefore, value: slotAfter,
+                                  limit: String(format: "< %.2f", slotBefore), "maximum against the rest of the column"))
+        // Maximum similarity of the column (in pairs) before and after, measured in the files.
         let colBefore = maxPair(raw[track], tonal: tonal(file, track: track))
         let after: [LoopPrint?] = paths.map { path -> LoopPrint? in
             guard let b = try? AudioIO.load(url: URL(fileURLWithPath: path), targetRate: 48000) else { return nil }
             return LoopPrint.make(b, analysis: Analyzer.analyze(b, name: URL(fileURLWithPath: path).lastPathComponent))
         }
         let colAfter = maxPair(after, tonal: tonal(file, track: track))
-        checks.append(CheckResult("baja el parecido máximo de la columna", pass: colAfter < colBefore, value: colAfter,
-                                  limit: String(format: "< %.2f", colBefore), "dos a dos"))
+        checks.append(CheckResult("the column's maximum similarity goes down", pass: colAfter < colBefore, value: colAfter,
+                                  limit: String(format: "< %.2f", colBefore), "pairwise"))
         let newMark = newID.flatMap { session.dupes.mark($0) }
-        checks.append(CheckResult("el clip nuevo no sale marcado como casi igual", pass: newMark == nil,
-                                  value: newMark?.similarity ?? 0, "tras recalcular las marcas"))
+        checks.append(CheckResult("the new clip is not marked as a near duplicate", pass: newMark == nil,
+                                  value: newMark?.similarity ?? 0, "after recomputing the marks"))
         CLI.printChecks(checks)
         return checks.allSatisfy(\.pass) ? 0 : 1
     }

@@ -1,14 +1,14 @@
 import Combine
 import Foundation
 
-/// NOVEDADES: lo de cada versión, con una casilla para tachar lo ya probado. Lo tachado se guarda en
-/// los ajustes de este aparato, no en la sesión.
+/// WHAT'S NEW: each version's items, with a checkbox to tick off what's been tried. Ticks are saved in
+/// this device's settings, not in the session.
 public final class NewsStore: ObservableObject {
     public struct Item: Identifiable, Equatable, Sendable {
-        /// Versión y principio del texto: añadir o mover entradas no descoloca lo tachado.
+        /// Version and start of the text: adding or moving entries doesn't shift what's ticked.
         public let id: String
         public let text: String
-        /// Lo de antes de los dos puntos, si es un título corto.
+        /// What precedes the colon, if it's a short title.
         public var title: String? {
             guard let r = text.range(of: ": "), text.distance(from: text.startIndex, to: r.lowerBound) <= 44 else { return nil }
             return String(text[..<r.lowerBound])
@@ -25,14 +25,14 @@ public final class NewsStore: ObservableObject {
     public let versions: [Version]
     @Published public private(set) var tried: Set<String>
     @Published public var onlyPending: Bool { didSet { defaults.set(onlyPending, forKey: "newsOnlyPending") } }
-    /// El marcado con el teclado.
+    /// The one marked with the keyboard.
     @Published public var cursor: String?
     private let defaults: UserDefaults
 
     public init(_ entries: [ReleaseNotes.Entry], defaults: UserDefaults = .standard) {
         versions = entries.map { e in Version(id: e.id, date: e.date, items: e.items.map { Item(id: "\(e.id)|\($0.prefix(40))", text: $0) }) }
         self.defaults = defaults
-        tried = Set(defaults.stringArray(forKey: "newsTried") ?? [])
+        tried = Self.migrate(Set(defaults.stringArray(forKey: "newsTried") ?? []), to: versions)
         onlyPending = defaults.bool(forKey: "newsOnlyPending")
     }
 
@@ -48,7 +48,7 @@ public final class NewsStore: ObservableObject {
 
     public func toggle(_ id: String) { set([id], !tried.contains(id)) }
 
-    /// La versión entera: todo probado o, si ya lo estaba, nada.
+    /// The whole version: all tried or, if it already was, none.
     public func toggle(version v: Version) {
         let all = versions.first { $0.id == v.id }?.items.map(\.id) ?? []
         set(all, !all.allSatisfy(tried.contains))
@@ -66,7 +66,7 @@ public final class NewsStore: ObservableObject {
         cursor = ids[min(ids.count - 1, max(0, i + d))]
     }
 
-    /// Tacha el marcado; si al hacerlo desaparece de la lista, el marcado pasa al de al lado.
+    /// Ticks the marked one; if that makes it leave the list, the mark moves to the adjacent one.
     public func toggleCursor() {
         guard let c = cursor else { return }
         let ids = visible.flatMap { $0.items.map(\.id) }, i = ids.firstIndex(of: c) ?? 0

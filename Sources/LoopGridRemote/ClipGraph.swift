@@ -1,34 +1,34 @@
 import Foundation
 
-/// Una red genérica de clips: nodos y aristas con nota y porqué. La usa el mapa por columna
-/// (`ColumnMap` en el núcleo) y la dibuja `ClipGraphView` (LoopGridPadsUI). Va aparte de
-/// PAISAJES para que cualquier vista de red la pueda pintar: solo
-/// hace falta leer `nodes` y `edges`. Es Codable por si un día viaja del Mac al iPad.
+/// A generic net of clips: nodes and edges with score and reason. Used by the per-column map
+/// (`ColumnMap` in the core) and drawn by `ClipGraphView` (LoopGridPadsUI). It is kept apart from
+/// LANDSCAPES so that any net view can draw it: it only
+/// needs to read `nodes` and `edges`. It is Codable in case one day it travels from the Mac to the iPad.
 public struct ClipGraph: Codable, Sendable, Equatable {
     public struct Node: Codable, Sendable, Equatable, Identifiable {
         public enum Group: String, Codable, Sendable {
-            /// Está en la columna (`scene` dice en qué casilla).
+            /// It's in the column (`scene` says which cell).
             case column
-            /// En la librería de este aparato, fuera de la columna.
+            /// In this device's library, outside the column.
             case library
-            /// En otra librería (el VPS): hay que bajarlo antes de ponerlo.
+            /// In another library (the VPS): must be downloaded before placing it.
             case remote
         }
 
-        /// La ruta del clip (o la clave del hub): identidad del nodo.
+        /// The clip's path (or the hub key): the node's identity.
         public var id: String
         public var label: String
         public var group: Group
         public var scene: Int?
-        /// Sonando ahora.
+        /// Playing now.
         public var playing: Bool
-        /// Energía 0-10 (densidad y nivel), para colocar o colorear.
+        /// Energy 0-10 (density and level), for placing or colouring.
         public var level: Double
         /// «Bajo · 107 BPM · Cm»
         public var detail: String
-        /// Lo bien que va con la columna, 0-100 (los candidatos); nil en los de la columna.
+        /// How well it goes with the column, 0-100 (candidates); nil for those in the column.
         public var fit: Int?
-        /// Forma de onda (48 valores 0-255), si se tiene.
+        /// Waveform (48 values 0-255), if available.
         public var wave: [UInt8]?
 
         public init(id: String, label: String, group: Group, scene: Int? = nil, playing: Bool = false, level: Double,
@@ -45,15 +45,15 @@ public struct ClipGraph: Codable, Sendable, Equatable {
         }
     }
 
-    /// Transición entre dos clips, con su nota pre-calculada. Dirigida: de `a` a `b`.
+    /// Transition between two clips, with its precomputed score. Directed: from `a` to `b`.
     public struct Edge: Codable, Sendable, Equatable, Identifiable {
         public var a: String
         public var b: String
         /// 0-100
         public var score: Int
-        /// El porqué en una frase.
+        /// The reason in one sentence.
         public var reason: String
-        /// Nota de cada parte (ver `parts` del grafo), 0-100.
+        /// Score of each part (see the graph's `parts`), 0-100.
         public var parts: [Int]
 
         public init(a: String, b: String, score: Int, reason: String, parts: [Int]) {
@@ -70,7 +70,7 @@ public struct ClipGraph: Codable, Sendable, Equatable {
     public var title: String
     public var nodes: [Node]
     public var edges: [Edge]
-    /// Nombre de cada parte de la nota, en el orden de `Edge.parts`.
+    /// Name of each part of the score, in the order of `Edge.parts`.
     public var parts: [String]
 
     public init(title: String, nodes: [Node], edges: [Edge], parts: [String]) {

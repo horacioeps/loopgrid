@@ -1,43 +1,43 @@
 import Combine
 import Foundation
 
-/// El crossfader A ↔ B que se mueve solo, al compás. Cinco maneras: vaivén, por turnos, al azar,
-/// cortes y «Que escuche», que decide según lo que suena en cada canción (reglas: graves, batería,
-/// tono y energía; no es un modelo de IA).
+/// The A ↔ B crossfader that moves by itself, in time. Five ways: back and forth, take turns, random,
+/// cuts and "Listen", which decides by what is playing in each song (rules: low end, drums,
+/// key and energy; it is not an AI model).
 ///
-/// Vive en `DeckPair` y va con su `pump()`. Lo que se mueva a mano manda hasta el siguiente grupo de
-/// compases. Los cortes no salen de aquí a ojo: se le mandan al audio con su tiempo (`DeckBus`) y
-/// caen en la muestra del golpe.
+/// Lives in `DeckPair` and runs on its `pump()`. Manual moves rule until the next group of
+/// bars. Cuts are not made by eye from here: they are sent to the audio with their beat (`DeckBus`) and
+/// land on the sample of the hit.
 public final class AutoFader: ObservableObject {
     public enum Mode: String, CaseIterable, Sendable {
         case wave, turns, random, cuts, listen
         public var title: String {
             switch self {
-            case .wave: return "Vaivén"
-            case .turns: return "Por turnos"
-            case .random: return "Al azar"
-            case .cuts: return "Cortes"
-            case .listen: return "Que escuche"
+            case .wave: return "Sway"
+            case .turns: return "Turns"
+            case .random: return "Random"
+            case .cuts: return "Cuts"
+            case .listen: return "Listen"
             }
         }
         public var help: String {
             switch self {
-            case .wave: return "Vaivén: va despacio de una canción a la otra y vuelve, sin parar."
-            case .turns: return "Por turnos: suena una canción entera y, en el último compás, pasa a la otra."
-            case .random: return "Al azar: cada pocos compases va a un punto cualquiera, unas veces rápido y otras lento."
-            case .cuts: return "Cortes: salta de golpe entre las dos, al ritmo, como un DJ. El dibujo de los saltos cambia solo."
-            case .listen: return "Que escuche: mira qué suena en cada canción y decide. Si las dos llevan graves, las turna; si una no tiene batería, las junta."
+            case .wave: return "Sway: drifts slowly from one song to the other and back, without stopping."
+            case .turns: return "Turns: plays one whole song and, in the last bar, moves to the other."
+            case .random: return "Random: every few bars it goes to any point, sometimes fast and sometimes slow."
+            case .cuts: return "Cuts: jumps straight between the two, in time, like a DJ. The pattern of jumps changes by itself."
+            case .listen: return "Listen: looks at what is playing in each song and decides. If both have bass, it alternates them; if one has no drums, it brings them together."
             }
         }
     }
 
-    /// Lo que suena en una canción, para decidir.
+    /// What plays in a song, to decide.
     public struct Side: Equatable, Sendable {
         public var tracks = 0
-        /// Clips con muchos graves (bajo, bombo).
+        /// Clips with lots of low end (bass, kick).
         public var bass = false
         public var drums = false
-        /// Energía: cada clip, 1 más su densidad en escala log.
+        /// Energy: each clip, 1 plus its density on a log scale.
         public var energy = 0.0
         public init(tracks: Int = 0, bass: Bool = false, drums: Bool = false, energy: Double = 0) {
             self.tracks = tracks
@@ -51,27 +51,27 @@ public final class AutoFader: ObservableObject {
 
     @Published public private(set) var on = false
     @Published public private(set) var mode = Mode(rawValue: UserDefaults.standard.string(forKey: "autoFaderMode") ?? "") ?? .listen
-    /// Cada cuántos compases decide.
+    /// Every how many bars it decides.
     @Published public private(set) var bars = barChoices.first { $0 == UserDefaults.standard.integer(forKey: "autoFaderBars") } ?? 4
-    /// Qué está haciendo, en una frase.
+    /// What it is doing, in one sentence.
     @Published public private(set) var why = ""
 
-    /// 0..<1. Las pruebas ponen uno fijo.
+    /// 0..<1. Tests set a fixed one.
     public var random: () -> Double = { Double.random(in: 0..<1) }
-    /// Las pruebas no tocan los ajustes.
+    /// Tests do not touch the settings.
     public var remember = true
 
     private unowned let pair: DeckPair
-    /// Un movimiento: de `from` a `to` entre dos tiempos.
+    /// A movement: from `from` to `to` between two beats.
     private struct Move { var start, end, from, to: Double }
     private var move: Move?
     private var next: Double?
     private var last = 0.0
-    /// El último lado al que fue (0 A, 1 B).
+    /// The last side it went to (0 A, 1 B).
     private var side = 0.0
     private var pattern: [Double] = []
     private var cued = -1.0
-    /// En la red: el movimiento es de un reparto a otro, y se recuerda cuánto hace que se pasó por cada canción.
+    /// On the Net: the movement is from one mix to another, and it remembers how long since each song was visited.
     private struct NetMove { var start, end: Double; var from, to: [Double] }
     private var netMove: NetMove?
     private var netPattern: [Int] = []
@@ -79,13 +79,13 @@ public final class AutoFader: ObservableObject {
 
     init(pair: DeckPair) { self.pair = pair }
 
-    // MARK: Mandos
+    // MARK: Knobs
 
     public func setOn(_ v: Bool) {
         guard v != on else { return }
         on = v
         restart()
-        trace("platos", "crossfader solo", ["on": v, "mode": mode.rawValue, "bars": bars])
+        trace("platos", "automatic crossfader", ["on": v, "mode": mode.rawValue, "bars": bars])
     }
 
     public func setMode(_ m: Mode) {
@@ -109,13 +109,13 @@ public final class AutoFader: ObservableObject {
         netPattern = []
         visited = [0, 0, 0, 0]
         pair.bus.cancelCue()
-        why = on ? "empieza en el próximo compás" : ""
+        why = on ? "starts on the next bar" : ""
     }
 
-    /// Se pasó de crossfader a red, o al revés.
+    /// Switched from crossfader to Net, or the reverse.
     func changedRoute() { if on { restart() } }
 
-    /// Movido a mano: se queda ahí hasta que toque decidir otra vez.
+    /// Moved by hand: stays there until it is time to decide again.
     func touched() {
         guard on else { return }
         move = nil
@@ -125,10 +125,10 @@ public final class AutoFader: ObservableObject {
         pair.bus.cancelCue()
         let p = Double(bars * 4)
         next = ((last / p).rounded(.down) + 1) * p
-        why = "a mano hasta el próximo cambio"
+        why = "by hand until the next change"
     }
 
-    // MARK: Marcha
+    // MARK: Running
 
     func tick(now: Double, playing: Bool) {
         guard on, pair.b != nil || pair.netOn else { return }
@@ -137,16 +137,16 @@ public final class AutoFader: ObservableObject {
             last = 0
             return
         }
-        // El transporte volvió a empezar.
+        // The transport started over.
         if now < last - 1 { restart() }
         last = now
         let p = Double(bars * 4)
         guard let n = next else {
-            // Entra en un compás.
+            // Comes in over one bar.
             next = now < 0.25 ? 0 : (now / 4).rounded(.up) * 4
             return tickPlan(now, p)
         }
-        // Un cuelgue de la pantalla: a lo que toque ahora.
+        // A screen stall: go to whatever is due now.
         if now > n + p { next = (now / 4).rounded(.up) * 4 }
         tickPlan(now, p)
     }
@@ -156,7 +156,7 @@ public final class AutoFader: ObservableObject {
         if mode == .cuts { return tickCuts(now, p) }
         if let n = next, now >= n {
             plan(at: n, period: p)
-            // A la rejilla de grupos, aunque se empezara a mitad de uno.
+            // To the group grid, even if it started in the middle of one.
             next = ((n / p).rounded(.down) + 1) * p
         }
         guard let m = move, now >= m.start else { return }
@@ -176,15 +176,15 @@ public final class AutoFader: ObservableObject {
         switch mode {
         case .wave:
             go(other, n, end)
-            why = other == 1 ? "va hacia B" : "va hacia A"
+            why = other == 1 ? "heading to B" : "heading to A"
         case .turns:
-            // Primero, entero a un lado; después, el cambio en el último compás del grupo.
+            // First, fully to one side; then, the change in the last bar of the group.
             if x > 0.001, x < 0.999 {
                 go(x < 0.5 ? 0 : 1, n, min(end, n + 4))
-                why = "coge sitio en \(x < 0.5 ? "A" : "B")"
+                why = "settling on \(x < 0.5 ? "A" : "B")"
             } else {
                 go(other, max(n, end - min(4, p / 2)), end)
-                why = "suena \(other == 1 ? "A" : "B"); luego, \(other == 1 ? "B" : "A")"
+                why = "playing \(other == 1 ? "A" : "B"); then \(other == 1 ? "B" : "A")"
             }
         case .random:
             let spots = [0, 0.25, 0.5, 0.75, 1].filter { abs($0 - x) > 0.1 }
@@ -192,7 +192,7 @@ public final class AutoFader: ObservableObject {
             let lengths = [1, 4, p / 2, p].map { min($0, end - n) }
             let len = lengths[min(3, Int(random() * 4))]
             go(to, n, n + len)
-            why = "va a \(Self.spot(to)) en \(len < 4 ? "un golpe" : len == 4 ? "1 compás" : "\(Int(len / 4)) compases")"
+            why = "going to \(Self.spot(to)) in \(len < 4 ? "one beat" : len == 4 ? "1 bar" : "\(Int(len / 4)) bars")"
         case .listen:
             let d = Self.decide(a: pair.listenA(), b: pair.listenB(), at: x, side: side, sameKey: pair.keysMatch)
             go(d.to, n, min(end, n + max(4, p / 2)))
@@ -202,11 +202,11 @@ public final class AutoFader: ObservableObject {
     }
 
     private static func spot(_ x: Double) -> String {
-        x <= 0.01 ? "A" : x >= 0.99 ? "B" : x == 0.5 ? "el centro" : x < 0.5 ? "casi A" : "casi B"
+        x <= 0.01 ? "A" : x >= 0.99 ? "B" : x == 0.5 ? "the middle" : x < 0.5 ? "near A" : "near B"
     }
 
-    /// Un dibujo de 8 golpes que se repite; cambia cada `bars` compases. El siguiente corte se manda
-    /// al audio medio tiempo antes, con su tiempo exacto.
+    /// An 8-hit pattern that repeats; changes every `bars` bars. The next cut is sent
+    /// to the audio half a beat ahead, with its exact beat.
     private func tickCuts(_ now: Double, _ p: Double) {
         guard let n = next else { return }
         let ahead = (now + 0.5).rounded(.down)
@@ -218,19 +218,19 @@ public final class AutoFader: ObservableObject {
             let to = pattern[at]
             pair.cue(to, at: ahead)
             move = Move(start: ahead, end: ahead, from: to, to: to)
-            why = "cortes: " + pattern.map { $0 == 0 ? "A" : "B" }.joined()
+            why = "cuts: " + pattern.map { $0 == 0 ? "A" : "B" }.joined()
         }
         if let m = move, now >= m.start {
             pair.autoSet(m.to)
             side = m.to
             move = nil
         }
-        // Lo de después de tocar a mano: `next` ya pasó, que no vuelva a frenar.
+        // What comes after a manual touch: `next` has already passed, so it doesn't brake again.
         if now >= n { next = now }
     }
 
     private func newPattern() -> [Double] {
-        // Empieza en una canción, con uno a cuatro golpes de la otra en la segunda mitad de cada grupo de 4.
+        // Starts on one song, with one to four hits of the other in the second half of each group of 4.
         let base = random() < 0.5 ? 0.0 : 1.0
         var out = Array(repeating: base, count: 8)
         for i in [2, 3, 5, 6, 7] where random() < 0.5 { out[i] = 1 - base }
@@ -238,10 +238,10 @@ public final class AutoFader: ObservableObject {
         return out
     }
 
-    // MARK: La red
+    // MARK: The Net
 
     private func tickNet(_ now: Double, _ p: Double) {
-        guard pair.members.count > 1 else { why = "en la red solo hay una canción"; return }
+        guard pair.members.count > 1 else { why = "there is only one song in the net"; return }
         if mode == .cuts { return tickNetCuts(now, p) }
         if let n = next, now >= n {
             planNet(at: n, period: p)
@@ -257,7 +257,7 @@ public final class AutoFader: ObservableObject {
     private func planNet(at n: Double, period p: Double) {
         let m = pair.members, w = pair.net, L = DeckPair.letters
         let end = ((n / p).rounded(.down) + 1) * p
-        // La que más suena ahora.
+        // The one sounding most now.
         let here = m.max { w[$0] < w[$1] } ?? m[0]
         visited[here] = n + 1
         func go(_ to: [Double], _ start: Double, _ stop: Double) { netMove = NetMove(start: start, end: stop, from: w, to: to) }
@@ -267,30 +267,30 @@ public final class AutoFader: ObservableObject {
         switch mode {
         case .wave:
             go(DeckPair.only(after), n, end)
-            why = "va hacia \(L[after])"
+            why = "heading to \(L[after])"
         case .turns:
             if alone {
                 go(DeckPair.only(after), max(n, end - min(4, p / 2)), end)
-                why = "suena \(L[here]); luego, \(L[after])"
+                why = "playing \(L[here]); then \(L[after])"
             } else {
                 go(DeckPair.only(here), n, min(end, n + 4))
-                why = "coge sitio en \(L[here])"
+                why = "settling on \(L[here])"
             }
         case .random:
-            // A una canción o, una de cada tres veces, a mitad de camino entre dos.
+            // To one song or, one time in three, halfway between two.
             let to = pick(m.filter { $0 != here })
             let half = random() < 0.34
             let len = min([1, 4, p / 2, p][min(3, Int(random() * 4))], end - n)
             go(half ? (0..<4).map { $0 == here || $0 == to ? 0.5 : 0 } : DeckPair.only(to), n, n + len)
-            why = half ? "entre \(L[here]) y \(L[to])" : "va a \(L[to])"
+            why = half ? "between \(L[here]) and \(L[to])" : "going to \(L[to])"
         case .listen:
             let side = { (d: Int) in self.pair.session(d).map(DeckPair.listen) ?? Side() }
-            // Con quién: con la que ya va a medias; si no, la que hace más que no suena, entre las que tienen algo puesto.
+            // With whom: the one already half in; otherwise, the longest unheard, among those with something on.
             let partner = m.filter { $0 != here && w[$0] > 0.2 }.max { w[$0] < w[$1] }
             let others = m.filter { $0 != here && side($0).tracks > 0 }
             guard let to = partner ?? others.min(by: { visited[$0] < visited[$1] }) else {
                 go(DeckPair.only(here), n, min(end, n + 4))
-                why = "en las demás no suena nada: \(L[here])"
+                why = "nothing is playing in the others: \(L[here])"
                 return
             }
             let same = DeckPair.majorPc(pair.session(here)!.key) == DeckPair.majorPc(pair.session(to)!.key)
@@ -312,7 +312,7 @@ public final class AutoFader: ObservableObject {
         if ahead > cued {
             cued = ahead
             if netPattern.isEmpty || ahead.truncatingRemainder(dividingBy: p) == 0 || !netPattern.allSatisfy(m.contains) {
-                // Una de base y las demás salpicadas, sin tocar los golpes fuertes.
+                // One as the base and the others sprinkled, without touching the strong beats.
                 let base = m[min(m.count - 1, Int(random() * Double(m.count)))], rest = m.filter { $0 != base }
                 netPattern = (0..<8).map { [0, 1, 4].contains($0) || random() < 0.5 ? base : rest[min(rest.count - 1, Int(random() * Double(rest.count)))] }
                 if !netPattern.contains(where: { $0 != base }) { netPattern[7] = rest[0] }
@@ -320,7 +320,7 @@ public final class AutoFader: ObservableObject {
             let to = DeckPair.only(netPattern[Int(ahead) % 8])
             pair.cueNet(to, at: ahead)
             netMove = NetMove(start: ahead, end: ahead, from: to, to: to)
-            why = "cortes: " + netPattern.map { DeckPair.letters[$0] }.joined()
+            why = "cuts: " + netPattern.map { DeckPair.letters[$0] }.joined()
         }
         if let mv = netMove, now >= mv.start {
             pair.autoNet(mv.to)
@@ -329,26 +329,26 @@ public final class AutoFader: ObservableObject {
         if now >= n { next = now }
     }
 
-    // MARK: Que escuche
+    // MARK: Listen
 
-    /// Dónde poner el crossfader según lo que suena. `side`: el último lado entero en el que estuvo.
+    /// Where to put the crossfader given what plays. `side`: the last full side it was on.
     public static func decide(a: Side, b: Side, at x: Double, side: Double, sameKey: Bool,
                               names: (a: String, b: String) = ("A", "B")) -> (to: Double, why: String) {
-        if a.tracks == 0 && b.tracks == 0 { return (x, "no suena nada en ninguna") }
-        if b.tracks == 0 { return (0, "en \(names.b) no suena nada: \(names.a)") }
-        if a.tracks == 0 { return (1, "en \(names.a) no suena nada: \(names.b)") }
+        if a.tracks == 0 && b.tracks == 0 { return (x, "nothing is playing in either") }
+        if b.tracks == 0 { return (0, "nothing is playing in \(names.b): \(names.a)") }
+        if a.tracks == 0 { return (1, "nothing is playing in \(names.a): \(names.b)") }
         let turn = x < 0.35 ? 1.0 : x > 0.65 ? 0.0 : 1 - side
         let name = turn == 1 ? names.b : names.a
-        if a.bass && b.bass { return (turn, "\(names.a) y \(names.b) llevan graves: una cada vez, ahora \(name)") }
-        if !sameKey { return (turn, "están en tonos distintos: una cada vez, ahora \(name)") }
-        // Si ya van juntas, que respire: la que tiene más fuerza, sola un rato.
+        if a.bass && b.bass { return (turn, "\(names.a) and \(names.b) both have bass: one at a time, now \(name)") }
+        if !sameKey { return (turn, "they are in different keys: one at a time, now \(name)") }
+        // If they are already together, let it breathe: the strongest one, alone for a while.
         if x > 0.35 && x < 0.65 {
             let strong = a.energy == b.energy ? turn : a.energy > b.energy ? 0.0 : 1.0
-            return (strong, "ahora sola la que más fuerza tiene: \(strong == 1 ? names.b : names.a)")
+            return (strong, "now the stronger one alone: \(strong == 1 ? names.b : names.a)")
         }
-        if a.drums != b.drums { return (0.5, "juntas: la batería de \(a.drums ? names.a : names.b) sostiene a la otra") }
-        if a.tracks + b.tracks <= 6 { return (0.5, "juntas: suenan pocas pistas y caben") }
-        return (turn, "hay mucho sonando: una cada vez, ahora \(name)")
+        if a.drums != b.drums { return (0.5, "together: the drums of \(a.drums ? names.a : names.b) hold up the other") }
+        if a.tracks + b.tracks <= 6 { return (0.5, "together: few tracks are playing and they fit") }
+        return (turn, "a lot is playing: one at a time, now \(name)")
     }
 }
 
@@ -356,7 +356,7 @@ extension DeckPair {
     func listenA() -> AutoFader.Side { Self.listen(a) }
     func listenB() -> AutoFader.Side { b.map(Self.listen) ?? .init() }
 
-    /// Tono igual o relativo tal como suenan ahora (ya transpuestos).
+    /// Same or relative key as they sound now (already transposed).
     var keysMatch: Bool { b.map { Self.majorPc(a.key) == Self.majorPc($0.key) } ?? true }
 
     static func listen(_ s: SessionController) -> AutoFader.Side {

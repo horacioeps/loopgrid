@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Generador de Live Sets (.als) con pistas de audio.
+"""Generator of Live Sets (.als) with audio tracks.
 
-Un .als es XML comprimido con gzip. El schema no esta documentado y cambia entre
-versiones, asi que no lo escribimos a mano: clonamos la pista molde y el clip
-molde de `template/mashup-template.xml` (destilado de un set real por
-build_template.py) y solo reescribimos lo que nos importa.
+An .als is XML compressed with gzip. The schema isn't documented and changes between
+versions, so we don't write it by hand: we clone the template track and the template
+clip from `template/mashup-template.xml` (distilled from a real set by
+build_template.py) and only rewrite what matters to us.
 
-Puntos delicados, por si esto se rompe con una version futura de Live:
+Delicate points, in case this breaks with a future version of Live:
 
-  - Los samples se referencian con RelativePathType=1 (relativo a la carpeta del
-    proyecto) + Path absoluto. Live intenta el relativo y cae al absoluto.
-  - Los ids de "pointee" (AutomationTarget, ModulationTarget, Pointee) viven en un
-    espacio global. Al clonar una pista se duplicarian, asi que se renumeran todos
-    al final y se actualiza NextPointeeId.
-  - Los stems se renderizan ya al tempo destino, asi que el warp es la identidad:
-    dos markers, (0s, 0 beats) y (dur_s, dur_beats). Live los estira a 1:1.
+  - Samples are referenced with RelativePathType=1 (relative to the project
+    folder) + absolute Path. Live tries the relative one and falls back to the absolute.
+  - The "pointee" ids (AutomationTarget, ModulationTarget, Pointee) live in a
+    global space. Cloning a track would duplicate them, so they are all renumbered
+    at the end and NextPointeeId is updated.
+  - The stems are already rendered at the target tempo, so the warp is the identity:
+    two markers, (0s, 0 beats) and (dur_s, dur_beats). Live stretches them at 1:1.
 """
 
 import gzip
@@ -26,31 +26,31 @@ from pathlib import Path
 TEMPLATE = Path(__file__).parent / "template" / "mashup-template.xml"
 ARR_EVENTS = "DeviceChain/MainSequencer/Sample/ArrangerAutomation/Events"
 
-# OJO: cada pista tiene DOS listas de huecos, no una. La del MainSequencer es la que se
-# ve en la Session; la del FreezeSequencer es la sombra que Live usa al congelar pistas.
-# Las dos tienen que tener EXACTAMENTE tantos huecos como escenas haya en el set.
-# Comprobado sobre 60 sets reales de Live 12: no hay ni uno que lo incumpla. Es la misma
-# trampa que los sends huerfanos —listas paralelas que hay que mantener a la vez— y es
-# invisible mientras no se toque el numero de escenas, porque la plantilla trae 8 y 8.
+# CAREFUL: each track has TWO slot lists, not one. The MainSequencer's is the one you
+# see in Session; the FreezeSequencer's is the shadow Live uses when freezing tracks.
+# Both must have EXACTLY as many slots as there are scenes in the set.
+# Checked on 60 real Live 12 sets: not a single one breaks it. It's the same
+# trap as the orphan sends —parallel lists that must be kept in step— and it is
+# invisible as long as the number of scenes isn't touched: the template has 8 and 8.
 SLOT_LISTS = ("DeviceChain/MainSequencer/ClipSlotList",
               "DeviceChain/FreezeSequencer/ClipSlotList")
 
-# Ids que comparten el espacio global de "pointees" y hay que renumerar al clonar.
+# Ids that share the global "pointee" space and must be renumbered when cloning.
 POINTEE_TAGS = ("AutomationTarget", "Pointee")
 POINTEE_SUFFIX = "ModulationTarget"
 
-# La paleta de Live son 70 colores en una rejilla de 14 columnas x 5 filas, y el .als
-# guarda el INDICE, no el RGB. Asi que:
-#   - la COLUMNA es el tono (rojo, naranja, verde, azul...)
-#   - la FILA es la luminosidad de ese mismo tono
+# Live's palette is 70 colors in a grid of 14 columns x 5 rows, and the .als
+# stores the INDEX, not the RGB. So:
+#   - the COLUMN is the hue (red, orange, green, blue...)
+#   - the ROW is the lightness of that same hue
 #
-# Eso permite lo que hace falta aqui: una columna por pista (cada instrumento su color)
-# y, dentro de la pista, ir cambiando de fila en cada clip (mismo color, luminosidad
-# muy distinta) para distinguir un sample de otro de un vistazo.
+# That allows what is needed here: one column per track (each instrument its color)
+# and, within the track, changing row on each clip (same color, very different
+# lightness) to tell one sample from another at a glance.
 PALETTE_COLS = 14
 PALETTE_ROWS = 5
 
-# Columnas repartidas por la rueda de color, para que las 8 pistas no se parezcan.
+# Columns spread around the color wheel, so the 8 tracks don't look alike.
 TRACK_HUES = {
     ("A", "vocals"): 0,    ("B", "vocals"): 7,
     ("A", "drums"): 2,     ("B", "drums"): 9,
@@ -58,41 +58,41 @@ TRACK_HUES = {
     ("A", "other"): 5,     ("B", "other"): 12,
 }
 
-# Las filas NO se recorren en orden: 0,3,1,4,2 salta de clara a oscura y vuelta, para
-# que dos clips seguidos contrasten al maximo. En orden 0,1,2,3,4 los vecinos se
-# parecen y no se distingue donde acaba uno y empieza el otro.
+# The rows are NOT walked in order: 0,3,1,4,2 jumps from light to dark and back, so
+# that two consecutive clips contrast as much as possible. In order 0,1,2,3,4 neighbors
+# look alike and you can't tell where one ends and the other begins.
 ROW_ORDER = [0, 3, 1, 4, 2]
 
 
 def track_color(song, stem):
-    """Color de la pista: la fila mas viva de su columna."""
+    """Track color: the most vivid row of its column."""
     return TRACK_HUES.get((song, stem), 0)
 
 
 def clip_color(song, stem, i):
-    """Color del clip i: la misma columna, otra fila."""
+    """Color of clip i: the same column, another row."""
     col = TRACK_HUES.get((song, stem), 0)
     row = ROW_ORDER[i % PALETTE_ROWS]
     return row * PALETTE_COLS + col
 
 
-# Compatibilidad con el modo antiguo (chunks/full): un color por cancion.
+# Compatibility with the old mode (chunks/full): one color per song.
 COLOR_A = 14
 COLOR_B = 21
 
-# "Principio de los tiempos" para el primer evento de una envolvente. Es la
-# constante que usa Live: -63072000 son los segundos de dos anos, en negativo.
+# "Beginning of time" for the first event of an envelope. It's the
+# constant Live uses: -63072000 is the seconds in two years, negative.
 INITIAL_EVENT_TIME = -63072000
 
 DEVICES = Path(__file__).parent / "template" / "devices"
 
-# El fader de Live guarda AMPLITUD LINEAL, no dB: 1.0 = 0 dB. Y no sube de +6 dB.
-FADER_MAX = 1.99            # +6 dB, el tope del fader
-FADER_MIN_DB = -40.0        # por debajo de esto da igual: es silencio
+# Live's fader stores LINEAR AMPLITUDE, not dB: 1.0 = 0 dB. And goes no higher than +6 dB.
+FADER_MAX = 1.99            # +6 dB, the fader's maximum
+FADER_MIN_DB = -40.0        # below this it makes no difference: it's silence
 
 
 def db_to_fader(db):
-    """dB -> valor del fader de Live (amplitud lineal, 1.0 = 0 dB, tope +6 dB)."""
+    """dB -> value of Live's fader (linear amplitude, 1.0 = 0 dB, max +6 dB)."""
     db = max(float(db), FADER_MIN_DB)
     return min(10 ** (db / 20.0), FADER_MAX)
 
@@ -102,13 +102,13 @@ def fader_to_db(v):
 
 
 def _num(x):
-    """Float a texto como lo escribe Live: nunca en notacion cientifica.
+    """Float to text the way Live writes it: never in scientific notation.
 
-    `str(1e-5)` en Python da `'1e-05'`. Revisados 1051 sets reales de Live: no hay UNA
-    sola notacion cientifica en ningun `Value=`. El parser de Live es artesanal (escribe
-    cosas como 0.00599998959373959379, mas cifras que un double), y no hay motivo para
-    apostar a que sepa leer '1e-05'. Con beats normales nunca sale; con un beat o una
-    ganancia diminuta salida de un calculo, si.
+    `str(1e-5)` in Python gives `'1e-05'`. 1051 real Live sets checked: there isn't a
+    SINGLE scientific notation in any `Value=`. Live's parser is hand-made (it writes
+    things like 0.00599998959373959379, more digits than a double), and there's no reason
+    to bet it can read '1e-05'. With normal beats it never shows up; with a tiny beat or
+    gain coming out of a calculation, it does.
     """
     x = float(x)
     if x.is_integer() and abs(x) < 1e15:
@@ -118,7 +118,7 @@ def _num(x):
 
 
 def _set(parent, path, value):
-    """Escribe Value="..." en el elemento `path`, creandolo si no existe."""
+    """Writes Value="..." in element `path`, creating it if it doesn't exist."""
     el = parent.find(path)
     if el is None:
         el = parent
@@ -139,7 +139,7 @@ class AlsBuilder:
         self.live_set = self.root.find("LiveSet")
         self.tracks = self.live_set.find("Tracks")
 
-        # La pista molde sale del arbol; se queda como prototipo en memoria.
+        # The template track leaves the tree; it stays as a prototype in memory.
         self.proto_track = self.tracks.find("AudioTrack")
         self.tracks.remove(self.proto_track)
 
@@ -147,20 +147,20 @@ class AlsBuilder:
         _set(self.live_set.find("MainTrack"), "DeviceChain/Mixer/Tempo/Manual", tempo)
         self._next_track_id = 1
 
-        # La escena molde y el hueco de clip molde, fuera del arbol.
+        # The template scene and the template clip slot, out of the tree.
         self.scenes = self.live_set.find("Scenes")
         self.proto_scene = self.scenes.find("Scene")
         self.proto_slot = self.proto_track.find(SLOT_LISTS[0]).find("ClipSlot")
         self.n_scenes = len(self.scenes)
 
     def set_scenes(self, names):
-        """Redimensiona la lista de escenas de la vista Session.
+        """Resizes the list of scenes of the Session view.
 
-        OJO, y es el mismo tipo de fallo que se llevo por delante dos sets: **cada
-        pista tiene que tener EXACTAMENTE tantos <ClipSlot> como <Scene> haya**. Un
-        descuadre y Live aborta al abrir, sin mensaje. De eso se encarga
-        `add_audio_track`, que construye la lista de slots a partir de `n_scenes`; por
-        eso esto tiene que llamarse ANTES de anadir pistas.
+        CAREFUL, and it's the same kind of bug that took down two sets: **each
+        track must have EXACTLY as many <ClipSlot> as there are <Scene>**. One
+        mismatch and Live aborts on opening, with no message. That is handled by
+        `add_audio_track`, which builds the slot list from `n_scenes`; so
+        this has to be called BEFORE adding tracks.
         """
         for s in list(self.scenes):
             self.scenes.remove(s)
@@ -173,19 +173,19 @@ class AlsBuilder:
 
     def add_audio_track(self, name, clips, color=COLOR_A, muted=False, warp=True,
                         volume=1.0, automation=None, session=None):
-        """Anade una pista de audio con sus clips en el Arrangement y en la Session.
+        """Adds an audio track with its clips in the Arrangement and in Session.
 
-        clips      : lista de dicts {wav, start_beats, length_beats, [name], [color]}
-                     - wav          : ruta al sample, YA copiado dentro del proyecto
-                     - start_beats  : donde empieza el clip, en beats
-                     - length_beats : cuanto dura, en beats (al tempo del set)
-        session    : {indice_de_escena: {wav, length_beats, [name], [color]}}
-                     Los clips de Session van en LOOP: son para lanzar y jamear, no
-                     para reproducirse una vez. Las escenas que no aparezcan quedan
-                     vacias, y eso es informacion: significa que esa pista no suena en
-                     ese tramo del arreglo.
-        volume     : fader de pista, lineal (1.0 = 0 dB)
-        automation : [(beat, ganancia_lineal), ...] para automatizar el fader
+        clips      : list of dicts {wav, start_beats, length_beats, [name], [color]}
+                     - wav          : path to the sample, ALREADY copied inside the project
+                     - start_beats  : where the clip starts, in beats
+                     - length_beats : how long it lasts, in beats (at the set's tempo)
+        session    : {scene_index: {wav, length_beats, [name], [color]}}
+                     Session clips are LOOPED: they are for launching and jamming, not
+                     for playing once. Scenes that don't appear stay
+                     empty, and that is information: it means this track doesn't play in
+                     that section of the arrangement.
+        volume     : track fader, linear (1.0 = 0 dB)
+        automation : [(beat, linear_gain), ...] to automate the fader
         """
         track = deepcopy(self.proto_track)
         track.set("Id", str(self._next_track_id))
@@ -195,7 +195,7 @@ class AlsBuilder:
         _set(track, "Name/UserName", name)
         _set(track, "Name/MemorizedFirstClipName", name)
         _set(track, "Color", color)
-        # El "activador" de pista: false = pista muteada.
+        # The track "activator": false = track muted.
         _set(track, "DeviceChain/Mixer/Speaker/Manual", "false" if muted else "true")
         _set(track, "DeviceChain/Mixer/Volume/Manual", f"{volume:.9f}")
 
@@ -223,18 +223,18 @@ class AlsBuilder:
         return track
 
     def _fill_slots(self, track, proto_clip, session, name, warp):
-        """La columna de la pista en la vista Session: un hueco por escena.
+        """The track's column in the Session view: one slot per scene.
 
-        Se rellenan las DOS listas de huecos (ver SLOT_LISTS). La del FreezeSequencer va
-        siempre vacia —es la sombra de congelacion, no lleva clips— pero tiene que tener
-        el mismo numero de huecos, o el set queda descuadrado.
+        BOTH slot lists are filled (see SLOT_LISTS). The FreezeSequencer's is
+        always empty —it's the freeze shadow, it holds no clips— but it must have
+        the same number of slots, or the set ends up mismatched.
         """
         for path in SLOT_LISTS:
             slots = track.find(path)
             if slots is None:
                 continue
-            # `or` no vale aqui: un elemento de ElementTree sin hijos es falsy, asi que
-            # `slots.find(...) or self.proto_slot` cogeria el molde equivocado.
+            # `or` won't do here: an ElementTree element without children is falsy, so
+            # `slots.find(...) or self.proto_slot` would pick the wrong template.
             proto = slots.find("ClipSlot")
             if proto is None:
                 proto = self.proto_slot
@@ -257,11 +257,11 @@ class AlsBuilder:
                 slots.append(slot)
 
     def _add_volume_automation(self, track, points):
-        """Escribe una envolvente de volumen en la pista.
+        """Writes a volume envelope on the track.
 
-        La envolvente no lleva el valor: lleva un puntero (<PointeeId>) al
-        AutomationTarget del fader. Ese id se renumera despues, en _renumber_pointees,
-        que se encarga de arrastrar tambien esta referencia.
+        The envelope doesn't carry the value: it carries a pointer (<PointeeId>) to the
+        fader's AutomationTarget. That id is renumbered later, in _renumber_pointees,
+        which takes care of carrying this reference along too.
         """
         target = track.find("DeviceChain/Mixer/Volume/AutomationTarget")
         envelopes = track.find("AutomationEnvelopes/Envelopes")
@@ -274,11 +274,11 @@ class AlsBuilder:
         automation = ET.SubElement(env, "Automation")
         events = ET.SubElement(automation, "Events")
 
-        # Evento centinela: fija el valor de la envolvente "desde el principio de
-        # los tiempos". Sin el, cuando Live pregunta cuanto vale el fader ANTES del
-        # primer punto no encuentra evento anterior, desreferencia un puntero nulo y
-        # se cae con SIGSEGV al abrir el set. Todas las envolventes reales de Live
-        # empiezan con uno.
+        # Sentinel event: sets the value of the envelope "since the beginning of
+        # time". Without it, when Live asks what the fader is worth BEFORE the
+        # first point it finds no earlier event, dereferences a null pointer and
+        # crashes with SIGSEGV on opening the set. All real Live envelopes
+        # start with one.
         ET.SubElement(events, "FloatEvent", {
             "Id": "1",
             "Time": str(INITIAL_EVENT_TIME),
@@ -295,18 +295,18 @@ class AlsBuilder:
         ET.SubElement(view, "TimeAndValueTransforms")
 
     def add_device(self, name, params=None, track=None):
-        """Mete un device de Live (Limiter, GlueCompressor...) en una pista.
+        """Puts a Live device (Limiter, GlueCompressor...) on a track.
 
-        El XML del device NO esta escrito a mano: esta extraido de un set real de Live
-        12 (`template/devices/`). Un Eq8 son 53 KB de parametros — nadie escribe eso a
-        mano, ni falta.
+        The device XML is NOT written by hand: it is extracted from a real Live 12
+        set (`template/devices/`). An Eq8 is 53 KB of parameters — nobody writes that by
+        hand, nor needs to.
 
-        Y trae dentro 20-30 ids de pointee que vienen del set de origen. Si se insertan
-        tal cual, **colisionan con los ids del set nuevo** y Live aborta al abrir. Por
-        eso se renumeran aqui mismo, contra el contador global.
+        And it brings 20-30 pointee ids that come from the source set. If inserted
+        as they are, **they collide with the new set's ids** and Live aborts on opening. So
+        they are renumbered right here, against the global counter.
 
-        track=None → el Main (el bus de salida).
-        params     → {"Ceiling": -0.3, "Threshold": -12} para tocar valores.
+        track=None → the Main (the output bus).
+        params     → {"Ceiling": -0.3, "Threshold": -12} to change values.
         """
         path = DEVICES / f"{name}.xml"
         device = ET.parse(path).getroot()
@@ -320,11 +320,11 @@ class AlsBuilder:
             track = self.live_set.find("MainTrack")
         chain = track.find("DeviceChain/DeviceChain/Devices")
 
-        # El device trae su propio Id="4" del set de donde salio, y DENTRO DE UNA LISTA
-        # DE LIVE EL ID ES UNICO AUNQUE LOS TAGS SEAN DISTINTOS: un <GlueCompressor
-        # Id="4"> y un <Limiter Id="4"> en el mismo <Devices> son un choque, y Live
-        # rechaza el set con "Non-unique list ids". (Ese es el mensaje de error mas util
-        # que ha dado nunca; los tres crashes anteriores fueron abort a secas.)
+        # The device brings its own Id="4" from the set it came from, and WITHIN A LIVE
+        # LIST THE ID IS UNIQUE EVEN IF THE TAGS DIFFER: a <GlueCompressor
+        # Id="4"> and a <Limiter Id="4"> in the same <Devices> are a clash, and Live
+        # rejects the set with "Non-unique list ids". (That is the most useful error message
+        # it has ever given; the three previous crashes were bare aborts.)
         device.set("Id", str(len(chain)))
 
         self._renumber_subtree(device)
@@ -332,11 +332,11 @@ class AlsBuilder:
         return device
 
     def _renumber_subtree(self, el):
-        """Ids de pointee frescos para un subarbol recien insertado.
+        """Fresh pointee ids for a newly inserted subtree.
 
-        Se puede hacer sin remapear referencias porque el device acaba de entrar: no hay
-        ninguna envolvente del set apuntando a sus parametros todavia. Las referencias
-        <PointeeId> que trae DENTRO (de un parametro a otro) si se arrastran.
+        It can be done without remapping references because the device has just arrived: no
+        envelope in the set points to its parameters yet. The <PointeeId> references
+        it carries INSIDE (from one parameter to another) are carried along.
         """
         next_id = int(self.live_set.find("NextPointeeId").get("Value"))
         remap = {}
@@ -352,10 +352,10 @@ class AlsBuilder:
         _set(self.live_set, "NextPointeeId", next_id)
 
     def set_locators(self, marks):
-        """Marcadores en la regla de tiempo. marks: [(beat, nombre), ...]
+        """Markers on the time ruler. marks: [(beat, name), ...]
 
-        El `Time` va en BEATS. El `Id` es un contador local desde 0 — no entra en el
-        espacio global de pointees, asi que _renumber_pointees no lo toca.
+        `Time` is in BEATS. `Id` is a local counter from 0 — it isn't part of the
+        global pointee space, so _renumber_pointees doesn't touch it.
         """
         loc = self.live_set.find("Locators/Locators")
         for x in list(loc):
@@ -369,25 +369,25 @@ class AlsBuilder:
             _set(el, "IsSongStart", "false")
 
     def _set_fades(self, clip, fade_in=0.0, fade_out=0.0):
-        """Fundidos de clip, en BEATS.
+        """Clip fades, in BEATS.
 
-        Esto existe por un motivo que no es estetico. Con `IsDefaultFade*` en `true`
-        —que es como viene la plantilla— **Live le mete al clip su propio fundido
-        automatico de 4 ms**, encima del que nosotros ya horneamos en el wav. O sea que
-        lo que mide `render_als.py` no es lo que suena en Live: hay 4 ms de fundido de
-        propina que nadie ha pedido, en cada extremo de cada clip.
+        This exists for a reason that isn't aesthetic. With `IsDefaultFade*` at `true`
+        —which is how the template comes— **Live gives the clip its own automatic fade
+        of 4 ms**, on top of the one we already bake into the wav. In other words,
+        what `render_als.py` measures isn't what plays in Live: there are 4 ms of extra
+        fade that nobody asked for, at each end of each clip.
 
-        Poniendolo a `false` con longitud 0, Live reproduce el wav EXACTAMENTE como se
-        genero, y lo medido vuelve a ser lo real.
+        Setting it to `false` with length 0, Live plays the wav EXACTLY as it was
+        generated, and what was measured is the real thing again.
 
-        Las dos cosas estan sacadas de datos, no de la documentacion (que no existe):
+        Both things come from data, not from the documentation (which doesn't exist):
 
-          - **La longitud va en beats.** El fundido automatico de Live son 4 ms, y en
-            1051 sets reales se escribe 0.00547 a 82 BPM, 0.00800 a 120 y 0.01027 a 154.
-            Los tres dan 4,00 ms clavados si se leen como beats. Como segundos no hay
-            patron ninguno.
-          - **`IsDefaultFade*` tiene que ser `false` o la longitud se ignora.** De
-            161.038 clips reales, los que tienen `true` con longitud > 0 son CERO.
+          - **The length is in beats.** Live's automatic fade is 4 ms, and in
+            1051 real sets it is written 0.00547 at 82 BPM, 0.00800 at 120 and 0.01027 at 154.
+            All three give exactly 4.00 ms if read as beats. As seconds there is no
+            pattern at all.
+          - **`IsDefaultFade*` has to be `false` or the length is ignored.** Of
+            161.038 real clips, those with `true` and length > 0 number ZERO.
         """
         _set(clip, "Fades/FadeInLength", float(fade_in))
         _set(clip, "Fades/FadeOutLength", float(fade_out))
@@ -397,11 +397,11 @@ class AlsBuilder:
 
     def _fill_clip(self, clip, name, wav, start_beats, length_beats, warp, loop=False,
                    loop_beats=None):
-        """loop_beats: si se da, el clip LOOPEA ese tramo del sample para llenar
-        `length_beats`. Un clip de 64 beats con loop_beats=16 repite el loop 4 veces —
-        UN clip en el Arrangement, no cuatro copias pegadas. Patron verificado sobre 42
-        clips en loop de sets reales de Live 12: LoopStart=0, LoopEnd=OutMarker=largo
-        del loop, StartRelative=0, y los warp markers cubren EL SAMPLE, no el span.
+        """loop_beats: if given, the clip LOOPS that section of the sample to fill
+        `length_beats`. A 64-beat clip with loop_beats=16 repeats the loop 4 times —
+        ONE clip in the Arrangement, not four copies stuck together. Pattern verified on 42
+        looped clips from real Live 12 sets: LoopStart=0, LoopEnd=OutMarker=loop
+        length, StartRelative=0, and the warp markers cover THE SAMPLE, not the span.
         """
         wav = Path(wav)
         clip.set("Time", _num(start_beats))
@@ -410,8 +410,8 @@ class AlsBuilder:
         _set(clip, "CurrentEnd", start_beats + length_beats)
         _set(clip, "Name", name)
 
-        # En el Arrangement el clip se reproduce una vez y para — salvo que sea un
-        # LOOP (loop_beats). En la Session siempre da vueltas: es un clip para lanzar.
+        # In the Arrangement the clip plays once and stops — unless it is a
+        # LOOP (loop_beats). In Session it always goes round: it's a clip for launching.
         cycle = loop_beats if loop_beats else length_beats
         _set(clip, "Loop/LoopStart", 0)
         _set(clip, "Loop/LoopEnd", cycle)
@@ -423,7 +423,7 @@ class AlsBuilder:
 
         info = _wav_info(wav)
         rel = wav.resolve().relative_to(self.project_dir)
-        _set(clip, "SampleRef/FileRef/RelativePathType", 1)  # relativo al proyecto
+        _set(clip, "SampleRef/FileRef/RelativePathType", 1)  # relative to the project
         _set(clip, "SampleRef/FileRef/RelativePath", str(rel))
         _set(clip, "SampleRef/FileRef/Path", str(wav.resolve()))
         _set(clip, "SampleRef/FileRef/Type", 2)
@@ -436,14 +436,14 @@ class AlsBuilder:
         _set(clip, "SampleRef/DefaultSampleRate", info["rate"])
 
         _set(clip, "IsWarped", "true" if warp else "false")
-        _set(clip, "WarpMode", 4)  # Complex Pro: lo mas seguro para material completo
+        _set(clip, "WarpMode", 4)  # Complex Pro: the safest for full material
         _set(clip, "MarkersGenerated", "true")
         _set(clip, "IsSongTempoLeader", "false")
         _set(clip, "PitchCoarse", 0)
         _set(clip, "PitchFine", 0)
 
-        # Warp identidad: el sample ya viene renderizado al tempo del set, asi que
-        # basta anclar principio y final. Live interpola linealmente entre markers.
+        # Identity warp: the sample already comes rendered at the set's tempo, so
+        # anchoring start and end is enough. Live interpolates linearly between markers.
         markers = clip.find("WarpMarkers")
         for m in list(markers):
             markers.remove(m)
@@ -455,16 +455,16 @@ class AlsBuilder:
                        "BeatTime": f"{cycle:.9f}"})
 
     def _renumber_pointees(self):
-        """Los ids de pointee son globales; al clonar pistas se duplican.
+        """Pointee ids are global; cloning tracks duplicates them.
 
-        Solo se tocan las pistas que hemos clonado. Fuera de <Tracks> (MainTrack,
-        PreHearTrack) los ids estan referenciados por <PointeeId> desde las
-        envolventes de automatizacion: renumerarlos alli dejaria las referencias
-        colgando y Live abortaria al abrir el set.
+        Only the tracks we have cloned are touched. Outside <Tracks> (MainTrack,
+        PreHearTrack) the ids are referenced by <PointeeId> from the
+        automation envelopes: renumbering them there would leave the references
+        dangling and Live would abort on opening the set.
         """
         next_id = int(self.live_set.find("NextPointeeId").get("Value"))
         for track in self.tracks:
-            # Primero se reasignan los ids, guardando de que id venia cada uno...
+            # First the ids are reassigned, keeping which id each one came from...
             remap = {}
             for el in track.iter():
                 if el.tag in POINTEE_TAGS or el.tag.endswith(POINTEE_SUFFIX):
@@ -472,8 +472,8 @@ class AlsBuilder:
                         remap[el.get("Id")] = str(next_id)
                         el.set("Id", str(next_id))
                         next_id += 1
-            # ...y despues se arrastran las referencias que apuntaban a ellos. Sin
-            # esto, la automatizacion de volumen apunta al vacio y Live aborta.
+            # ...and then the references that pointed to them are carried along. Without
+            # this, the volume automation points into the void and Live aborts.
             for ref in track.iter("PointeeId"):
                 if ref.get("Value") in remap:
                     ref.set("Value", remap[ref.get("Value")])
@@ -490,7 +490,7 @@ class AlsBuilder:
 
 
 def _wav_info(path):
-    """Frames y sample rate, leyendo solo la cabecera del wav."""
+    """Frames and sample rate, reading only the wav header."""
     import wave
     with wave.open(str(path), "rb") as w:
         return {"frames": w.getnframes(), "rate": w.getframerate()}

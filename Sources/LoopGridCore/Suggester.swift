@@ -2,16 +2,16 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// Un camino para seguir: qué hacer, en qué pista y por qué.
+/// A way to carry on: what to do, on which track and why.
 public struct Suggestion: Sendable, Equatable {
     public enum Kind: String, Sendable {
         case start = "arranca", enter = "entra", swap = "cambia", bring = "trae", drop = "quita"
     }
 
     public enum Action: Sendable, Equatable {
-        /// Lanzar una casilla (cuantizado, como un clic).
+        /// Launch a cell (quantized, like a click).
         case launch(SlotID)
-        /// Cargar un sample de la librería en una casilla vacía y lanzarlo en cuanto esté.
+        /// Load a library sample into an empty cell and launch it as soon as it is ready.
         case load(path: String, into: SlotID, autoPitch: Bool)
         case stop(track: Int)
     }
@@ -22,27 +22,27 @@ public struct Suggestion: Sendable, Equatable {
     public var title: String
     public var reason: String
     public var action: Action
-    /// Identidad estable (no cambia entre refrescos): para no repetir lo ya visto.
+    /// Stable identity (does not change between refreshes): to avoid repeating what was seen.
     public var key: String
     public var score: Double
-    /// El resto del porqué en trozos cortos (energía, densidad, tonalidad, tiempo, parecido, estrellas).
+    /// The rest of the why in short pieces (energy, density, key, tempo, similarity, stars).
     public var detail: [String] = []
 }
 
-/// «LoopGrid meets Jenni.ai»: con lo que suena propone dos o tres caminos concretos (que entre
-/// una pista callada, cambiar un clip por otro parecido más o menos denso, traer un sample
-/// parecido de la librería a una casilla vacía, quitar una pista para respirar). Se refresca
-/// al cambiar lo que suena y en cada frase de 8 compases; «¿Y ahora?» pide otros.
+/// “LoopGrid meets Jenni.ai”: from what is playing it proposes two or three concrete ways (bring in
+/// a silent track, swap a clip for a similar one more or less dense, bring a similar
+/// library sample into an empty cell, drop a track to breathe). Refreshes
+/// when what plays changes and on each 8-bar phrase; “What next?” asks for others.
 ///
-/// Todo en el hilo principal: puntuar es barato (unos miles de distancias). Lo caro (medir los
-/// clips que no están en el índice, el propio índice) va en segundo plano.
+/// All on the main thread: scoring is cheap (a few thousand distances). The costly part (measuring the
+/// clips not in the index, the index itself) goes in the background.
 public final class Suggester: ObservableObject {
     public static let maxCards = 3
-    /// Una frase: 8 compases de 4 tiempos.
+    /// A phrase: 8 bars of 4 beats.
     public static let phraseBeats = 32.0
 
     @Published public private(set) var cards: [Suggestion] = []
-    /// Índice de parecidos. Sin él solo se sugiere con lo que ya hay en la sesión.
+    /// Similarity index. Without it only what is already in the session is suggested.
     public var library: SampleLibrary? {
         didSet {
             if library !== oldValue { library?.observe { [weak self] in self?.schedule() } }
@@ -54,18 +54,18 @@ public final class Suggester: ObservableObject {
     private var subscriptions: [AnyCancellable] = []
     private var seen: Set<String> = []
     private var nextID = 1
-    /// Tarjetas de las últimas rondas: un toque sobre una que acaba de cambiar sigue valiendo.
+    /// Cards from the last rounds: a tap on one that has just changed still counts.
     private var recent: [Int: Suggestion] = [:]
     private var lastPlaying: [Int?]
-    /// Tiempo (en tiempos de compás) en que cambió por última vez lo que suena en cada pista.
+    /// Time (in bar beats) when what plays on each track last changed.
     private var changedAt: [Double]
     private var pendingLaunch: [(track: Int, path: String, generation: Int)] = []
     private var scheduled = false
     private var lastPhrase = -1
-    /// Medidas de clips de la sesión cuando no hay librería, y los que se están midiendo.
+    /// Measures of session clips when there is no library, and those being measured.
     private var local: [String: SampleFeatures] = [:]
     private var measuring: Set<String> = []
-    /// Lo aprendido de las estrellas de AUTO (para decir si un clip gustó).
+    /// What was learned from AUTO's stars (to say whether a clip was liked).
     private var memory: ImproMemory?
     private var memoryRead = Date.distantPast
 
@@ -82,7 +82,7 @@ public final class Suggester: ObservableObject {
         subscriptions.append(session.live.$sixteenth.sink { [weak self] s in self?.tick(s) })
     }
 
-    /// Lo que viaja al iPad.
+    /// What travels to the iPad.
     public var remote: RemoteSuggestions {
         RemoteSuggestions(cards: cards.map { .init(id: $0.id, kind: $0.kind.rawValue, title: $0.title, reason: $0.reason, track: $0.track,
                                                   detail: $0.detail.isEmpty ? nil : $0.detail) },
@@ -90,11 +90,11 @@ public final class Suggester: ObservableObject {
     }
 
     public var note: String {
-        guard let library else { return "solo con lo que hay en la sesión" }
-        return library.entries.isEmpty ? library.status : "librería: \(library.status)"
+        guard let library else { return "only with what is in the session" }
+        return library.entries.isEmpty ? library.status : "library: \(library.status)"
     }
 
-    // MARK: - Cuándo se refresca
+    // MARK: - When it refreshes
 
     private func schedule() {
         guard !session.synchronous, !scheduled else { return }
@@ -112,31 +112,31 @@ public final class Suggester: ObservableObject {
         if phrase > 0 { schedule() }
     }
 
-    /// `param("suggest/…")` desde el iPad.
+    /// `param("suggest/…")` from the iPad.
     public func handle(_ path: [String], value: Double) {
         switch path.first ?? "" {
         case "apply": apply(id: Int(value))
         case "more": more()
-        default: trace("remote", "parámetro de sugerencias sin destino", ["target": path.joined(separator: "/")])
+        default: trace("remote", "suggestions parameter with no target", ["target": path.joined(separator: "/")])
         }
     }
 
-    /// «¿Y ahora?»: lo que se ve pasa a visto y salen otras.
+    /// “What next?”: what is shown counts as seen and others come up.
     public func more() {
         seen.formUnion(cards.map(\.key))
-        trace("suggest", "¿y ahora?", ["seen": seen.count])
+        trace("suggest", "what next?", ["seen": seen.count])
         refresh()
     }
 
-    // MARK: - Aplicar
+    // MARK: - Applying
 
     @discardableResult
     public func apply(id: Int) -> Bool {
         guard let s = recent[id] else {
-            trace("warn", "sugerencia que ya no existe", ["id": id])
+            trace("warn", "suggestion that no longer exists", ["id": id])
             return false
         }
-        trace("suggest", "aplicar", ["id": id, "title": s.title, "kind": s.kind.rawValue])
+        trace("suggest", "apply", ["id": id, "title": s.title, "kind": s.kind.rawValue])
         session.scapes.suggestionApplied()
         switch s.action {
         case .launch(let slot):
@@ -145,9 +145,9 @@ public final class Suggester: ObservableObject {
         case .stop(let t):
             session.stopTrack(t)
         case .load(let path, let slot, let autoPitch):
-            // Solo en una casilla que siga vacía: nunca se pisa nada.
+            // Only in a cell that is still empty: nothing is ever overwritten.
             guard session.slot(slot).status == .empty else { return false }
-            // Antes de cargar: si la carga acaba enseguida y la columna se ordena, la casilla ya es otra.
+            // Before loading: if the load ends quickly and the column is sorted, the cell is already another one.
             let url = URL(fileURLWithPath: path)
             pendingLaunch.append((slot.track, url.path, session.slot(slot).generation + 1))
             session.load(url, into: slot, autoPitch: autoPitch)
@@ -158,8 +158,8 @@ public final class Suggester: ObservableObject {
         return true
     }
 
-    /// Lo traído de la librería entra en cuanto se puede tocar (cuantizado, como un clic). Se
-    /// busca por ruta en su pista: con «ordenar siempre por densidad» cambia de casilla al cargar.
+    /// What is brought from the library comes in as soon as it can play (quantized, like a click). It is
+    /// looked up by path on its track: with «ordenar siempre por densidad» it changes cell on load.
     private func checkPendingLaunches() {
         pendingLaunch = pendingLaunch.filter { p in
             let scene = (0..<SessionController.scenes).first { sc in
@@ -177,7 +177,7 @@ public final class Suggester: ObservableObject {
         }
     }
 
-    // MARK: - Calcular
+    // MARK: - Computing
 
     public func refresh() {
         checkPendingLaunches()
@@ -185,7 +185,7 @@ public final class Suggester: ObservableObject {
         let playing = effectivePlaying()
         if playing != lastPlaying {
             for t in 0..<playing.count where playing[t] != lastPlaying[t] { changedAt[t] = now }
-            // Otra situación: lo visto antes vuelve a valer.
+            // Another situation: what was seen before is valid again.
             if Set(playing.indices.filter { playing[$0] != nil }) != Set(lastPlaying.indices.filter { lastPlaying[$0] != nil }) {
                 seen.removeAll()
             }
@@ -202,12 +202,12 @@ public final class Suggester: ObservableObject {
         recent = recent.filter { $0.key >= nextID - 40 }
         guard out.map(\.id) != cards.map(\.id) || out.map(\.reason) != cards.map(\.reason) || out.map(\.detail) != cards.map(\.detail) else { return }
         cards = out
-        trace("suggest", "sugerencias", ["cards": out.map { "\($0.kind.rawValue): \($0.title) — \($0.reason) [\($0.detail.joined(separator: " · "))]" }])
-        // El iPad y la ventana miran la sesión: así se enteran.
+        trace("suggest", "suggestions", ["cards": out.map { "\($0.kind.rawValue): \($0.title) — \($0.reason) [\($0.detail.joined(separator: " · "))]" }])
+        // The iPad and the window watch the session: that is how they find out.
         session.objectWillChange.send()
     }
 
-    /// Lo que va a sonar: lo que está en cola manda sobre lo que suena.
+    /// What is about to play: what is queued takes precedence over what is playing.
     private func effectivePlaying() -> [Int?] {
         (0..<SessionController.tracks).map { t in
             if let q = session.queuedSlot[t] { return q >= 0 ? q : nil }
@@ -219,7 +219,7 @@ public final class Suggester: ObservableObject {
         library?.entry(path) ?? local[path.precomposedStringWithCanonicalMapping]
     }
 
-    /// Los clips de la sesión que no están en el índice se miden aparte (en segundo plano).
+    /// Session clips not in the index are measured separately (in the background).
     public func measureMissing() {
         var todo: [SampleSource] = []
         for t in 0..<SessionController.tracks {
@@ -254,19 +254,21 @@ public final class Suggester: ObservableObject {
         }
     }
 
-    // MARK: - Candidatos
+    // MARK: - Candidates
 
     struct Clip {
         var scene: Int
         var name: String
+        /// The file's own name, the one AUTO's stars are kept under; `name` is only for showing.
+        var rawName: String? = nil
         var path: String
         var density: Double?
         var features: SampleFeatures?
     }
 
     func trackName(_ t: Int) -> String {
-        let n = session.mix[t].name.trimmingCharacters(in: .whitespaces)
-        return n.isEmpty || Int(n) != nil ? "la pista \(t + 1)" : n
+        let n = session.mix[t].title.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty || Int(n) != nil ? "track \(t + 1)" : n
     }
 
     func role(_ t: Int, clips: [Clip]) -> SampleRole {
@@ -276,48 +278,48 @@ public final class Suggester: ObservableObject {
         return count.filter { $0.key != .otro }.max { $0.value < $1.value }?.key ?? .otro
     }
 
-    static func num(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func num(_ v: Double) -> String { String(format: "%.1f", v) }
 
     static func logRatio(_ a: Double, _ b: Double) -> Double { abs(log2((a + 0.25) / (b + 0.25))) }
 
-    /// Cuánto hace falta una pista de este tipo con lo que suena, y por qué.
+    /// How much a track of this type is needed with what is playing, and why.
     static func need(_ r: SampleRole, playing: [SampleRole]) -> (Double, String) {
         let set = Set(playing)
         let rhythm = !set.isDisjoint(with: [.bateria, .percusion, .instrumental])
         let melodic = !set.isDisjoint(with: [.teclas, .guitarra, .sinte, .pad, .resto, .instrumento, .instrumental])
         if playing.isEmpty {
             switch r {
-            case .bateria: return (1.0, "Para empezar, el ritmo")
-            case .instrumental: return (0.6, "Para empezar, la base entera")
-            case .bajo: return (0.55, "Para empezar, el bajo solo")
-            default: return (0.4, "Para empezar con algo suave")
+            case .bateria: return (1.0, "To start, the rhythm")
+            case .instrumental: return (0.6, "To start, the whole instrumental")
+            case .bajo: return (0.55, "To start, just the bass")
+            default: return (0.4, "To start with something soft")
             }
         }
         var v: (Double, String)
         switch r {
         case .bateria:
-            v = rhythm ? (0.3, "Otra batería para engordar el ritmo") : (0.95, "Falta ritmo: no suena ninguna batería")
+            v = rhythm ? (0.3, "More drums to thicken the rhythm") : (0.95, "It needs rhythm: no drums are playing")
         case .percusion:
-            v = rhythm ? (0.5, "Percusión encima del ritmo") : (0.6, "Falta ritmo")
+            v = rhythm ? (0.5, "Percussion on top of the rhythm") : (0.6, "It needs rhythm")
         case .bajo:
-            v = set.contains(.bajo) ? (0.25, "Otro bajo") : rhythm ? (0.9, "Falta el bajo y el ritmo ya está") : (0.6, "Falta el bajo")
+            v = set.contains(.bajo) ? (0.25, "Another bass") : rhythm ? (0.9, "The bass is missing and the rhythm is already there") : (0.6, "The bass is missing")
         case .voz:
-            v = set.contains(.voz) ? (0.3, "Otra voz encima")
-                : playing.count >= 2 ? (0.75, "La base ya está montada: es el momento de la voz") : (0.4, "Una voz encima")
+            v = set.contains(.voz) ? (0.3, "Another vocal on top")
+                : playing.count >= 2 ? (0.75, "The base is already in place: time for the vocals") : (0.4, "A vocal on top")
         case .teclas, .guitarra, .sinte, .pad, .resto, .instrumento:
-            v = melodic ? (0.45, "Otra capa melódica") : (0.65, "Falta armonía: no suena nada melódico")
+            v = melodic ? (0.45, "Another melodic layer") : (0.65, "It needs harmony: nothing melodic is playing")
         case .instrumental:
-            v = (0.3, "La base entera de la canción")
+            v = (0.3, "The whole instrumental of the song")
         case .otro:
-            v = (0.35, "Esta pista está callada")
+            v = (0.35, "This track is silent")
         }
         if playing.count >= 5 { v.0 -= 0.3 }
         return v
     }
 
-    // MARK: - El porqué, en llano
+    // MARK: - The why, in plain words
 
-    /// Estrellas medias de un clip en las impros (lo aprendido de AUTO). Se relee como mucho cada 10 s.
+    /// Mean stars of a clip in the impros (learned from AUTO). Re-read at most every 10 s.
     func clipStars(_ name: String) -> Double? {
         if memory == nil || Date().timeIntervalSince(memoryRead) > 10 {
             memory = ImproMemory.load()
@@ -329,33 +331,33 @@ public final class Suggester: ObservableObject {
 
     static func starsText(_ v: Double) -> String {
         let n = num(v)
-        return v >= 3.5 ? "tiene \(n)★ en tus impros" : v <= 2.5 ? "solo \(n)★ en tus impros: no te gustó mucho" : "\(n)★ en tus impros"
+        return v >= 3.5 ? "it has \(n)★ in your improvs" : v <= 2.5 ? "only \(n)★ in your improvs: you didn't like it much" : "\(n)★ in your improvs"
     }
 
-    /// «Energía: de 3 a 4 pistas, sube».
+    /// “Energy: from 3 to 4 tracks, up a little”.
     static func energyText(_ from: Int, _ to: Int) -> String {
-        if from == 0 { return "Energía: arranca de cero" }
-        let word = to > from ? (to - from == 1 ? "sube un poco" : "sube") : to < from ? "baja" : "igual"
-        return "Energía: de \(from) a \(to) pista\(to == 1 ? "" : "s"), \(word)"
+        if from == 0 { return "Energy: starts from zero" }
+        let word = to > from ? (to - from == 1 ? "up a little" : "up") : to < from ? "down" : "the same"
+        return "Energy: from \(from) to \(to) track\(to == 1 ? "" : "s"), \(word)"
     }
 
-    /// Tonalidad de un clip de la sesión tal como sonará: en la de la sesión o transpuesto.
+    /// Key of a session clip as it will sound: in the session's one or transposed.
     func keyText(_ t: Int, scene: Int) -> String? {
         let info = session.slot(SlotID(track: t, scene: scene))
         guard let plan = info.plan, plan.kind == .loop, info.autoPitch, let k = info.analysis?.key, k.confidence != "baja" else { return nil }
-        if plan.semitones == 0 { return "en \(session.key.short), la tonalidad de la sesión" }
-        return "de \(k.key.short), transpuesto \(plan.semitones > 0 ? "+" : "")\(plan.semitones) a \(session.key.short)"
+        if plan.semitones == 0 { return "in \(session.key.short), the key of the session" }
+        return "from \(k.key.short), transposed \(plan.semitones > 0 ? "+" : "")\(plan.semitones) to \(session.key.short)"
     }
 
-    /// Parecido con lo que suena (sin contar su propia pista).
+    /// Similarity to what is playing (not counting its own track).
     func likeness(_ f: SampleFeatures?, track: Int, playing: [(Int, Clip)]) -> String? {
         guard let f else { return nil }
         let near = playing.filter { $0.0 != track }.compactMap { p -> (Double, String)? in
             p.1.features.map { (Similarity.terms(f, $0).timbre, p.1.name) }
         }.min { $0.0 < $1.0 }
         guard let near else { return nil }
-        if near.0 < 0.5 { return "timbre muy cercano a «\(near.1)»: empasta" }
-        if near.0 > 1.2 { return "otro color: contrasta con lo que suena" }
+        if near.0 < 0.5 { return "timbre very close to “\(near.1)”: it blends in" }
+        if near.0 > 1.2 { return "a different color: it contrasts with what's playing" }
         return nil
     }
 
@@ -374,7 +376,7 @@ public final class Suggester: ObservableObject {
                 if info.status == .empty { empty.append(s) }
                 guard info.status == .ready, let p = info.homePath else { continue }
                 let f = features(p)
-                col.append(Clip(scene: s, name: SlotInfo.displayName(info.name), path: p,
+                col.append(Clip(scene: s, name: SlotInfo.displayName(info.name), rawName: info.name, path: p,
                                 density: f?.density ?? info.analysis?.onsetsPerBeat, features: f))
             }
             columns.append(col)
@@ -389,15 +391,15 @@ public final class Suggester: ObservableObject {
         let densities = playingTracks.compactMap { current($0)?.density }.sorted()
         let median = densities.isEmpty ? nil : densities[densities.count / 2]
         func phrases(_ t: Int) -> Double { max(0, now - changedAt[t]) / Self.phraseBeats }
-        // Cuánto lleva lo que suena sin ningún cambio, en compases.
+        // How long what is playing has gone without any change, in bars.
         let stillBars = count == 0 ? 0 : Int(max(0, now - (playingTracks.map { changedAt[$0] }.max() ?? now)) / 4)
-        let stillText: String? = stillBars >= 8 ? "lo que suena lleva \(stillBars) compases sin cambiar" : nil
+        let stillText: String? = stillBars >= 8 ? "what's playing hasn't changed for \(stillBars) bars" : nil
         func starsBonus(_ name: String) -> (Double, String?) {
             guard let v = clipStars(name) else { return (0, nil) }
             return (0.05 * (v - 3), Self.starsText(v))
         }
 
-        // Que entre una pista callada (o arrancar, si no suena nada).
+        // Bring in a silent track (or start, if nothing is playing).
         for t in 0..<tracks where playing[t] == nil && !columns[t].isEmpty {
             let (need, why) = Self.need(roles[t], playing: playingRoles)
             let clip: Clip
@@ -408,29 +410,29 @@ public final class Suggester: ObservableObject {
                 }!
                 if let d = clip.density {
                     let r = d / max(median, 0.05)
-                    detail.append(r > 1.4 ? "más denso que lo que suena (\(Self.num(d)) ataques por tiempo, la media \(Self.num(median))): empuja"
-                                  : r < 0.7 ? "menos denso que lo que suena (\(Self.num(d)) ataques por tiempo): entra sin estorbar"
-                                  : "va a la par de lo que suena (\(Self.num(d)) ataques por tiempo)")
+                    detail.append(r > 1.4 ? "denser than what's playing (\(Self.num(d)) hits per beat, the median \(Self.num(median))): it pushes"
+                                  : r < 0.7 ? "less dense than what's playing (\(Self.num(d)) hits per beat): it comes in without getting in the way"
+                                  : "on a par with what's playing (\(Self.num(d)) hits per beat)")
                 }
             } else {
                 clip = columns[t].min { ($0.density ?? 99) < ($1.density ?? 99) }!
-                if let d = clip.density { detail.append("es el menos denso de la pista (\(Self.num(d)) ataques por tiempo): entra suave") }
+                if let d = clip.density { detail.append("it is the least dense on the track (\(Self.num(d)) hits per beat): it comes in softly") }
             }
             if let k = keyText(t, scene: clip.scene) { detail.append(k) }
             if let l = likeness(clip.features, track: t, playing: sounding) { detail.append(l) }
-            if count > 0, phrases(t) >= 1 { detail.append("\(trackName(t)) lleva \(Int(phrases(t))) frase\(Int(phrases(t)) == 1 ? "" : "s") callada") }
+            if count > 0, phrases(t) >= 1 { detail.append("\(trackName(t)) has been silent for \(Int(phrases(t))) phrase\(Int(phrases(t)) == 1 ? "" : "s")") }
             if let s = stillText { detail.append(s) }
             let (bonus, starsWhy) = starsBonus(clip.name)
             if let starsWhy { detail.append(starsWhy) }
             let score = need + min(0.3, 0.1 * (count == 0 ? 0 : phrases(t))) + bonus
             let kind: Suggestion.Kind = count == 0 ? .start : .enter
-            let title = count == 0 ? "Arranca con «\(clip.name)» en \(trackName(t))" : "Entra «\(clip.name)» en \(trackName(t))"
+            let title = count == 0 ? "Start with “\(clip.name)” on \(trackName(t))" : "Bring in “\(clip.name)” on \(trackName(t))"
             out.append(Suggestion(id: 0, kind: kind, track: t, title: title, reason: why + ".",
                                   action: .launch(SlotID(track: t, scene: clip.scene)),
                                   key: "entra:\(t):\(clip.scene)", score: score, detail: detail))
         }
 
-        // Cambiar lo que suena por otro clip de la pista: parecido, pero más o menos denso.
+        // Swap what plays for another clip of the track: similar, but more or less dense.
         for t in playingTracks {
             guard let cur = current(t), let dc = cur.density else { continue }
             let others = columns[t].filter { $0.scene != cur.scene && $0.density != nil }
@@ -448,31 +450,31 @@ public final class Suggester: ObservableObject {
                 if !denser && count >= 5 { score += 0.1 }
                 let reason: String
                 if stale >= 2 {
-                    reason = "«\(cur.name)» lleva \(Int(stale)) frases igual: \(denser ? "un clip más denso" : "uno más calmado") de la misma pista la refresca sin tocar lo demás."
+                    reason = "“\(cur.name)” has been the same for \(Int(stale)) phrases: \(denser ? "a denser clip" : "a calmer one") from the same track freshens it up without touching the rest."
                 } else if denser {
-                    reason = count <= 2 ? "Suena poco: la misma pista, más densa, empuja sin meter otra." : "Para subir un punto sin cambiar de color: la misma pista, más densa."
+                    reason = count <= 2 ? "Not much is playing: the same track, denser, pushes without adding another." : "To go up a notch without changing color: the same track, denser."
                 } else {
-                    reason = count >= 5 ? "Suenan \(count) pistas: la misma, más calmada, deja sitio." : "Para aflojar sin quitar nada: la misma pista, más calmada."
+                    reason = count >= 5 ? "\(count) tracks are playing: the same one, calmer, leaves room." : "To ease off without removing anything: the same track, calmer."
                 }
-                var detail = ["\(denser ? "Más" : "Menos") densa que la que suena (\(Self.num(best.density!)) frente a \(Self.num(dc)) ataques por tiempo); la energía \(denser ? "sube" : "baja") un poco"]
+                var detail = ["\(denser ? "More" : "Less") dense than the one playing (\(Self.num(best.density!)) vs. \(Self.num(dc)) hits per beat); energy goes \(denser ? "up" : "down") a little"]
                 if let a = cur.features, let b = best.features {
                     let tt = Similarity.terms(a, b)
-                    if tt.timbre < 0.35 { detail.append("timbre casi igual al de «\(cur.name)»") }
-                    else if tt.timbre < 0.7 { detail.append("timbre parecido al de «\(cur.name)»") }
-                    else { detail.append("cambia el color de la pista") }
+                    if tt.timbre < 0.35 { detail.append("almost the same timbre as “\(cur.name)”") }
+                    else if tt.timbre < 0.7 { detail.append("similar timbre to “\(cur.name)”") }
+                    else { detail.append("it changes the color of the track") }
                 }
                 if let k = keyText(t, scene: best.scene) { detail.append(k) }
                 if let s = stillText { detail.append(s) }
                 let (bonus, starsWhy) = starsBonus(best.name)
                 if let starsWhy { detail.append(starsWhy) }
                 score += bonus
-                out.append(Suggestion(id: 0, kind: .swap, track: t, title: "Cambia \(trackName(t)) por «\(best.name)»",
+                out.append(Suggestion(id: 0, kind: .swap, track: t, title: "Swap \(trackName(t)) for “\(best.name)”",
                                       reason: reason, action: .launch(SlotID(track: t, scene: best.scene)),
                                       key: "cambia:\(t):\(best.scene)", score: score, detail: detail))
             }
         }
 
-        // Traer de la librería un sample parecido a una casilla vacía.
+        // Bring a similar sample from the library into an empty cell.
         if let library, !library.entries.isEmpty {
             let key = session.key, bpm = session.bpm
             for t in 0..<tracks where roles[t] != .otro {
@@ -480,8 +482,8 @@ public final class Suggester: ObservableObject {
                 let reference = current(t)?.features ?? columns[t].first { $0.features != nil }?.features
                 let role = roles[t]
                 var pool: [(Double, SampleFeatures)] = []
-                // Primero lo que casi no hay que estirar ni transponer; si no hay nada, se abre la
-                // mano (LoopGrid lo transpone igual) pagando la diferencia.
+                // First what barely needs stretching or transposing; if there is nothing, the net is
+                // widened (LoopGrid transposes it anyway), paying the difference.
                 for strict in [true, false] where pool.isEmpty {
                     for e in library.entries where e.role == role && e.kind == .loop && !inSession.contains(e.path) {
                         var cost = strict ? 0.0 : 0.5
@@ -504,33 +506,33 @@ public final class Suggester: ObservableObject {
                     guard SampleIndex.isLocal(e.path) else { continue }
                     offered += 1
                     var why: [String] = []
-                    if let reference { why = Array(Similarity.reasons(reference, e).filter { !$0.hasPrefix("también") }.prefix(3)) }
+                    if let reference { why = Array(Similarity.reasons(reference, e).filter { !$0.hasPrefix("also") }.prefix(3)) }
                     else {
                         if e.tonal, let k = e.key {
                             why.append(Similarity.keyRelation(key, e.musicalKey).compatible
-                                       ? "en \(k), que casa con \(key.short)" : "en \(k), se transpone a \(key.short)")
+                                       ? "in \(k), which fits \(key.short)" : "in \(k), transposed to \(key.short)")
                         }
-                        if let b = e.bpm { why.append("a \(Int(b.rounded())) BPM") }
+                        if let b = e.bpm { why.append("at \(Int(b.rounded())) BPM") }
                     }
                     let n = columns[t].count
-                    let reason = n <= 2 ? "En \(trackName(t)) hay \(n == 0 ? "nada" : n == 1 ? "un solo clip" : "solo dos clips"): uno nuevo de la librería da donde elegir."
-                        : reference == nil ? "Algo nuevo para \(trackName(t)), de la librería." : "Un sample nuevo de la librería, parecido al de \(trackName(t))."
-                    var detail = ["De «\(e.group)»" + (why.isEmpty ? "" : ": " + why.joined(separator: ", "))]
-                    if playing[t] != nil { detail.append("entra en lugar del que suena; la energía casi no cambia") }
+                    let reason = n <= 2 ? "On \(trackName(t)) there \(n == 0 ? "is nothing" : n == 1 ? "is only one clip" : "are only two clips"): a new one from the library gives you more to choose from."
+                        : reference == nil ? "Something new for \(trackName(t)), from the library." : "A new sample from the library, similar to the one on \(trackName(t))."
+                    var detail = ["From “\(e.group)”" + (why.isEmpty ? "" : ": " + why.joined(separator: ", "))]
+                    if playing[t] != nil { detail.append("it replaces the one playing; the energy hardly changes") }
                     else { detail.append(Self.energyText(count, count + 1)) }
                     if let s = stillText { detail.append(s) }
-                    detail.append("va a la casilla \(target + 1), que está vacía")
+                    detail.append("it goes to cell \(target + 1), which is empty")
                     var score = 0.5 + (playing[t] != nil ? 0.1 : 0) - 0.06 * min(d, 4) - 0.05 * Double(offered - 1)
                     if columns[t].count <= 2 { score += 0.1 }
                     out.append(Suggestion(id: 0, kind: .bring, track: t,
-                                          title: "Trae «\(SlotInfo.displayName(e.name))» a \(trackName(t))", reason: reason,
+                                          title: "Add “\(SlotInfo.displayName(e.name))” to \(trackName(t))", reason: reason,
                                           action: .load(path: e.path, into: SlotID(track: t, scene: target), autoPitch: !role.percussive),
                                           key: "trae:\(t):\(e.path)", score: score, detail: detail))
                 }
             }
         }
 
-        // Quitar una pista: la mezcla respira.
+        // Drop a track: the mix breathes.
         if count >= 4 {
             let densest = playingTracks.max { (current($0)?.density ?? 0) < (current($1)?.density ?? 0) }
             let bassiest = playingTracks.max { (current($0)?.features?.bass ?? 0) < (current($1)?.features?.bass ?? 0) }
@@ -540,28 +542,28 @@ public final class Suggester: ObservableObject {
                 let reason: String
                 if roles[t] == .bateria {
                     score += 0.1
-                    reason = "Suenan \(count) pistas: un break sin batería y vuelve con más fuerza."
+                    reason = "\(count) tracks are playing: a break without drums, and it comes back stronger."
                 } else if stale >= 1 {
-                    reason = "Suenan \(count) pistas y esta lleva \(Int(stale)) frase\(Int(stale) == 1 ? "" : "s") igual: deja respirar."
+                    reason = "\(count) tracks are playing and this one has been the same for \(Int(stale)) phrase\(Int(stale) == 1 ? "" : "s"): let it breathe."
                 } else {
-                    reason = "Suenan \(count) pistas: deja respirar la mezcla."
+                    reason = "\(count) tracks are playing: let the mix breathe."
                 }
                 var detail = [Self.energyText(count, count - 1)]
-                if t == densest, let d = current(t)?.density { detail.append("es la más densa de lo que suena (\(Self.num(d)) ataques por tiempo)") }
-                if t == bassiest, (current(t)?.features?.bass ?? 0) > 0.3 { detail.append("es la que más graves mete: limpia el fondo") }
+                if t == densest, let d = current(t)?.density { detail.append("it is the densest of what's playing (\(Self.num(d)) hits per beat)") }
+                if t == bassiest, (current(t)?.features?.bass ?? 0) > 0.3 { detail.append("it adds the most bass: it clears the low end") }
                 if let s = stillText { detail.append(s) }
-                if let name = current(t)?.name, let v = clipStars(name) {
+                if let name = current(t)?.rawName, let v = clipStars(name) {
                     detail.append(Self.starsText(v))
                     score -= 0.05 * (v - 3)
                 }
-                out.append(Suggestion(id: 0, kind: .drop, track: t, title: "Quita \(trackName(t)) un rato", reason: reason,
+                out.append(Suggestion(id: 0, kind: .drop, track: t, title: "Take out \(trackName(t)) for a while", reason: reason,
                                       action: .stop(track: t), key: "quita:\(t)", score: score, detail: detail))
             }
         }
         return out
     }
 
-    /// Las mejores, de tipos y pistas distintas mientras se pueda, sin repetir lo ya visto.
+    /// The best ones, of different types and tracks while possible, without repeating what was seen.
     func choose(_ all: [Suggestion]) -> [Suggestion] {
         let sorted = all.sorted { $0.score > $1.score || $0.score == $1.score && $0.key < $1.key }
         func pick(_ pool: [Suggestion]) -> [Suggestion] {
@@ -581,8 +583,8 @@ public final class Suggester: ObservableObject {
         let need = min(2, sorted.count)
         var out = pick(sorted.filter { !seen.contains($0.key) })
         if out.count < need {
-            // Ya se ha visto casi todo: nueva vuelta. Se completa primero con lo que no está a la
-            // vista ahora y, si no queda otra, con lo de ahora.
+            // Almost everything has been seen: new round. First filled with what is not in
+            // view now and, if there is no other way, with the current ones.
             seen.removeAll()
             let current = Set(cards.map(\.key))
             let rest = sorted.filter { s in !out.contains { $0.key == s.key } }

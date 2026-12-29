@@ -1,48 +1,48 @@
 import CryptoKit
 import Foundation
 
-/// Lo que se dicen el Mac y el iPad cuando el iPad está en **Autónomo** (por el cable o por la
-/// wifi): a quién maneja el Launch Control (`LaunchControlHub`) y el modo JUNTOS, los dos con el
-/// mismo tema (`SessionMirror`). Una versión anterior no entiende estos mensajes y los ignora.
+/// What the Mac and the iPad say to each other when the iPad is in **Standalone** (over the cable or
+/// wifi): who the Launch Control drives (`LaunchControlHub`) and TOGETHER mode, both with the
+/// same song (`SessionMirror`). An earlier version doesn't understand these messages and ignores them.
 public enum LinkSide: String, Codable, Sendable, CaseIterable {
     case mac, pad
     public var other: LinkSide { self == .mac ? .pad : .mac }
 }
 
-/// A quién maneja el Launch Control. `auto`: al iPad si está por cable con un tema abierto.
+/// Who the Launch Control drives. `auto`: the iPad if it's on the cable with a song open.
 public enum LCTarget: String, Codable, Sendable, CaseIterable { case auto, mac, pad }
-/// Qué plato: el que se ve en pantalla, el A o el B.
+/// Which deck: the one shown on screen, A or B.
 public enum LCDeck: String, Codable, Sendable, CaseIterable {
     case visible, a, b
-    public var title: String { self == .visible ? "El que se ve" : self == .a ? "Plato A" : "Plato B" }
+    public var title: String { self == .visible ? "The one on screen" : self == .a ? "Deck A" : "Deck B" }
 }
 
 public enum LCMessage: Codable, Sendable, Equatable {
     case status(LCStatus)
-    /// Del lado donde está enchufado al que se maneja: un mensaje MIDI del aparato.
+    /// From the side where it's plugged in to the one being driven: a MIDI message from the device.
     case input([UInt8])
-    /// Al revés: LEDs y pantalla, varios mensajes juntos.
+    /// The other way: LEDs and screen, several messages together.
     case output([[UInt8]])
-    /// «Ahora te maneja a ti» / «ya no».
+    /// “It now drives you” / “no longer”.
     case attach(LCDeck)
     case detach
-    /// Elegir desde el lado donde no está enchufado.
+    /// Choose from the side where it isn't plugged in.
     case choose(target: LCTarget?, deck: LCDeck?)
 }
 
 public struct LCStatus: Codable, Sendable, Equatable {
     public var side: LinkSide
     public var name: String
-    /// El Launch Control está enchufado aquí.
+    /// The Launch Control is plugged in here.
     public var device: Bool
-    /// Hay un tema abierto que suena aquí (el iPad en Mando no: maneja el del Mac).
+    /// There is an open song playing here (not the iPad in Remote: it drives the Mac's).
     public var ready: Bool
     public var title: String
     public var playing: Bool
     public var hasB: Bool
     public var target: LCTarget
     public var deck: LCDeck
-    /// A quién maneja ahora (solo si está enchufado aquí).
+    /// Who it drives now (only if plugged in here).
     public var controls: LinkSide?
 
     public init(side: LinkSide, name: String, device: Bool, ready: Bool, title: String, playing: Bool, hasB: Bool,
@@ -60,23 +60,23 @@ public struct LCStatus: Codable, Sendable, Equatable {
     }
 }
 
-/// JUNTOS: el mismo tema abierto en el Mac y en el iPad, y lo que se toca en uno pasa en el otro.
+/// TOGETHER: the same song open on the Mac and the iPad, and what is played on one happens on the other.
 public enum MirrorMessage: Codable, Sendable, Equatable {
     case start(MirrorStart)
-    /// «Mándame tú el tuyo» (contesta con `start`).
+    /// “Send me yours” (reply with `start`).
     case ask
-    /// Abierto; `missing`: clips cuyo sample no está en ese lado.
+    /// Open; `missing`: clips whose sample isn't on that side.
     case accepted(missing: [String])
     case refused(String)
     case stop(String)
-    /// Cuál suena.
+    /// Which one is playing.
     case sounds(LinkSide)
-    /// Lo que ha cambiado (`SessionMirror.flat`), y cada segundo, del que suena, todo.
+    /// What has changed (`SessionMirror.flat`), and every second, from the one playing, everything.
     case set([String: Double])
     case full([String: Double])
     case slot(track: Int, scene: Int, clip: MirrorClip?)
     case sort(track: Int)
-    /// Lo que dura un momento: pads, scratch, stutter.
+    /// What lasts a moment: pads, scratch, stutter.
     case command(RemoteCommand)
     case clockAsk(Double)
     case clock(MirrorClock)
@@ -84,7 +84,7 @@ public enum MirrorMessage: Codable, Sendable, Equatable {
 
 public struct MirrorStart: Codable, Sendable, Equatable {
     public var title: String
-    /// El fichero de sesión (JSON) tal como está ahora, con las rutas de quien lo manda.
+    /// The session file (JSON) as it is now, with the sender's paths.
     public var json: String
     public var sounds: LinkSide
     public init(title: String, json: String, sounds: LinkSide) {
@@ -106,14 +106,14 @@ public struct MirrorClip: Codable, Sendable, Equatable {
     }
 }
 
-/// Dónde va la música en el que suena, en el momento de contestar.
+/// Where the music is in the one playing, at the time of replying.
 public struct MirrorClock: Codable, Sendable, Equatable {
-    /// La hora que mandó el que pregunta (su reloj): con ella mide la ida y vuelta.
+    /// The time sent by the asker (their clock): used to measure the round trip.
     public var asked: Double
     public var beat: Double
     public var bpm: Double
     public var playing: Bool
-    /// En qué tiempo entró lo que suena en cada pista (para ir en el mismo punto del loop).
+    /// On which beat what plays on each track came in (to be at the same point of the loop).
     public var starts: [Double?]
     public init(asked: Double, beat: Double, bpm: Double, playing: Bool, starts: [Double?]) {
         self.asked = asked
@@ -124,13 +124,13 @@ public struct MirrorClock: Codable, Sendable, Equatable {
     }
 }
 
-/// El mismo sample en los dos aparatos: en el iPad se llama «nombre [huella de la ruta del Mac].wav».
+/// The same sample on both devices: on the iPad it's called «nombre [huella de la ruta del Mac].wav».
 public enum SampleIdentity {
     public static func digest(ofMacPath path: String) -> String {
         SHA256.hash(data: Data(path.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// La huella que lleva el nombre del fichero, si es una copia del iPad; si no, la de su ruta.
+    /// The hash in the file name, if it's an iPad copy; if not, that of its path.
     public static func id(_ path: String) -> String {
         let name = (path as NSString).lastPathComponent
         if let r = name.range(of: #"\[[0-9a-f]{24}\]"#, options: .regularExpression) { return String(name[r].dropFirst().dropLast()) }

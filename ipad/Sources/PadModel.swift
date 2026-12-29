@@ -5,22 +5,22 @@ import LoopGridRemote
 import Network
 import SwiftUI
 
-/// Modos del iPad.
-/// - Mando: el iPad maneja el LoopGrid del Mac, que es el que suena.
-/// - Autónomo: el iPad copia sesiones y samples del Mac y suena por su cuenta, también con
-///   el Mac apagado (`LocalEngine`, el núcleo de LoopGrid corriendo en el iPad).
+/// iPad modes.
+/// - Remote: the iPad drives the Mac's LoopGrid, which is the one that plays.
+/// - Standalone: the iPad copies sessions and samples from the Mac and plays on its own, also with
+///   the Mac off (`LocalEngine`, the LoopGrid core running on the iPad).
 enum PadMode: String, CaseIterable, Identifiable {
     case control, standalone
     var id: String { rawValue }
-    var title: String { self == .control ? "Mando" : "Autónomo" }
+    var title: String { self == .control ? "Remote" : "Standalone" }
     var detail: String {
-        self == .control ? "El \(Device.name) maneja LoopGrid del Mac; suena el Mac."
-                         : "Copia sesiones y samples del Mac y suena en el \(Device.name), con el Mac apagado."
+        self == .control ? "The \(Device.name) controls LoopGrid on the Mac; the sound comes from the Mac."
+                         : "Copies sessions and samples from the Mac and plays on the \(Device.name), with the Mac turned off."
     }
 }
 
-/// Lo que hay detrás de los pads: el Mac por la red (modo Mando) o el propio motor de
-/// LoopGrid en el iPad (modo Autónomo). La interfaz solo habla con esto.
+/// What is behind the pads: the Mac over the network (Remote mode) or LoopGrid's own
+/// engine on the iPad (Standalone mode). The interface only talks to this.
 protocol PadEngine: AnyObject {
     var onState: ((RemoteState) -> Void)? { get set }
     var onMeters: ((RemoteMeters) -> Void)? { get set }
@@ -30,14 +30,14 @@ protocol PadEngine: AnyObject {
     func stop()
 }
 
-/// Modo mando: LoopGrid del Mac por TCP, encontrado por Bonjour.
+/// Remote mode: the Mac's LoopGrid over TCP, found via Bonjour.
 final class RemoteEngine: PadEngine {
     var onState: ((RemoteState) -> Void)?
     var onMeters: ((RemoteMeters) -> Void)?
     var onStatus: ((PadModel.Status) -> Void)?
     var onLatency: ((Double) -> Void)?
     var onTransport: ((String) -> Void)?
-    /// El enlace ya abierto, y sus mensajes de Launch Control (`MacLink.swift`).
+    /// The already open link, and its Launch Control messages (`MacLink.swift`).
     var onReady: ((RemoteLink) -> Void)?
     var onPeerMessage: ((RemoteMessage, RemoteLink) -> Void)?
     let link: RemoteLink
@@ -49,7 +49,7 @@ final class RemoteEngine: PadEngine {
         self.init(link: RemoteLink.connect(to: endpoint), name: name)
     }
 
-    /// Con un enlace ya abierto: el que llega por el cable USB lo abre el Mac.
+    /// With a link already open: the one over the USB cable is opened by the Mac.
     init(link: RemoteLink, name: String) {
         self.link = link
         transport = link.transport
@@ -72,7 +72,7 @@ final class RemoteEngine: PadEngine {
             case .state(let s): self?.onState?(s)
             case .meters(let m): self?.onMeters?(m)
             case .pong(let t): self?.onLatency?((Date().timeIntervalSince1970 - t) * 1000)
-            case .ping(let t): self?.link.send(.pong(t)) // el Mac también mide
+            case .ping(let t): self?.link.send(.pong(t)) // the Mac also measures
             case .launchControl, .mirror: if let self { onPeerMessage?(msg, self.link) }
             default: break
             }
@@ -95,7 +95,7 @@ final class RemoteEngine: PadEngine {
     }
 }
 
-/// Medidores aparte: cambian 15 veces por segundo y no deben redibujar la parrilla.
+/// Meters kept apart: they change 15 times a second and must not redraw the grid.
 final class MetersModel: ObservableObject {
     @Published var meters = RemoteMeters(sixteenth: 0, peaksDb: Array(repeating: -60, count: 8), masterDb: -60, load: 0)
 }
@@ -107,15 +107,16 @@ final class PadModel: ObservableObject {
 
     @Published var state: RemoteState?
     @Published var status: Status = .searching
-    /// Dos platos (Autónomo, `DeckViews.swift`): el estado del plato que no está a la vista (nil
-    /// si el B está vacío), lo de los dos, y la página de la parrilla (0 = A, 1 = B).
+    /// Two decks (Standalone, `DeckViews.swift`): the state of the deck that isn't visible (nil
+    /// if B is empty), what belongs to both, and the grid page (0 = A, 1 = B).
     @Published var otherState: RemoteState?
     @Published var decks = DecksInfo()
+    @Published var showPhones = false
     @Published var page = 0
     @Published var showDeckMix = false
     @Published var showPlatos = false
     @Published var platosMessage: String?
-    /// Capturas: la parrilla a medio deslizar hacia el B.
+    /// Screenshots: the grid slid halfway towards B.
     @Published var deckPeek = false
     @Published var found: [RemoteBrowser.Found] = []
     @Published var latencyMs: Double?
@@ -125,7 +126,7 @@ final class PadModel: ObservableObject {
             UserDefaults.standard.set(mode.rawValue, forKey: "mode")
             disconnect()
             startScapeHost()
-            // El enlace de Autónomo se suelta; con cable, el Mac vuelve a abrirlo en 2 s, ya como mando.
+            // The Standalone link is released; with a cable, the Mac reopens it within 2 s, now as remote.
             dropMac()
             controller.changed()
             if mode == .standalone { linkByWifi() }
@@ -134,37 +135,39 @@ final class PadModel: ObservableObject {
             }
         }
     }
-    /// STUTTER encendido: los pads se mantienen pulsados y repiten el trozo en curso.
+    /// STUTTER on: pads are held down and repeat the current slice.
     @Published var stutterMode = false
-    /// SELEC: tocar casillas las marca (una por pista) y el panel de abajo actúa sobre todas (`SelectionViews.swift`).
+    /// SELECT: tapping cells marks them (one per track) and the panel below acts on all (`SelectionViews.swift`).
     @Published var selectMode = false
     @Published var selection = GroupSelection()
-    /// Huecos de efecto elegidos para el Pad 2D (como mucho dos: X e Y).
-    @Published var xySelection: [FXRef] = []
+    /// The 2D surface: open, and of which track.
     @Published var showXY = false
-    /// SCRATCH: la superficie abierta, o esperando a que se toque un clip (`ScratchScreen.swift`).
+    @Published var xyTrack = 0
+    @Published private var oldMacPads: (title: String?, pads: [Int: FXPad]) = (nil, [:])
+    /// SCRATCH: the surface open, or waiting for a clip to be tapped (`ScratchScreen.swift`).
     @Published var showScratch = false
     @Published var scratchPick = false
     let scratchPad = ScratchPad()
-    /// iPad: la página PADS (finger drumming) en lugar de la parrilla y el mezclador.
+    /// iPad: the PADS page (finger drumming) instead of the grid and the mixer.
     @Published var drumsPage = ProcessInfo.processInfo.arguments.contains("-pads") {
         didSet {
             if !drumsPage { player.releaseAll() }
             if drumsPage && scapesPage { scapesPage = false }
         }
     }
-    /// iPad: la página PAISAJES (lo que ha sonado, en miniaturas) en lugar de la parrilla y el mezclador.
+    /// iPad: the LANDSCAPES page (what has played, as thumbnails) instead of the grid and the mixer.
     @Published var scapesPage = ProcessInfo.processInfo.arguments.contains("-scapes") {
         didSet { if scapesPage && drumsPage { drumsPage = false } }
     }
-    /// La parrilla a la vista (ni PADS ni PAISAJES).
+    /// The grid is showing (neither PADS nor LANDSCAPES).
     var gridPage: Bool { !drumsPage && !scapesPage }
-    /// Página PADS: estado de la pantalla y luces de los pads.
+    /// PADS page: screen state and pad lights.
     let player = DrumPlayer()
     let padsLive = PadsLive()
 
-    /// Los medidores llevan también la posición y los pads que han sonado.
+    /// The meters also carry the position and the pads that have played.
     func receive(_ m: RemoteMeters) {
+        beatClock.sync(m.beat)
         metersModel.meters = m
         if mode == .standalone { scapeHost.meters(m) }
         if padsLive.sixteenth != m.sixteenth { padsLive.sixteenth = m.sixteenth }
@@ -174,70 +177,77 @@ final class PadModel: ObservableObject {
 
     func receive(_ s: RemoteState) {
         state = s
+        beatClock.bpm = s.bpm
+        beatClock.playing = s.playing
         if mode == .standalone { scapeHost.update(s) }
         if padsLive.playing != s.playing { padsLive.playing = s.playing }
     }
 
-    struct FXRef: Equatable {
-        var track: Int
-        var slot: Int
+    // MARK: - 2D surface
+
+    /// What the surface of a track moves; nil if it does not have two effects to move.
+    func fxPad(_ t: Int) -> FXPad? {
+        FXPad.resolve(track: t, chosen: chosenPad(t), kinds: state?.effects?.map { $0.map(\.kind) } ?? [])
     }
 
-    /// Elegir o soltar un hueco para el Pad 2D. Con dos, el pad sale solo.
-    func toggleXY(_ ref: FXRef) {
-        if let i = xySelection.firstIndex(of: ref) {
-            xySelection.remove(at: i)
-            return
+    private func chosenPad(_ t: Int) -> FXPad? {
+        guard let pads = state?.fxPads else { return oldMacPads.title == state?.title ? oldMacPads.pads[t] : nil }
+        return pads.indices.contains(t) ? pads[t] : nil
+    }
+
+    /// Goes with the session. A Mac before v60 does not know about pairs: they stay here while it is open.
+    func setFXPad(_ t: Int, _ pad: FXPad) {
+        if state?.fxPads == nil {
+            if oldMacPads.title != state?.title { oldMacPads = (state?.title, [:]) }
+            oldMacPads.pads[t] = pad
+        } else {
+            send(.param(target: "fx/\(t)/xy", value: pad.code))
         }
-        if xySelection.count == 2 { xySelection.removeFirst() }
-        xySelection.append(ref)
-        if xySelection.count == 2 {
-            // Primero se cierra el panel de efectos (popover en el iPad, pantalla completa en el
-            // iPhone, que tarda más en irse); luego sale el pad.
-            DispatchQueue.main.asyncAfter(deadline: .now() + (Device.isPhone ? 0.6 : 0.35)) { [weak self] in
-                if self?.xySelection.count == 2 { self?.showXY = true }
-            }
-        }
     }
 
-    func closeXY() {
-        showXY = false
-        xySelection = []
+    /// FX: straight to the surface if there are two effects to move. If not, false: the panel, to choose them.
+    func openXY(_ t: Int) -> Bool {
+        guard fxPad(t) != nil else { return false }
+        xyTrack = t
+        showXY = true
+        return true
     }
 
-    /// Modo Autónomo: sesiones copiadas, copia en marcha y cable enchufado (para copiar).
+    /// Standalone mode: copied sessions, copy in progress and cable plugged in (for copying).
     @Published var localSessions: [String] = LocalStore.sessionNames
     @Published var syncProgress: SyncClient.Progress?
-    /// Sesiones y samples en iCloud Drive (si no, en Documentos del iPad).
+    /// Sessions and samples in iCloud Drive (otherwise, in the iPad's Documents).
     @Published var storeInCloud = false
     @Published var syncMessage: String?
     @Published var usbAvailable = false
     private var syncClient: SyncClient?
-    /// En Autónomo: el enlace con el Mac (cable o wifi), a quién maneja el Launch Control y JUNTOS
+    /// In Standalone: the link to the Mac (cable or wifi), who the Launch Control drives and TOGETHER
     /// (`MacLink.swift`).
     var macLink: RemoteLink?
     var macLinkUSB = false
     let controller = LaunchControlHub(side: .pad, name: UIDevice.current.name)
     let mirror = SessionMirror(side: .pad)
     @Published var showLink = ProcessInfo.processInfo.arguments.contains("-showlink")
-    /// El Mac al que conectarse: el de las pruebas, el de la última vez o el único.
+    /// The Mac to connect to: the test one, last time's or the only one.
     var macEndpoint: (NWEndpoint, String)? {
         if let host = fixedHost, fixedPort > 0 {
             return (.hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(integerLiteral: UInt16(fixedPort))), host)
         }
         return (found.first { $0.name == lastMac } ?? (found.count == 1 ? found.first : nil)).map { ($0.endpoint, $0.name) }
     }
-    /// "wifi" o "usb"
+    /// "wifi" or "usb"
     @Published var transport = "wifi"
     private var usbListener: NWListener?
     let metersModel = MetersModel()
-    /// SEGUIR (solo en Autónomo): `FollowViews.swift`.
+    /// The beat of the music between one meter and the next (`GridTools.swift`).
+    let beatClock = BeatFollow()
+    /// FOLLOW (Standalone only): `FollowViews.swift`.
     let follow = FollowModel()
 
     private let browser = RemoteBrowser()
     private var engine: PadEngine?
     @AppStorage("lastMac") private var lastMac = ""
-    /// Direcciones fijas para pruebas: `-host 127.0.0.1 -port 47901`.
+    /// Fixed addresses for tests: `-host 127.0.0.1 -port 47901`.
     private let fixedHost = UserDefaults.standard.string(forKey: "host")
     private let fixedPort = UserDefaults.standard.integer(forKey: "port")
 
@@ -246,34 +256,50 @@ final class PadModel: ObservableObject {
         setUpLink()
         startUSBListener()
         startScapeHost()
-        // La caché de clips: fuera lo de builds anteriores y tope de 1 GB.
+        // The clip cache: drop what is from earlier builds, with a 1 GB cap.
         DispatchQueue.global(qos: .background).async { ClipCache.prune() }
         LocalStore.setUp { [weak self] in
             self?.localSessions = LocalStore.sessionNames
             self?.storeInCloud = LocalStore.inCloud
         }
-        // HUB del VPS (`HubClient.swift`): en Autónomo y con token, una pasada al arrancar.
+        // VPS HUB (`HubClient.swift`): in Standalone and with a token, one pass at startup.
         HubSync.shared.onSessionsChanged = { [weak self] in self?.localSessions = LocalStore.sessionNames }
-        // `-hub-free-space`: al arrancar, borrar los samples bajados del hub (siguen en el hub).
+        // `-hub-free-space`: at startup, delete samples downloaded from the hub (they stay on the hub).
         if ProcessInfo.processInfo.arguments.contains("-hub-free-space") {
             LocalStore.whenReady {
                 let r = HubSync.freeSpace(keeping: [])
-                HubSync.shared.message = "Espacio liberado: \(r.files) samples del hub (\(r.bytes / 1_000_000) MB). Bajan otra vez al abrir su sesión."
+                HubSync.shared.message = "Space freed: \(r.files) hub samples (\(r.bytes / 1_000_000) MB). They download again when you open their session."
             }
         }
         HubSync.shared.keepPaths = { [weak self] in
-            Set(self?.localSession?.snapshot().slots.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path } ?? [])
+            Set(self?.localSession?.snapshot().allPaths.map { URL(fileURLWithPath: $0).standardizedFileURL.path } ?? [])
         }
         if mode == .standalone, !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-autotest") }) {
             HubSync.shared.start()
         }
-        // Capturas de prueba: `-stutter` enciende STUTTER; `-showxy` abre el Pad 2D con la pista 1.
+        // Test screenshots: `-stutter` turns STUTTER on; `-showxy` opens the 2D Pad with track 1.
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-stutter") { stutterMode = true }
+        // `-params "filter/bars=1;section/intro=1"`: those commands, after 3 s.
+        if let list = UserDefaults.standard.string(forKey: "params") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                for p in list.split(separator: ";") {
+                    let kv = p.split(separator: "=")
+                    if kv.count == 2, let v = Double(kv[1]) { self?.send(.param(target: String(kv[0]), value: v)) }
+                }
+            }
+        }
+        // `-showphones`: the Headphones sheet. `-select`: SELECT on, with the first drum clip marked.
+        if args.contains("-showphones") { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.showPhones = true } }
+        if args.contains("-select") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.selectMode = true
+                _ = self?.selection.toggle(track: 0, scene: 0)
+            }
+        }
         if args.contains("-showxy") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                self?.toggleXY(FXRef(track: 0, slot: 0))
-                self?.toggleXY(FXRef(track: 0, slot: 1))
+                _ = self?.openXY(0)
             }
         }
         if let host = fixedHost, fixedPort > 0, mode == .control {
@@ -281,13 +307,13 @@ final class PadModel: ObservableObject {
                     name: "\(host):\(fixedPort)")
             return
         }
-        // Pruebas: sin buscar por la red, para no acabar mandando órdenes al LoopGrid de verdad.
+        // Tests: no network search, so as not to end up sending commands to the real LoopGrid.
         if ProcessInfo.processInfo.arguments.contains("-nobrowse") { return }
         browser.onChange = { [weak self] found in
             guard let self else { return }
             self.found = found
             linkByWifi()
-            // Solo hay un Mac, o está el de la última vez: conexión directa (en modo Mando).
+            // There is only one Mac, or last time's is there: direct connection (in Remote mode).
             if mode == .control, case .searching = status, let pick = found.first(where: { $0.name == self.lastMac }) ?? (found.count == 1 ? found.first : nil) {
                 connect(pick.endpoint, name: pick.name)
             }
@@ -296,19 +322,19 @@ final class PadModel: ObservableObject {
     }
 
     func connect(_ endpoint: NWEndpoint, name: String) {
-        guard transport != "usb" else { return } // con cable no se cambia a la wifi
+        guard transport != "usb" else { return } // with a cable there is no switching to wifi
         engine?.stop()
         lastMac = name
         use(RemoteEngine(endpoint: endpoint, name: name), name: name)
     }
 
-    /// Mando de PAISAJES del iPad 2 (`ScapeRemote.swift`, app «Paisajes mini»): solo en Autónomo,
-    /// que es cuando suena aquí. En Mando, el iPad 2 se conecta directamente al Mac.
+    /// The iPad 2's LANDSCAPES remote (`ScapeRemote.swift`, app "Paisajes mini"): Standalone only,
+    /// which is when the sound plays here. In Remote, the iPad 2 connects directly to the Mac.
     private let scapeHost = ScapeHost()
     private var scapeHostOn = false
 
     private func startScapeHost() {
-        // En las pruebas no: el iPad 2 lo vería en la red y se conectaría a un simulador.
+        // Not in tests: the iPad 2 would see it on the network and connect to a simulator.
         let args = ProcessInfo.processInfo.arguments
         let want = mode == .standalone && !args.contains("-nobrowse") && !args.contains(where: { $0.hasPrefix("-autotest") })
         guard want != scapeHostOn else { return }
@@ -320,39 +346,39 @@ final class PadModel: ObservableObject {
             try scapeHost.start(name: "LoopGrid · \(UIDevice.current.name)")
         } catch {
             scapeHostOn = false
-            print("mando de paisajes: no se pudo abrir el puerto: \(error)")
+            print("landscape remote: could not open the port: \(error)")
         }
     }
 
-    /// El cable USB: el Mac abre el canal hasta aquí. Manda sobre la wifi mientras dure.
+    /// The USB cable: the Mac opens the channel to here. It overrides wifi while it lasts.
     private func startUSBListener() {
         let params = RemoteLink.parameters
         guard let listener = try? NWListener(using: params, on: NWEndpoint.Port(rawValue: RemoteProtocol.usbPort)!) else { return }
         listener.newConnectionHandler = { [weak self] conn in
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                // En Autónomo, el cable no toma el mando: lleva el Launch Control, JUNTOS y la copia.
+                // In Standalone, the cable doesn't take control: it carries Launch Control, TOGETHER and copying.
                 if self.mode == .standalone {
-                    // JUNTOS ya en marcha por la wifi: no se corta a mitad; el cable, para luego.
+                    // TOGETHER already running over wifi: not cut midway; the cable, afterwards.
                     if self.macLink != nil, self.mirror.phase != .off { conn.cancel(); return }
-                    self.adoptMac(RemoteLink(connection: conn), usb: true, name: "el Mac")
+                    self.adoptMac(RemoteLink(connection: conn), usb: true, name: "the Mac")
                     return
                 }
                 self.engine?.stop()
                 let link = RemoteLink(connection: conn)
-                self.use(RemoteEngine(link: link, name: "Mac por cable"), name: "Mac por cable", transport: "usb")
+                self.use(RemoteEngine(link: link, name: "Mac by cable"), name: "Mac by cable", transport: "usb")
             }
         }
         listener.start(queue: .main)
         usbListener = listener
     }
 
-    // MARK: - Modo Autónomo
+    // MARK: - Standalone mode
 
-    /// Abre una sesión copiada y la toca el iPad.
-    /// `file`: en vez de la guardada, esta (JUNTOS, el tema del Mac); `then`, cuando ya está puesta.
+    /// Opens a copied session and the iPad plays it.
+    /// `file`: instead of the saved one, this one (TOGETHER, the Mac's song); `then`, once it's loaded.
     func playLocal(_ name: String, silent: Bool = false, file: SessionController.File? = nil, then: ((Bool) -> Void)? = nil) {
-        if file == nil { mirror.stop("el \(Device.name) ha abierto otro tema") }
+        if file == nil { mirror.stop("the \(Device.name) has opened another song") }
         engine?.stop()
         let e = LocalEngine(sessionName: name, silent: silent, file: file, then: then)
         follow.detach()
@@ -376,11 +402,11 @@ final class PadModel: ObservableObject {
         status = .connecting(Device.name)
     }
 
-    /// Copia del Mac: por la wifi (`endpoint`) o por el cable si no se da ninguno.
+    /// Copy from the Mac: over wifi (`endpoint`) or over the cable if none is given.
     func sync(from endpoint: NWEndpoint?, name: String) {
         guard syncClient == nil else { return }
         let link: RemoteLink
-        // Por el cable, el enlace es el de siempre (`macLink`): ya está abierto y sigue después.
+        // Over the cable, the link is the usual one (`macLink`): it's already open and carries on after.
         var shared = false
         if let endpoint {
             link = RemoteLink.connect(to: endpoint)
@@ -389,7 +415,7 @@ final class PadModel: ObservableObject {
             shared = true
         } else { return }
         let before = link.onMessage
-        syncMessage = "Conectando con \(name)…"
+        syncMessage = "Connecting to \(name)…"
         syncProgress = nil
         let client = SyncClient(link: link)
         syncClient = client
@@ -402,9 +428,9 @@ final class PadModel: ObservableObject {
             switch result {
             case .success(let n):
                 let p = syncProgress
-                syncMessage = "Copiadas \(n) sesiones de \(name)" + (p.map { $0.filesTotal > 0 ? ", \($0.filesTotal) samples nuevos (\($0.total / 1_000_000) MB)" : ", samples al día" } ?? "")
+                syncMessage = "Copied \(n) sessions from \(name)" + (p.map { $0.filesTotal > 0 ? ", \($0.filesTotal) new samples (\($0.total / 1_000_000) MB)" : ", samples up to date" } ?? "")
             case .failure(let e):
-                syncMessage = "No se pudo copiar: \(e.localizedDescription)"
+                syncMessage = "Could not copy: \(e.localizedDescription)"
             }
             syncProgress = nil
             syncClient = nil
@@ -423,7 +449,7 @@ final class PadModel: ObservableObject {
                 LocalStore.whenReady { client.start() }
             case .failed(let e):
                 self?.syncClient = nil
-                self?.syncMessage = "No se pudo conectar: \(e)"
+                self?.syncMessage = "Could not connect: \(e)"
             default: break
             }
         }
@@ -435,7 +461,7 @@ final class PadModel: ObservableObject {
         e.onState = { [weak self] s in self?.receive(s) }
         e.onMeters = { [weak self] m in self?.receive(m) }
         e.onLatency = { [weak self] ms in self?.latencyMs = ms }
-        // En Mando también: un Launch Control enchufado al iPad maneja el Mac.
+        // In Remote too: a Launch Control plugged into the iPad drives the Mac.
         e.onReady = { [weak self] link in
             self?.controller.peerUp(ObjectIdentifier(link), transport: { [weak link] in transport == "usb" ? "usb" : link?.transport ?? "wifi" },
                                     send: { [weak link] in link?.send($0) })
@@ -444,10 +470,10 @@ final class PadModel: ObservableObject {
         e.onStopped = { [weak self] in self?.controller.peerDown(linkID) }
         e.onPeerMessage = { [weak self] msg, link in
             if case .launchControl(let m) = msg { self?.controller.receive(m, from: ObjectIdentifier(link)) }
-            if case .mirror(.start) = msg { link.send(.mirror(.refused("el \(Device.name) está en Mando: ya manejan el mismo tema, el del Mac"))) }
-            if case .mirror(.ask) = msg { link.send(.mirror(.refused("el \(Device.name) está en Mando: ponlo en Autónomo"))) }
+            if case .mirror(.start) = msg { link.send(.mirror(.refused("the \(Device.name) is in Remote: both already control the same song, the Mac’s"))) }
+            if case .mirror(.ask) = msg { link.send(.mirror(.refused("the \(Device.name) is in Remote: set it to Standalone"))) }
         }
-        // El canal de usbmuxd llega por la interfaz local: su etiqueta es "usb", no la de la ruta.
+        // The usbmuxd channel arrives on the local interface: its label is "usb", not the route's.
         e.onTransport = { [weak self] t in if transport != "usb" { self?.transport = t } }
         e.onStatus = { [weak self, weak e] st in
             guard let self, let e, engine === e else { return }
@@ -456,7 +482,7 @@ final class PadModel: ObservableObject {
             if case .disconnected = st { controller.peerDown(ObjectIdentifier(e.link)) }
             if case .failed = st { state = nil }
             if case .disconnected = st { state = nil }
-            // Se acabó el cable: de vuelta a la wifi, al Mac de la última vez.
+            // The cable is gone: back to wifi, to last time's Mac.
             if transport == "usb", st == .disconnected || { if case .failed = st { return true }; return false }() {
                 self.transport = "wifi"
                 status = .searching
@@ -472,7 +498,7 @@ final class PadModel: ObservableObject {
     }
 
     func disconnect() {
-        mirror.stop("el \(Device.name) ha cerrado el tema")
+        mirror.stop("the \(Device.name) has closed the song")
         follow.detach()
         engine?.stop()
         engine = nil
@@ -485,16 +511,16 @@ final class PadModel: ObservableObject {
 
     func send(_ command: RemoteCommand) {
         if mirror.phase != .off, localEngine?.visible == 0 {
-            if case .openSession = command { mirror.stop("el \(Device.name) ha abierto otro tema") }
+            if case .openSession = command { mirror.stop("the \(Device.name) has opened another song") }
             mirror.forward(command)
         }
         engine?.send(command)
     }
 
-    /// Modo Autónomo: la sesión que suena en el iPad.
+    /// Standalone mode: the session playing on the iPad.
     var localSession: SessionController? { (engine as? LocalEngine)?.session }
     var localEngine: LocalEngine? { engine as? LocalEngine }
-    /// Modo Autónomo: la preescucha de la librería.
+    /// Standalone mode: the library preview.
     var localPreview: ClipPreview? { (engine as? LocalEngine)?.preview }
 
     var connected: Bool {

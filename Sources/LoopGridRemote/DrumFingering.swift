@@ -1,13 +1,13 @@
 import Foundation
 
-// Qué mano y qué dedo en cada pad de una lección (se pinta encima de los pads).
+// Which hand and which finger on each pad of a lesson (drawn on top of the pads).
 extension DrumCatalog {
     public struct Finger: Codable, Sendable, Equatable {
         public enum Hand: String, Codable, Sendable { case left, right }
         public var hand: Hand
-        /// 1 pulgar, 2 índice, 3 medio, 4 anular, 5 meñique.
+        /// 1 thumb, 2 index, 3 middle, 4 ring, 5 little.
         public var finger: Int
-        /// En redobles rápidos, alternar con este dedo.
+        /// In fast rolls, alternate with this finger.
         public var alt: Int?
 
         public init(_ hand: Hand, _ finger: Int, alt: Int? = nil) {
@@ -16,37 +16,37 @@ extension DrumCatalog {
             self.alt = alt
         }
 
-        static let names = ["", "pulgar", "índice", "medio", "anular", "meñique"]
-        static let short = ["", "pul", "índ", "med", "anu", "meñ"]
+        static let names = ["", "thumb", "index", "middle", "ring", "little"]
+        static let short = ["", "thu", "ind", "mid", "rin", "lit"]
 
-        /// «izq. índice», «der. índice y medio».
+        /// “left index”, “right index and middle”.
         public var title: String {
-            let h = hand == .left ? "izq." : "der."
+            let h = hand == .left ? "left" : "right"
             let f = Self.names[max(1, min(5, finger))]
-            if let a = alt { return "\(h) \(f) y \(Self.names[max(1, min(5, a))])" }
+            if let a = alt { return "\(h) \(f) and \(Self.names[max(1, min(5, a))])" }
             return "\(h) \(f)"
         }
 
-        /// «iz índ», «de índ+med» (iPhone).
+        /// “L ind”, “R ind+mid” (iPhone).
         public var shortTitle: String {
-            let h = hand == .left ? "iz" : "de"
+            let h = hand == .left ? "L" : "R"
             let f = Self.short[max(1, min(5, finger))]
             if let a = alt { return "\(h) \(f)+\(Self.short[max(1, min(5, a))])" }
             return "\(h) \(f)"
         }
     }
 
-    /// Reparto de dedos: platos y charles con la derecha; bombo con la izquierda; caja y palmas
-    /// con la izquierda si la derecha lleva el charles (si no, con la derecha); toms y percusión
-    /// por el lado del pad. En cada mano, los dedos van en el orden de los pads (la derecha,
-    /// índice en el de más a la izquierda; la izquierda, índice en el de más a la derecha).
-    /// Un pad que repite más rápido que `fastSeconds` a `bpm` alterna dos dedos.
+    /// Finger assignment: cymbals and hats with the right; kick with the left; snare and claps
+    /// with the left if the right has the hat (otherwise, with the right); toms and percussion
+    /// by the pad's side. In each hand, the fingers follow the pad order (the right,
+    /// index on the leftmost one; the left, index on the rightmost).
+    /// A pad repeating faster than `fastSeconds` at `bpm` alternates two fingers.
     public static func fingering(_ lesson: Lesson, names: [String], bpm: Double? = nil,
                                  fastSeconds: Double = 0.16) -> [Int: Finger] {
         let notes = lesson.notes
         guard !notes.isEmpty else { return [:] }
-        // Trozos de un clip: van de uno en uno, así que basta un dedo por columna (índice y
-        // medio de cada mano) y la mano sube o baja por la columna.
+        // Slices of a clip: they go one at a time, so one finger per column is enough (index and
+        // middle of each hand) and the hand moves up or down the column.
         if !lesson.padNotes.isEmpty {
             let byColumn = [Finger(.left, 3), Finger(.left, 2), Finger(.right, 2), Finger(.right, 3)]
             return Dictionary(notes.map { n in let p = n.pad(names: names); return (p, byColumn[p % 4]) }, uniquingKeysWith: { a, _ in a })
@@ -87,7 +87,7 @@ extension DrumCatalog {
                 out[p] = Finger(h, order.isEmpty ? 2 : order[i % order.count])
             }
         }
-        // Redobles: dos notas seguidas del mismo pad más juntas que `fastSeconds`.
+        // Rolls: two consecutive notes on the same pad closer than `fastSeconds`.
         let tempo = bpm ?? lesson.bpm
         for (p, beats) in beatsOf {
             guard var f = out[p], f.alt == nil, tempo > 0 else { continue }

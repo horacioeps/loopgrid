@@ -4,7 +4,7 @@ public enum Mode: String, Codable, CaseIterable, Sendable {
     case major, minor
 }
 
-/// Tonalidad: tónica como clase de altura (0 = Do) y modo.
+/// Key: tonic as pitch class (0 = C) and mode.
 public struct MusicalKey: Codable, Hashable, Sendable {
     public var tonic: Int
     public var mode: Mode
@@ -22,7 +22,7 @@ public struct MusicalKey: Codable, Hashable, Sendable {
         mode == .major ? Self.majorNames[tonic] : Self.minorNames[tonic] + "m"
     }
 
-    /// Código Camelot. C mayor = 8B, A menor = 8A.
+    /// Camelot code. C major = 8B, A minor = 8A.
     public var camelot: String {
         let majorPc = mode == .major ? tonic : (tonic + 3) % 12
         let number = ((majorPc * 7) % 12 + 7) % 12 + 1
@@ -69,7 +69,7 @@ public enum NoteName {
     }
 }
 
-/// Lleva un intervalo en semitonos a -6...+5: el desplazamiento más corto.
+/// Brings an interval in semitones to -6...+5: the shortest shift.
 public func shortestShift(_ semitones: Int) -> Int {
     var s = ((semitones % 12) + 12) % 12
     if s > 5 { s -= 12 }

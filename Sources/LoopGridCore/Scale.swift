@@ -1,28 +1,28 @@
 import Foundation
 
-/// Escala por la que se sube o baja cada clip (por grados, desde la tónica de la sesión).
-/// `natural` es la de la tonalidad de la sesión: mayor o menor.
+/// Scale along which each clip moves up or down (by degrees, from the session tonic).
+/// `natural` is that of the session key: major or minor.
 public enum ScaleKind: String, Codable, CaseIterable, Sendable {
     case natural, dorian, phrygian, lydian, mixolydian, locrian, harmonicMinor, flamenco, majorPenta, minorPenta, blues, chromatic
 
     public var title: String {
         switch self {
         case .natural: return "Natural"
-        case .dorian: return "Dórica"
-        case .phrygian: return "Frigia"
-        case .lydian: return "Lidia"
-        case .mixolydian: return "Mixolidia"
-        case .locrian: return "Locria"
-        case .harmonicMinor: return "Menor armónica"
-        case .flamenco: return "Flamenca"
-        case .majorPenta: return "Pentatónica mayor"
-        case .minorPenta: return "Pentatónica menor"
+        case .dorian: return "Dorian"
+        case .phrygian: return "Phrygian"
+        case .lydian: return "Lydian"
+        case .mixolydian: return "Mixolydian"
+        case .locrian: return "Locrian"
+        case .harmonicMinor: return "Harmonic minor"
+        case .flamenco: return "Flamenco"
+        case .majorPenta: return "Major pentatonic"
+        case .minorPenta: return "Minor pentatonic"
         case .blues: return "Blues"
-        case .chromatic: return "Cromática"
+        case .chromatic: return "Chromatic"
         }
     }
 
-    /// Semitonos de cada grado sobre la tónica.
+    /// Semitones of each degree above the tonic.
     public func intervals(for key: MusicalKey) -> [Int] {
         switch self {
         case .natural: return key.intervals
@@ -40,21 +40,21 @@ public enum ScaleKind: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Grados que se puede mover un clip: una octava arriba o abajo.
+    /// Degrees a clip can be moved: one octave up or down.
     public func range(for key: MusicalKey) -> ClosedRange<Int> {
         let n = intervals(for: key).count
         return -n...n
     }
 
-    /// Semitonos de subir (o bajar) `degree` grados desde la tónica: en frigia, +1 es un semitono.
+    /// Semitones for moving up (or down) `degree` degrees from the tonic: in Phrygian, +1 is one semitone.
     public func semitones(degree: Int, key: MusicalKey) -> Int {
         let s = intervals(for: key)
         let octave = Int((Double(degree) / Double(s.count)).rounded(.down))
         return s[degree - octave * s.count] + 12 * octave
     }
 
-    /// Qué parte (0-100) de lo que suena en el clip cae en la escala si se mueve `semitones`.
-    /// Un acorde movido entero por grados puede sacar notas de la escala: aquí se ve cuánto.
+    /// What part (0-100) of what sounds in the clip falls in the scale if moved `semitones`.
+    /// A whole chord moved by degrees can push notes out of the scale: this shows how much.
     public func fit(chroma: [Double], semitones: Int, key: MusicalKey) -> Int {
         let total = chroma.reduce(0, +)
         guard chroma.count == 12, total > 0 else { return 0 }
@@ -65,19 +65,19 @@ public enum ScaleKind: String, Codable, CaseIterable, Sendable {
 }
 
 extension SessionController {
-    /// Semitonos que añade el grado de esa casilla.
+    /// Semitones added by that cell's degree.
     public func degreeShift(_ id: SlotID) -> Int { scale.semitones(degree: slot(id).degree, key: key) }
 
-    /// «+2 grados (+3 st) · 86 % en la escala», para el menú del clip.
+    /// “+2 (+3 st) · 86% in the scale”, for the clip menu.
     public func degreeText(_ id: SlotID, degree: Int? = nil) -> String {
         let info = slot(id), d = degree ?? info.degree
         let st = scale.semitones(degree: d, key: key)
-        var text = d == 0 ? "tónica" : "\(d > 0 ? "+" : "−")\(abs(d)) (\(st >= 0 ? "+" : "−")\(abs(st)) st)"
-        if let fit = degreeFit(id, degree: d) { text += " · \(fit) % en la escala" }
+        var text = d == 0 ? "root" : "\(d > 0 ? "+" : "−")\(abs(d)) (\(st >= 0 ? "+" : "−")\(abs(st)) st)"
+        if let fit = degreeFit(id, degree: d) { text += " · \(fit)% in the scale" }
         return text
     }
 
-    /// Cuánto del clip queda en la escala con ese grado; nil en percusión o si no se sabe su tonalidad.
+    /// How much of the clip stays in the scale at that degree; nil for percussion or unknown key.
     public func degreeFit(_ id: SlotID, degree: Int) -> Int? {
         let info = slot(id)
         guard let a = info.analysis, !a.percussiveByName, let k = a.key, k.tonalness >= KeyDetector.minTonalness, let plan = info.plan else { return nil }

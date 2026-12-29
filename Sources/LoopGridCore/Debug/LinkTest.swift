@@ -1,15 +1,15 @@
 import Foundation
 import LoopGridRemote
 
-/// `link-test`: un Mac y un iPad simulados, cada uno con su motor sonando en tiempo real, unidos por
-/// un enlace con retraso (cable o wifi con picos) que pasa todo por JSON. Se comprueba a quién maneja
-/// el Launch Control en cada combinación y que JUNTOS lleva a los dos lo que se toca en uno, en el
-/// mismo compás (midiendo el audio de los dos).
+/// `link-test`: a simulated Mac and iPad, each with its engine playing in real time, joined by
+/// a link with delay (cable or wifi with spikes) that passes everything through JSON. It checks whom
+/// the Launch Control drives in each combination and that TOGETHER takes to both what is played on one, on the
+/// same bar (measuring the audio of both).
 public enum LinkTest {
     static let sr = 48000.0
     static let block = 512
 
-    /// El aparato, simulado: se le pulsan cosas y se apunta lo que se le manda.
+    /// The device, simulated: things are pressed on it and what is sent to it gets noted.
     public final class FakeDevice: LaunchControlDevice {
         public var connected = false
         public var onInput: (([UInt8]) -> Void)?
@@ -29,7 +29,7 @@ public enum LinkTest {
         }
     }
 
-    /// Un aparato: motor en su hilo (bloques a su hora, como una tarjeta de sonido), mando y JUNTOS.
+    /// A device: engine on its thread (blocks on time, like a sound card), Remote and TOGETHER.
     final class Machine: @unchecked Sendable {
         let side: LinkSide
         let mixer = Mixer(sampleRate: LinkTest.sr, bpm: 120)
@@ -42,7 +42,7 @@ public enum LinkTest {
         var name = "Tema"
         private let lock = NSLock()
         private var audio: [Float] = []
-        /// Hora de la primera muestra de `audio`.
+        /// Time of the first sample of `audio`.
         private(set) var t0 = 0.0
         private var running = true
 
@@ -84,7 +84,7 @@ public enum LinkTest {
                     let due = self.t0 + Double(n * LinkTest.block) / LinkTest.sr
                     let wait = due - HostTime.now
                     if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                    // Lo que se calcula ahora sale un bloque después.
+                    // What is computed now comes out one block later.
                     let out = HostTime.ticks(due + Double(LinkTest.block) / LinkTest.sr)
                     l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in
                         self.pair.bus.render(frames: LinkTest.block, left: lp.baseAddress!, right: rp.baseAddress!, hostTime: out)
@@ -101,7 +101,7 @@ public enum LinkTest {
 
         func halt() { running = false }
 
-        /// Lo que ha sonado entre dos horas.
+        /// What has played between two times.
         func heard(_ from: Double, _ to: Double) -> [Float] {
             lock.lock()
             defer { lock.unlock() }
@@ -111,7 +111,7 @@ public enum LinkTest {
         }
     }
 
-    /// El enlace: JSON de ida y vuelta, con retraso, y en orden.
+    /// The link: JSON round trip, with delay, and in order.
     final class Wire {
         var delay: () -> Double = { 0.001 }
         var transport = "usb"
@@ -129,7 +129,7 @@ public enum LinkTest {
             let at = max(Date().addingTimeInterval(delay()), busyUntil[dir])
             busyUntil[dir] = at
             let id = ObjectIdentifier(self)
-            // En orden, como TCP: cada aviso entrega el primero de la cola (dos con la misma hora podían cruzarse).
+            // In order, like TCP: each notice delivers the first in the queue (two with the same time could cross).
             queue[dir].append(data)
             DispatchQueue.main.asyncAfter(deadline: .now() + at.timeIntervalSinceNow) { [weak self] in
                 guard let self, !queue[dir].isEmpty else { return }
@@ -158,7 +158,7 @@ public enum LinkTest {
         }
     }
 
-    /// Desfase entre lo que suena en los dos (ms, positivo: el segundo va tarde) y parecido.
+    /// Offset between what plays on both (ms, positive: the second is late) and similarity.
     static func lag(_ a: [Float], _ b: [Float], maxMs: Double = 60) -> (ms: Double, r: Double) {
         let n = min(a.count, b.count), m = Int(maxMs / 1000 * sr)
         guard n > 4 * m else { return (.infinity, 0) }
@@ -193,7 +193,7 @@ public enum LinkTest {
             while Date() < end { if c() { return true }; wait(0.01) }
             return c()
         }
-        // Un tema con cuatro clips; en el iPad, los mismos samples con el nombre que les pone la copia.
+        // A song with four clips; on the iPad, the same samples with the name the copy gives them.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("loopgrid-link-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         var macPaths: [URL] = []
@@ -217,7 +217,7 @@ public enum LinkTest {
                 pad.samples[id] = copy.path
             }
         } catch {
-            return [CheckResult("preparar samples", pass: false, "\(error)")]
+            return [CheckResult("prepare samples", pass: false, "\(error)")]
         }
         let a = mac.pair.a, b = pad.pair.a
         func fill(_ s: SessionController, _ m: Machine) {
@@ -237,25 +237,25 @@ public enum LinkTest {
         pad.hub.start()
         lc.plug(true)
         wait(0.1)
-        check("sin iPad, el mando del Mac maneja el Mac", mac.hub.controlled == .mac)
+        check("without an iPad, the Mac's controller controls the Mac", mac.hub.controlled == .mac)
         lc.cc(16, 5, 127)
-        check("fader en el Mac", a.mix[0].volumeDb == 6)
+        check("fader on the Mac", a.mix[0].volumeDb == 6)
         wire.connect()
-        check("llega el iPad por cable con tema: en automático pasa a manejarlo", until(1) { mac.hub.controlled == .pad })
+        check("the iPad arrives by cable with a song: in automatic it takes over", until(1) { mac.hub.controlled == .pad })
         wait(0.1)
         lc.sent = []
         lc.cc(16, 6, 0)
         wait(0.1)
-        check("fader por recoger: no salta al cambiar de aparato", b.mix[1].volumeDb == 0 && lc.sent.count > 0, "\(b.mix[1].volumeDb) dB")
+        check("fader waiting for pickup: no jump when changing devices", b.mix[1].volumeDb == 0 && lc.sent.count > 0, "\(b.mix[1].volumeDb) dB")
         for v in stride(from: UInt8(10), through: 120, by: 10) { lc.cc(16, 6, v) }
         wait(0.1)
-        check("al pasar por el volumen lo coge, y maneja el iPad", b.mix[1].volumeDb > 3 && a.mix[1].volumeDb == 0, "iPad \(b.mix[1].volumeDb) dB, Mac \(a.mix[1].volumeDb) dB")
+        check("on passing the volume it picks it up, and controls the iPad", b.mix[1].volumeDb > 3 && a.mix[1].volumeDb == 0, "iPad \(b.mix[1].volumeDb) dB, Mac \(a.mix[1].volumeDb) dB")
         lc.press(45)
-        check("mute en el iPad, y su LED se apaga en el mando del Mac", until(0.5) { b.mix[0].mute && lc.led(45) == [0, 0, 0] } && !a.mix[0].mute)
+        check("mute on the iPad, and its LED goes off on the Mac's controller", until(0.5) { b.mix[0].mute && lc.led(45) == [0, 0, 0] } && !a.mix[0].mute)
         lc.press(45)
-        check("pantalla del mando con el tema del iPad", until(0.5) { lc.shows("Tema") })
+        check("the controller's screen shows the iPad's song", until(0.5) { lc.shows("Tema") })
         lc.press(116)
-        check("Play lanza la escena en el iPad", until(1) { b.playingSlot[0] == 0 && b.playingSlot[1] == 0 } && !a.transportPlaying)
+        check("Play launches the scene on the iPad", until(1) { b.playingSlot[0] == 0 && b.playingSlot[1] == 0 } && !a.transportPlaying)
         let t = HostTime.now
         var ms: [Double] = []
         for i in 0..<20 {
@@ -266,44 +266,44 @@ public enum LinkTest {
         }
         _ = t
         ms.sort()
-        check("un knob llega al iPad en menos de 20 ms por cable", ms[10] < 20, String(format: "mediana %.1f ms (enlace de 1 ms y sondeo de 10 ms incluidos)", ms[10]))
+        check("a knob reaches the iPad in under 20 ms by cable", ms[10] < 20, String(format: "median %.1f ms (includes a 1 ms link and 10 ms polling)", ms[10]))
         lc.cc(7, 63, 127); lc.press(66); lc.cc(7, 63, 0)
-        check("Shift + Mute/Select: de vuelta al Mac", until(0.5) { mac.hub.controlled == .mac } && mac.hub.target == .mac)
+        check("Shift + Mute/Select: back to the Mac", until(0.5) { mac.hub.controlled == .mac } && mac.hub.target == .mac)
         lc.cc(7, 63, 127); lc.press(66); lc.cc(7, 63, 0)
-        check("y otra vez al iPad", until(0.5) { mac.hub.controlled == .pad } && mac.hub.target == .pad)
+        check("and to the iPad again", until(0.5) { mac.hub.controlled == .pad } && mac.hub.target == .pad)
         wire.cut()
         wait(0.1)
         lc.press(46)
-        check("elegido el iPad y sin enlace: no toca el Mac", mac.hub.controlled == nil && !a.mix[1].mute && lc.shows("iPad sin conexion"))
+        check("iPad chosen and no link: doesn't touch the Mac", mac.hub.controlled == nil && !a.mix[1].mute && lc.shows("iPad not connected"))
         mac.hub.choose(target: .auto)
-        check("en automático, sin iPad vuelve al Mac", mac.hub.controlled == .mac)
+        check("in automatic, without an iPad it goes back to the Mac", mac.hub.controlled == .mac)
         wire.transport = "wifi"
         wire.delay = { Double.random(in: 0.008...0.016) }
         wire.connect()
         wait(0.2)
-        check("por wifi, el automático no salta solo al iPad", mac.hub.controlled == .mac)
+        check("over Wi-Fi, automatic doesn't jump to the iPad by itself", mac.hub.controlled == .mac)
         pad.hub.choose(target: .pad)
-        check("elegirlo desde el iPad", until(1) { mac.hub.controlled == .pad && pad.hub.controlled == .pad })
+        check("choose it from the iPad", until(1) { mac.hub.controlled == .pad && pad.hub.controlled == .pad })
         lc.press(38)
-        check("y maneja el iPad por wifi", until(1) { b.mix[1].solo })
+        check("and it controls the iPad over Wi-Fi", until(1) { b.mix[1].solo })
         lc.press(38)
         wait(0.1)
-        // Al revés: el mando en el iPad.
+        // The other way round: the controller on the iPad.
         lc.plug(false)
         pad.device.plug(true)
         wait(0.2)
-        check("enchufado al iPad, maneja el iPad", pad.hub.controlled == .pad && mac.hub.deviceSide == .pad)
+        check("plugged into the iPad, it controls the iPad", pad.hub.controlled == .pad && mac.hub.deviceSide == .pad)
         mac.hub.choose(target: .mac)
-        check("elegido desde el Mac, maneja el Mac", until(1) { pad.hub.controlled == .mac })
+        check("chosen from the Mac, it controls the Mac", until(1) { pad.hub.controlled == .mac })
         pad.device.press(47)
-        check("mute en el Mac desde el mando del iPad", until(1) { a.mix[2].mute } && !b.mix[2].mute)
+        check("mute on the Mac from the iPad's controller", until(1) { a.mix[2].mute } && !b.mix[2].mute)
         let bMac = mac.pair.makeB(synchronous: true)
         mac.hub.changed()
         wait(0.1)
         pad.device.cc(7, 63, 127); pad.device.press(102); pad.device.cc(7, 63, 0)
         wait(0.2)
         pad.device.press(48)
-        check("Shift + Track ›: plato B del Mac", until(1) { bMac.mix[3].mute } && !a.mix[3].mute)
+        check("Shift + Track ›: deck B on the Mac", until(1) { bMac.mix[3].mute } && !a.mix[3].mute)
         mac.pair.removeB()
         pad.device.plug(false)
         mac.hub.choose(target: .auto, deck: .visible)
@@ -311,7 +311,7 @@ public enum LinkTest {
         b.stopAll()
         wait(0.2)
 
-        // MARK: JUNTOS, por cable
+        // MARK: TOGETHER, over cable
         wire.cut()
         wire.transport = "usb"
         wire.delay = { 0.001 }
@@ -320,72 +320,76 @@ public enum LinkTest {
         b.launch(SlotID(track: 0, scene: 0))
         wait(1.3)
         mac.mirror.startWithTheirs()
-        check("JUNTOS con el tema del iPad, ya sonando", until(3) { mac.mirror.isOn && pad.mirror.isOn } && a.slot(SlotID(track: 1, scene: 0)).status == .ready)
-        check("suena el iPad y el Mac calla", mac.silent && !pad.silent && mac.mirror.sounds == .pad)
-        check("el Mac se engancha a lo que ya sonaba", until(5) { a.playingSlot[0] == 0 })
+        check("TOGETHER with the iPad's song, already playing", until(3) { mac.mirror.isOn && pad.mirror.isOn } && a.slot(SlotID(track: 1, scene: 0)).status == .ready)
+        check("the iPad plays and the Mac is silent", mac.silent && !pad.silent && mac.mirror.sounds == .pad)
+        check("the Mac joins what was already playing", until(5) { a.playingSlot[0] == 0 })
         a.launch(SlotID(track: 1, scene: 0))
-        check("lanzar en el Mac suena en el iPad", until(4) { b.playingSlot[1] == 0 } && until(1) { a.playingSlot[1] == 0 })
+        check("launching on the Mac plays on the iPad", until(4) { b.playingSlot[1] == 0 } && until(1) { a.playingSlot[1] == 0 })
         b.setVolume(0, db: -6)
         b.setKey(MusicalKey(tonic: 0, mode: .major))
         a.setMute(1, true)
         a.setEffect(0, slot: 1, kind: .filter)
         a.setEffectAmount(0, slot: 1, amount: 0.4)
+        let duo = FXPad(x: .init(track: 0, slot: 1), y: .init(track: 0, slot: 0))
+        a.setFXPad(0, duo)
         wait(0.2)
-        check("volumen y tono del iPad, en el Mac", a.mix[0].volumeDb == -6 && a.key.tonic == 0)
-        check("mute y efecto del Mac, en el iPad", b.mix[1].mute && b.effects[0][1].kind == .filter && b.effects[0][1].amount == 0.4)
+        check("2D surface pair of the Mac, on the iPad", b.fxPads[0] == duo)
+        a.setFXPad(0, nil)
+        check("volume and key from the iPad, on the Mac", a.mix[0].volumeDb == -6 && a.key.tonic == 0)
+        check("mute and effect from the Mac, on the iPad", b.mix[1].mute && b.effects[0][1].kind == .filter && b.effects[0][1].amount == 0.4)
         a.setMute(1, false)
         a.setEffect(0, slot: 1, kind: .none)
-        // Los dos a la vez con el mismo fader.
+        // Both at once with the same fader.
         for i in 0..<30 { a.setVolume(0, db: -Double(i % 12)); b.setVolume(0, db: -Double((i * 5) % 12)); wait(0.01) }
         wait(2.5)
-        check("dos manos en el mismo fader: acaban igual", a.mix[0].volumeDb == b.mix[0].volumeDb, "\(a.mix[0].volumeDb) / \(b.mix[0].volumeDb)")
+        check("two hands on the same fader: they end up equal", a.mix[0].volumeDb == b.mix[0].volumeDb, "\(a.mix[0].volumeDb) / \(b.mix[0].volumeDb)")
         let same = SessionMirror.flat(a) == SessionMirror.flat(b)
-        check("todos los valores iguales", same, same ? "" : "\(SessionMirror.flat(a).filter { SessionMirror.flat(b)[$0.key] != $0.value })")
+        check("all values equal", same, same ? "" : "\(SessionMirror.flat(a).filter { SessionMirror.flat(b)[$0.key] != $0.value })")
         wait(2)
         let end = HostTime.now - 0.1
         let l1 = lag(pad.heard(end - 1.8, end), mac.heard(end - 1.8, end))
-        check("por cable, el audio de los dos va en el mismo punto (< 5 ms)", abs(l1.ms) < 5 && l1.r > 0.9, String(format: "%.2f ms, parecido %.3f", l1.ms, l1.r))
+        check("by cable, both audio outputs are at the same point (< 5 ms)", abs(l1.ms) < 5 && l1.r > 0.9, String(format: "%.2f ms, similarity %.3f", l1.ms, l1.r))
         a.setBpm(126)
         wait(4)
         let end2 = HostTime.now - 0.1
         let l2 = lag(pad.heard(end2 - 1.5, end2), mac.heard(end2 - 1.5, end2))
-        check("tempo cambiado en el Mac: los dos a 126 y en el mismo punto", b.bpm == 126 && abs(l2.ms) < 5 && l2.r > 0.9, String(format: "%.2f ms, parecido %.3f", l2.ms, l2.r))
+        check("tempo changed on the Mac: both at 126 and at the same point", b.bpm == 126 && abs(l2.ms) < 5 && l2.r > 0.9, String(format: "%.2f ms, similarity %.3f", l2.ms, l2.r))
         a.load(macPaths[1], into: SlotID(track: 2, scene: 3))
-        check("un clip cargado en el Mac aparece en el iPad", until(2) { b.slot(SlotID(track: 2, scene: 3)).status == .ready })
+        check("a clip loaded on the Mac appears on the iPad", until(2) { b.slot(SlotID(track: 2, scene: 3)).status == .ready })
         a.load(macPaths[3], into: SlotID(track: 3, scene: 0))
         wait(0.5)
-        check("si el iPad no tiene ese sample, lo dice", b.slot(SlotID(track: 3, scene: 0)).status == .empty && pad.mirror.message?.contains("Falta un clip") == true, pad.mirror.message ?? "")
-        check("y no se lo quita al Mac", a.slot(SlotID(track: 3, scene: 0)).status == .ready)
+        check("if the iPad doesn't have that sample, it says so", b.slot(SlotID(track: 3, scene: 0)).status == .empty && pad.mirror.message?.contains("One clip is missing") == true, pad.mirror.message ?? "")
+        check("and it doesn't take it away from the Mac", a.slot(SlotID(track: 3, scene: 0)).status == .ready)
         a.clear(SlotID(track: 2, scene: 3))
-        check("vaciar una casilla en el Mac la vacía en el iPad", until(1) { b.slot(SlotID(track: 2, scene: 3)).status == .empty })
+        check("emptying a cell on the Mac empties it on the iPad", until(1) { b.slot(SlotID(track: 2, scene: 3)).status == .empty })
         mac.mirror.setSounds(.mac)
         wait(0.2)
-        check("pasar el sonido al Mac", pad.silent && !mac.silent && pad.mirror.sounds == .mac)
+        check("move the sound to the Mac", pad.silent && !mac.silent && pad.mirror.sounds == .mac)
         b.stopTrack(1)
-        check("parar una pista desde el iPad la para en el Mac", until(4) { a.playingSlot[1] == nil && b.playingSlot[1] == nil })
+        check("stopping a track from the iPad stops it on the Mac", until(4) { a.playingSlot[1] == nil && b.playingSlot[1] == nil })
         b.stopAll()
-        check("parar todo en uno para los dos", until(1) { !a.transportPlaying && !b.transportPlaying })
+        check("stopping everything on one stops both", until(1) { !a.transportPlaying && !b.transportPlaying })
         a.launch(SlotID(track: 0, scene: 1))
-        check("lanzar con todo parado arranca los dos", until(2) { a.playingSlot[0] == 1 && b.playingSlot[0] == 1 })
+        check("launching with everything stopped starts both", until(2) { a.playingSlot[0] == 1 && b.playingSlot[0] == 1 })
         wait(0.5)
         let bytes0 = wire.bytes
         wait(1)
         let kbs = Double(wire.bytes - bytes0) / 1000
-        check("en reposo, poco tráfico", kbs < 20, String(format: "%.1f kB/s", kbs))
+        check("at rest, little traffic", kbs < 20, String(format: "%.1f kB/s", kbs))
 
-        // MARK: Por wifi, con picos
-        check("por cable, el que sigue mide su desfase", (pad.mirror.errorMs.map { abs($0) < 5 } ?? false), "\(pad.mirror.errorMs ?? .nan) ms")
+        // MARK: Over wifi, with spikes
+        check("by cable, the follower measures its offset", (pad.mirror.errorMs.map { abs($0) < 5 } ?? false), "\(pad.mirror.errorMs ?? .nan) ms")
         wire.delay = { Double.random(in: 0...1) < 0.1 ? Double.random(in: 0.06...0.12) : Double.random(in: 0.008...0.016) }
-        // Más de 5 s: que el que sigue olvide lo rápido que iba el cable y mida solo con la wifi.
+        // More than 5 s: so the follower forgets how fast the cable was and measures with wifi only.
         wait(10)
         let end3 = HostTime.now - 0.1
         let l3 = lag(mac.heard(end3 - 1.5, end3), pad.heard(end3 - 1.5, end3))
-        check("por wifi con picos, en el mismo punto (< 20 ms)", abs(l3.ms) < 20 && l3.r > 0.8, String(format: "%.2f ms, parecido %.3f; él cree %.1f ms", l3.ms, l3.r, pad.mirror.errorMs ?? .nan))
+        check("over Wi-Fi with spikes, at the same point (< 20 ms)", abs(l3.ms) < 20 && l3.r > 0.8, String(format: "%.2f ms, similarity %.3f; it thinks %.1f ms", l3.ms, l3.r, pad.mirror.errorMs ?? .nan))
         b.launch(SlotID(track: 1, scene: 0))
-        check("lanzar por wifi", until(4) { a.playingSlot[1] == 0 && b.playingSlot[1] == 0 })
+        check("launch over Wi-Fi", until(4) { a.playingSlot[1] == 0 && b.playingSlot[1] == 0 })
         wire.cut()
         wait(0.6)
-        check("se corta el enlace: el que suena sigue; el otro para y recupera el sonido", a.playingSlot[0] == 1 && !mac.silent && !b.transportPlaying && !pad.silent)
+        check("the link is cut: the one playing goes on; the other stops and gets its sound back", a.playingSlot[0] == 1 && !mac.silent && !b.transportPlaying && !pad.silent)
         return checks
     }
 }

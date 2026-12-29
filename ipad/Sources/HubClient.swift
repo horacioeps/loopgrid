@@ -3,22 +3,22 @@ import Foundation
 import LoopGridCore
 import Security
 
-/// HUB de LoopGrid en el VPS (`hub/loopgrid_hub.py`): el modo Autónomo baja de ahí
-/// sesiones y samples por HTTPS y sube las sesiones que se guardan en el iPad.
+/// LoopGrid HUB on the VPS (`hub/loopgrid_hub.py`): Standalone mode downloads from it
+/// sessions and samples over HTTPS and uploads the sessions saved on the iPad.
 ///
-/// Dónde queda cada cosa en el iPad (dentro de `LocalStore.root`):
-/// - Sesiones/<nombre>.json: las del hub (`sesiones/`, `ipad/sesiones/`, `mashups/`) con rutas del iPad,
-///   igual que las copiadas del Mac.
-/// - Un sample que en el Mac tiene ruta conocida (la sesión del hub la trae en `hub.origen`) va
-///   al mismo sitio que si se copiara del Mac (`LocalStore.localURL(forMacPath:)`), y se apunta
-///   en copiados.json: las dos fuentes comparten fichero y ninguna lo baja dos veces.
-/// - Lo demás, a Hub/<ruta del hub>. Hub/ guarda también la sesión tal cual llega del hub.
-/// - hub.json: ruta del hub → huella y fichero local; sesiones hechas en el iPad y si ya subieron.
+/// Where each thing ends up on the iPad (inside `LocalStore.root`):
+/// - Sesiones/<nombre>.json: the hub ones (`sesiones/`, `ipad/sesiones/`, `mashups/`) with iPad
+///   paths, like those copied from the Mac.
+/// - A sample with a known path on the Mac (the hub session has it in `hub.origen`) goes
+///   to the same place as if copied from the Mac (`LocalStore.localURL(forMacPath:)`), and is
+///   noted in copiados.json: both sources share the file and neither downloads it twice.
+/// - The rest, to Hub/<ruta del hub>. Hub/ also keeps the session as it arrives from the hub.
+/// - hub.json: hub path → hash and local file; sessions made on the iPad and whether uploaded.
 ///
-/// Las descargas van a trozos de 8 MB con Range a un parcial en Caches: si se corta, la
-/// siguiente sincronización sigue donde iba. Al final se comprueba la huella sha256.
+/// Downloads go in 8 MB chunks with Range to a partial file in Caches: if cut off, the
+/// next sync carries on where it was. At the end the sha256 hash is checked.
 
-// MARK: - Ajustes y Llavero
+// MARK: - Settings and Keychain
 
 enum HubKeychain {
     private static let service = "io.github.horacioeps.loopgrid.hub"
@@ -52,7 +52,7 @@ enum HubKeychain {
 
 enum HubConfig {
     static let defaultURL = "https://hub.example.com"
-    /// Pruebas: `-hub URL -hubtoken T` (no se guardan) o lo que ponga el autotest.
+    /// Tests: `-hub URL -hubtoken T` (not saved) or whatever the autotest sets.
     static var overrideURL: String? = UserDefaults.standard.string(forKey: "hub")
     static var overrideToken: String? = UserDefaults.standard.string(forKey: "hubtoken")
 
@@ -68,14 +68,14 @@ enum HubConfig {
         return HubAPI(base: url, token: token)
     }
 
-    /// Bajar también lo que no usa ninguna sesión (toda la librería, unos GB).
+    /// Also download what no session uses (the whole library, a few GB).
     static var wholeLibrary: Bool {
         get { UserDefaults.standard.bool(forKey: "hubWholeLibrary") }
         set { UserDefaults.standard.set(newValue, forKey: "hubWholeLibrary") }
     }
 }
 
-// MARK: - La API
+// MARK: - The API
 
 struct HubFile: Codable, Equatable {
     struct Variant: Codable, Equatable {
@@ -86,7 +86,7 @@ struct HubFile: Codable, Equatable {
     var size: Int
     var sha256: String
     var modified: Double
-    /// Copia FLAC idéntica (sin pérdida) que da el hub en /v1/flac/: baja casi el doble de rápido.
+    /// Identical (lossless) FLAC copy served by the hub at /v1/flac/: downloads almost twice as fast.
     var flac: Variant?
 }
 
@@ -109,7 +109,7 @@ struct HubAPI {
         return URLSession(configuration: c)
     }()
 
-    /// La ruta del hub, letra a letra en NFC y con los caracteres raros escapados.
+    /// The hub path, letter by letter in NFC and with odd characters escaped.
     static func encode(_ rel: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "?#[]%;")
@@ -127,10 +127,10 @@ struct HubAPI {
 
     private func check(_ resp: URLResponse, _ data: Data, ok: Set<Int>) throws -> Int {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 401 { throw HubError("el token no vale", status: 401) }
+        if code == 401 { throw HubError("the token is not valid", status: 401) }
         guard ok.contains(code) else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw HubError("el hub responde \(code)\(msg.map { ": \($0)" } ?? "")", status: code)
+            throw HubError("the hub answers \(code)\(msg.map { ": \($0)" } ?? "")", status: code)
         }
         return code
     }
@@ -151,7 +151,7 @@ struct HubAPI {
     func manifest() async throws -> [String: HubFile] {
         struct M: Decodable { var files: [HubFile] }
         var r = request("/v1/manifest")
-        r.timeoutInterval = 600 // la primera vez el hub calcula huellas
+        r.timeoutInterval = 600 // the first time the hub computes hashes
         let (data, resp) = try await Self.session.data(for: r)
         _ = try check(resp, data, ok: [200])
         let files = try JSONDecoder().decode(M.self, from: data).files
@@ -164,20 +164,20 @@ struct HubAPI {
         return data
     }
 
-    /// Bytes [from, to] de un fichero (o de su copia FLAC).
+    /// Bytes [from, to] of a file (or of its FLAC copy).
     func range(_ rel: String, flac: Bool = false, from: Int, to: Int) async throws -> Data {
         var r = request((flac ? "/v1/flac/" : "/v1/file/") + Self.encode(rel))
         r.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
         let (data, resp) = try await Self.session.data(for: r)
         let code = try check(resp, data, ok: [200, 206])
-        if code == 200 { // sin rango: vale si se pedía desde el principio
-            guard from == 0 else { throw HubError("el hub no admite Range") }
+        if code == 200 { // no range: fine if requested from the start
+            guard from == 0 else { throw HubError("the hub does not support Range") }
             return data.prefix(to + 1)
         }
         return data
     }
 
-    /// Subida: 201 nuevo, 200 ya estaba igual; 409 si hay otro contenido con ese nombre.
+    /// Upload: 201 new, 200 already identical; 409 if there is other content with that name.
     func put(_ rel: String, data: Data) async throws -> Int {
         var r = request("/v1/file/" + Self.encode(rel), method: "PUT")
         r.setValue(HubLocal.sha256(data), forHTTPHeaderField: "X-Sha256")
@@ -193,7 +193,7 @@ struct HubAPI {
     }
 }
 
-// MARK: - Lo guardado en el iPad
+// MARK: - What is stored on the iPad
 
 enum HubLocal {
     struct Entry: Codable, Equatable {
@@ -204,20 +204,20 @@ enum HubLocal {
     }
 
     struct Index: Codable {
-        /// Ruta del hub → fichero local.
+        /// Hub path → local file.
         var files: [String: Entry] = [:]
-        /// Sesión local → huella de la del hub con la que se escribió.
+        /// Local session → hash of the hub one it was written from.
         var sessions: [String: String] = [:]
-        /// Sesiones guardadas en el iPad → huella de lo subido ("" = falta subir).
+        /// Sessions saved on the iPad → hash of what was uploaded ("" = still to upload).
         var made: [String: String] = [:]
-        /// Sesión del iPad → ruta con la que subió al hub.
+        /// iPad session → path it was uploaded to in the hub.
         var uploadedAs: [String: String] = [:]
-        /// Mashups guardados aquí → su ficha «mashup» en JSON: suben a mashups/ con ella
-        /// (`MashupColumns.swift`). Opcional: los hub.json de antes no lo traen.
+        /// Mashups saved here → their «mashup» record in JSON: they go up to mashups/ with it
+        /// (`MashupColumns.swift`). Optional: older hub.json files don't have it.
         var mashups: [String: String]?
-        /// Grabaciones (fichero de Grabaciones/) → huella de lo subido ("" = falta subir).
+        /// Recordings (file in Grabaciones/) → hash of what was uploaded ("" = still to upload).
         var recordings: [String: String] = [:]
-        /// Grabación → ruta con la que subió (grabaciones/<aparato>/…, quizá con _vN).
+        /// Recording → path it was uploaded to (grabaciones/<aparato>/…, maybe with _vN).
         var recordingsAs: [String: String] = [:]
     }
 
@@ -233,7 +233,7 @@ enum HubLocal {
         return (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: indexURL))) ?? Index()
     }
 
-    /// Leer, cambiar y guardar sin que otro hilo se cuele en medio.
+    /// Read, change and save without another thread slipping in between.
     @discardableResult
     static func update<T>(_ change: (inout Index) -> T) -> T {
         lock.lock(); defer { lock.unlock() }
@@ -270,7 +270,7 @@ enum HubLocal {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// La misma ruta del hub que da `hub_push.py` a un fichero del Mac.
+    /// The same hub path that `hub_push.py` gives to a Mac file.
     static func hubPath(forMacPath mac: String) -> String {
         let n = mac.precomposedStringWithCanonicalMapping
         if let r = n.range(of: "/Music/LoopGrid/") {
@@ -280,14 +280,14 @@ enum HubLocal {
             if parts.count == 2, parts[0] == "Impro" { return "impro/" + parts[1] }
             return "otros/" + rest
         }
-        // Huella de la ruta tal cual (como `LocalStore.localURL`), nombre en NFC.
+        // Hash of the path as is (like `LocalStore.localURL`), name in NFC.
         let digest = SHA256.hash(data: Data(mac.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         let u = URL(fileURLWithPath: mac)
         let ext = u.pathExtension.isEmpty ? "" : ".\(u.pathExtension)"
         return "externos/\(u.deletingPathExtension().lastPathComponent) [\(digest)]\(ext)".precomposedStringWithCanonicalMapping
     }
 
-    // MARK: Versiones de las sesiones del iPad
+    // MARK: Versions of the iPad's sessions
 
     /// «X_v3» → («X», 3); «X» → («X», 1).
     static func splitVersion(_ name: String) -> (String, Int) {
@@ -297,7 +297,7 @@ enum HubLocal {
         return (name, 1)
     }
 
-    /// Nombres de sesión que ya existen aquí o en el hub (lo último que se supo de él).
+    /// Session names that already exist here or in the hub (the last that was known of it).
     static func takenNames() -> Set<String> {
         var taken = Set(LocalStore.sessionNames)
         for rel in load().files.keys where rel.hasSuffix(".json") && (rel.hasPrefix("sesiones/") || rel.hasPrefix("ipad/sesiones/") || rel.hasPrefix("mashups/")) {
@@ -316,12 +316,12 @@ enum HubLocal {
         return "\(base)_v\(n + 1)"
     }
 
-    /// Nombre con el que se guarda una sesión en el iPad: nunca pisa. Un borrador del iPad que
-    /// aún no ha subido se sigue guardando encima; lo demás pasa a la siguiente _vN.
+    /// Name a session is saved under on the iPad: never overwrites. An iPad draft that
+    /// hasn't been uploaded yet keeps being saved over; anything else moves to the next _vN.
     static func saveName(for title: String) -> String {
         let idx = load()
         if !title.isEmpty, idx.made[title] == "" { return title }
-        return nextVersion(of: title.isEmpty ? "Sesión del \(Device.name)" : title, taken: takenNames())
+        return nextVersion(of: title.isEmpty ? "\(Device.name) session" : title, taken: takenNames())
     }
 
     static func markMade(_ name: String) {
@@ -329,8 +329,8 @@ enum HubLocal {
     }
 }
 
-/// Un hub.json de una versión anterior (sin las claves nuevas) se lee igual: si fallara, la
-/// siguiente escritura lo dejaría en blanco.
+/// A hub.json from an earlier version (without the new keys) reads fine: if it failed, the
+/// next write would leave it blank.
 extension HubLocal.Index {
     private enum Keys: String, CodingKey { case files, sessions, made, uploadedAs, mashups, recordings, recordingsAs }
 
@@ -346,12 +346,12 @@ extension HubLocal.Index {
     }
 }
 
-// MARK: - Sincronizar
+// MARK: - Syncing
 
-/// Una pasada: baja el manifiesto y las sesiones (poca cosa) y sube lo hecho aquí. Los samples
-/// NO se bajan en la pasada: se bajan los de una sesión al abrirla (`only`), porque el iPad tiene
-/// poco sitio. Con «toda la librería» marcado, la pasada sí lo baja todo.
-/// Corre fuera del hilo principal; la música no se entera.
+/// One pass: downloads the manifest and sessions (not much) and uploads what was made here. Samples
+/// are NOT downloaded in the pass: a session's are downloaded when opening it (`only`), since the
+/// iPad has little space. With “whole library” checked, the pass does download everything.
+/// Runs off the main thread; the music doesn't notice.
 final class HubWorker: @unchecked Sendable {
     struct Progress: Equatable {
         var done = 0
@@ -378,13 +378,13 @@ final class HubWorker: @unchecked Sendable {
 
     private let api: HubAPI
     private let wholeLibrary: Bool
-    /// Solo esta sesión y sus samples (al abrirla); sin subir nada.
+    /// Only this session and its samples (when opening it); uploads nothing.
     private let only: String?
-    /// Con `only`: la sesión ya está escrita con sus rutas (se puede abrir) y cada sample que
-    /// llega (ruta del iPad), en el orden de la parrilla: primero la escena 1.
+    /// With `only`: the session is already written with its paths (it can be opened) and each sample
+    /// that arrives (iPad path), in grid order: scene 1 first.
     var onSessionReady: (() -> Void)?
     var onFile: ((String) -> Void)?
-    /// Bajar la copia FLAC cuando la haya (se apaga para las pruebas del WAV).
+    /// Download the FLAC copy when there is one (turned off for the WAV tests).
     static var useFlac: Bool {
         get { UserDefaults.standard.object(forKey: "hubFlac") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "hubFlac") }
@@ -405,11 +405,11 @@ final class HubWorker: @unchecked Sendable {
         do {
             try await sync()
         } catch is CancellationError {
-            report.error = "cancelada"
+            report.error = "canceled"
         } catch {
             report.error = error.localizedDescription
         }
-        trace(report.error == nil ? "hub" : "error", "sincronización con el hub", [
+        trace(report.error == nil ? "hub" : "error", "sync with the hub", [
             "sessions": report.sessions, "downloaded": report.downloaded, "bytes": report.bytes,
             "resumed": report.resumedBytes, "adopted": report.adopted, "uploaded": report.uploaded,
             "recordings": report.uploadedRecordings,
@@ -424,7 +424,7 @@ final class HubWorker: @unchecked Sendable {
         try? fm.createDirectory(at: HubLocal.partialsDir, withIntermediateDirectories: true)
         var manifest = try await api.manifest()
 
-        // 0. Catálogo de temas (género, artista): el `otros/catalogo/temas_vN.json` de N mayor.
+        // 0. Song catalog (genre, artist): the `otros/catalogo/temas_vN.json` with the highest N.
         if only == nil, let rel = TemaCatalog.latest(in: manifest.keys), let f = manifest[rel] {
             let url = HubLocal.hubDir.appendingPathComponent(rel)
             if (try? Data(contentsOf: url)).map(HubLocal.sha256) != f.sha256, let data = try? await api.data(rel),
@@ -435,12 +435,12 @@ final class HubWorker: @unchecked Sendable {
             }
         }
 
-        // 1. Sesiones: se bajan las nuevas o cambiadas; de todas salen los samples que hacen falta.
+        // 1. Sessions: download new or changed ones; from all of them come the samples needed.
         let sessionRels = manifest.keys.filter(Self.isSession).sorted().filter { only == nil || Self.sessionName($0) == only }
-        var origins: [String: String] = [:]   // ruta del hub → ruta del Mac
-        var originStamp: [String: LocalStore.Copied] = [:]   // y su tamaño y fecha en el Mac
+        var origins: [String: String] = [:]   // hub path → Mac path
+        var originStamp: [String: LocalStore.Copied] = [:]   // and its size and date on the Mac
         var needed = Set<String>()
-        var order: [String] = []   // con `only`: rutas del hub en el orden de la parrilla
+        var order: [String] = []   // with `only`: hub paths in grid order
         var parsed: [(rel: String, raw: Data)] = []
         for rel in sessionRels {
             try Task.checkCancellation()
@@ -449,13 +449,13 @@ final class HubWorker: @unchecked Sendable {
             var raw = try? Data(contentsOf: rawURL)
             if raw == nil || HubLocal.sha256(raw!) != f.sha256 {
                 let data = try await api.data(rel)
-                guard HubLocal.sha256(data) == f.sha256 else { throw HubError("la sesión \(rel) llega mal") }
+                guard HubLocal.sha256(data) == f.sha256 else { throw HubError("the session \(rel) arrived damaged") }
                 try? fm.createDirectory(at: rawURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: rawURL, options: .atomic)
                 HubLocal.update { $0.files[rel] = .init(sha: f.sha256, size: f.size, local: HubLocal.relative(rawURL)) }
                 raw = data
             }
-            // La fecha del hub (la lista de inicio ordena por ella).
+            // The date in the hub (the start list sorts by it).
             try? fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: f.modified)], ofItemAtPath: rawURL.path)
             guard let raw, let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { continue }
             if let hub = obj["hub"] as? [String: Any], let origen = hub["origen"] as? [String: Any] {
@@ -471,13 +471,15 @@ final class HubWorker: @unchecked Sendable {
                 let slots = (obj["slots"] as? [[String: Any]] ?? []).sorted {
                     (($0["scene"] as? Int) ?? 0, ($0["track"] as? Int) ?? 0) < (($1["scene"] as? Int) ?? 0, ($1["track"] as? Int) ?? 0)
                 }
-                for s in slots { if let p = s["path"] as? String, needed.insert(p).inserted { order.append(p) } }
+                // The clones of each cell go last: the session can be played without them.
+                let clones = slots.flatMap { $0["variants"] as? [[String: Any]] ?? [] }
+                for s in slots + clones { if let p = s["path"] as? String, needed.insert(p).inserted { order.append(p) } }
             }
             parsed.append((rel, raw))
         }
 
-        /// Dónde vive en el iPad un fichero del hub. Si no está ya el original y el hub tiene
-        /// copia FLAC, se baja esa (mismo audio, la mitad de bytes) como «<nombre>.wav.flac».
+        /// Where a hub file lives on the iPad. If the original isn't there already and the hub has
+        /// a FLAC copy, that one is downloaded (same audio, half the bytes) as «<nombre>.wav.flac».
         let flacOK = Self.useFlac
         func original(_ rel: String) -> URL {
             if let mac = origins[rel] { return LocalStore.localURL(forMacPath: mac) }
@@ -489,16 +491,12 @@ final class HubWorker: @unchecked Sendable {
             return wav.appendingPathExtension("flac")
         }
 
-        // 2. Las sesiones con rutas del iPad. Las hechas en el iPad no se pisan nunca.
+        // 2. The sessions with iPad paths. Those made on the iPad are never overwritten.
         let made = HubLocal.load().made
         for (rel, raw) in parsed {
             let name = Self.sessionName(rel)
             guard made[name] == nil, var file = try? JSONDecoder().decode(SessionController.File.self, from: raw) else { continue }
-            file.slots = file.slots.map { e in
-                var e = e
-                e.path = destination(e.path).path
-                return e
-            }
+            file = file.mapPaths { destination($0).path }
             let enc = JSONEncoder()
             enc.outputFormatting = [.prettyPrinted, .sortedKeys]
             if let data = try? enc.encode(file) {
@@ -511,18 +509,18 @@ final class HubWorker: @unchecked Sendable {
 
         if only != nil { onSessionReady?() }
 
-        // 3. Samples: los de la sesión que se abre (o todo, si se pidió), lo que falte o haya cambiado.
+        // 3. Samples: those of the session being opened (or all, if asked), whatever is missing or changed.
         var wanted = needed.filter { manifest[$0] != nil }
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         report.missing = needed.count - wanted.count
         if wholeLibrary && only == nil {
-            // Las grabaciones no: están en el aparato que las hizo y no las usa ninguna sesión.
+            // Not the recordings: they are on the device that made them and no session uses them.
             wanted.formUnion(manifest.keys.filter { !Self.isSession($0) && !$0.hasPrefix("ipad/sesiones/") && !$0.hasPrefix("grabaciones/") })
         }
         var queue: [(HubFile, URL)] = []
         var copied = LocalStore.index()
         var copiedChanged = false
-        // El índice se lee una vez y se escribe a tandas (son miles de ficheros).
+        // The index is read once and written in batches (there are thousands of files).
         let known = HubLocal.load().files
         var pending: [String: HubLocal.Entry] = [:]
         func flush() {
@@ -539,7 +537,7 @@ final class HubWorker: @unchecked Sendable {
             if entry?.sha == f.sha256, entry.map({ HubLocal.absolute($0.local).path }) == dest.path, LocalStore.isPresent(dest) {
                 continue
             }
-            // Ya estaba en otro sitio (bajado antes sin saber su ruta del Mac): se mueve.
+            // It was already elsewhere (downloaded before without knowing its Mac path): it is moved.
             if let entry, entry.sha == f.sha256, HubLocal.absolute(entry.local).path != dest.path,
                HubLocal.absolute(entry.local).pathExtension == dest.pathExtension,
                fm.fileExists(atPath: HubLocal.absolute(entry.local).path) {
@@ -552,7 +550,7 @@ final class HubWorker: @unchecked Sendable {
                     continue
                 }
             }
-            // Copiado del Mac con el mismo contenido: se adopta sin bajarlo.
+            // Copied from the Mac with the same content: adopted without downloading.
             if fm.fileExists(atPath: dest.path),
                (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.intValue == f.size,
                HubLocal.sha256(file: dest) == f.sha256 {
@@ -576,7 +574,7 @@ final class HubWorker: @unchecked Sendable {
             if pending.count >= 25 || only != nil { flush() }
             onFile?(dest.standardizedFileURL.path)
             if !asFlac, let mac = origins[f.path], let stamp = originStamp[f.path] {
-                // La copia del Mac lo dará por copiado.
+                // The Mac copy will consider it copied.
                 copied[mac] = stamp
                 copiedChanged = true
             }
@@ -595,15 +593,15 @@ final class HubWorker: @unchecked Sendable {
             }
         }
 
-        // 4. Subir lo hecho en el iPad: sesiones y grabaciones.
+        // 4. Upload what was made on the iPad: sessions and recordings.
         if only == nil {
             try await upload(&manifest)
             try await uploadRecordings(manifest)
         }
     }
 
-    /// Las grabaciones del botón ● REC que faltan por subir, a grabaciones/<aparato>/. Si el
-    /// nombre ya lo tiene otra (409), con _v2, _v3… La de aquí no cambia de nombre.
+    /// The ● REC button recordings still to upload, to grabaciones/<aparato>/. If another
+    /// already has the name (409), with _v2, _v3… The local one keeps its name.
     private func uploadRecordings(_ manifest: [String: HubFile]) async throws {
         let pending = HubLocal.load().recordings.filter { $0.value.isEmpty }.keys.sorted()
         let fm = FileManager.default
@@ -612,7 +610,7 @@ final class HubWorker: @unchecked Sendable {
             let url = Recordings.dir.appendingPathComponent(name)
             if LocalStore.needsDownload(url) { try? fm.startDownloadingUbiquitousItem(at: url); continue }
             guard fm.fileExists(atPath: url.path) else {
-                HubLocal.update { $0.recordings[name] = nil }   // borrada antes de subir
+                HubLocal.update { $0.recordings[name] = nil }   // deleted before uploading
                 continue
             }
             guard let sha = HubLocal.sha256(file: url) else { continue }
@@ -628,11 +626,11 @@ final class HubWorker: @unchecked Sendable {
                 rel = "\(base)_v\(v).\(ext)"
                 code = manifest[rel]?.sha256 == sha ? 200 : try await api.put(rel, file: url, sha: sha)
             }
-            guard code == 200 || code == 201 else { throw HubError("no se pudo subir la grabación «\(name)»") }
+            guard code == 200 || code == 201 else { throw HubError("could not upload the recording “\(name)”") }
             let finalRel = rel
             HubLocal.update { $0.recordings[name] = sha; $0.recordingsAs[name] = finalRel }
             if code == 201 { report.uploadedRecordings += 1 }
-            trace("hub", "grabación subida", ["name": name, "rel": finalRel, "code": code])
+            trace("hub", "recording uploaded", ["name": name, "rel": finalRel, "code": code])
         }
     }
 
@@ -646,7 +644,7 @@ final class HubWorker: @unchecked Sendable {
             || rel.hasPrefix("mashups/") && rel.split(separator: "/").count == 2)
     }
 
-    /// Descarga a trozos a un parcial (por huella) que sobrevive a cortes y a cerrar la app.
+    /// Chunked download to a partial file (by hash) that survives interruptions and closing the app.
     private func download(_ file: HubFile, to dest: URL, flac: Bool = false) async throws {
         let fm = FileManager.default
         var f = file
@@ -658,15 +656,15 @@ final class HubWorker: @unchecked Sendable {
         if offset > 0 {
             report.resumedBytes += offset
             progress.done += offset
-            trace("hub", "descarga reanudada", ["file": f.path, "offset": offset, "size": f.size])
+            trace("hub", "download resumed", ["file": f.path, "offset": offset, "size": f.size])
         }
-        guard let h = try? FileHandle(forWritingTo: partial) else { throw HubError("no se puede escribir \(dest.lastPathComponent)") }
+        guard let h = try? FileHandle(forWritingTo: partial) else { throw HubError("cannot write \(dest.lastPathComponent)") }
         try h.seekToEnd()
         while offset < f.size {
             try Task.checkCancellation()
             let end = min(offset + Self.chunk, f.size) - 1
             let data = try await api.range(f.path, flac: flac, from: offset, to: end)
-            guard data.count == end - offset + 1 else { try? h.close(); throw HubError("trozo corto de \(f.path)") }
+            guard data.count == end - offset + 1 else { try? h.close(); throw HubError("short chunk of \(f.path)") }
             try h.write(contentsOf: data)
             offset += data.count
             progress.done += data.count
@@ -675,7 +673,7 @@ final class HubWorker: @unchecked Sendable {
         try h.close()
         guard HubLocal.sha256(file: partial) == f.sha256 else {
             try? fm.removeItem(at: partial)
-            throw HubError("\(dest.lastPathComponent) llega con otra huella; se bajará otra vez")
+            throw HubError("\(dest.lastPathComponent) arrived with a different fingerprint; it will be downloaded again")
         }
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fm.removeItem(at: dest)
@@ -683,16 +681,16 @@ final class HubWorker: @unchecked Sendable {
         try fm.moveItem(at: partial, to: dest)
     }
 
-    /// Sesiones guardadas en el iPad que faltan por subir (o cambiaron tras subir), como
-    /// ipad/sesiones/<nombre>.json (o mashups/<nombre>.json si son mashups) con rutas del hub. Lo que no esté en el hub se sube antes.
+    /// Sessions saved on the iPad still to upload (or changed after uploading), as
+    /// ipad/sesiones/<nombre>.json (or mashups/<nombre>.json if mashups) with hub paths. What isn't in the hub is uploaded first.
     private func upload(_ manifest: inout [String: HubFile]) async throws {
         let idx = HubLocal.load()
         guard !idx.made.isEmpty else { return }
-        var byLocal: [String: String] = [:]   // ruta local → ruta del hub
+        var byLocal: [String: String] = [:]   // local path → hub path
         for (rel, e) in idx.files { byLocal[HubLocal.absolute(e.local).standardizedFileURL.path] = rel }
-        var macOf: [String: String] = [:]     // ruta local → ruta del Mac (copiados del Mac)
+        var macOf: [String: String] = [:]     // local path → Mac path (copied from the Mac)
         for mac in LocalStore.index().keys { macOf[LocalStore.localURL(forMacPath: mac).standardizedFileURL.path] = mac }
-        // Samples de sesiones del hub que aún no han bajado: su ruta del hub sale de la sesión.
+        // Samples of hub sessions not yet downloaded: their hub path comes from the session.
         var paired: [String: HubLocal.Paired]?
 
         for name in idx.made.keys.sorted() {
@@ -701,25 +699,26 @@ final class HubWorker: @unchecked Sendable {
             guard let raw = try? Data(contentsOf: url),
                   var file = try? JSONDecoder().decode(SessionController.File.self, from: raw) else { continue }
             var origen: [String: [String: Any]] = [:]
-            for i in file.slots.indices {
-                let local = URL(fileURLWithPath: file.slots[i].path)
+            var onHub: [String: String] = [:]
+            for path in file.allPaths where onHub[path] == nil {
+                let local = URL(fileURLWithPath: path)
                 let key = local.standardizedFileURL.path
                 if let rel = byLocal[key] {
-                    file.slots[i].path = rel
+                    onHub[path] = rel
                     if let mac = macOf[key] { origen[rel] = ["mac": mac] }
                     continue
                 }
                 if paired == nil { paired = HubLocal.pairedSamples() }
                 if let p = paired?[key] {
-                    file.slots[i].path = p.rel
+                    onHub[path] = p.rel
                     if let o = p.origen { origen[p.rel] = o }
                     continue
                 }
                 guard FileManager.default.fileExists(atPath: key), let sha = HubLocal.sha256(file: local) else {
-                    file.slots[i].path = HubLocal.hubPath(forMacPath: macOf[key] ?? key)
+                    onHub[path] = HubLocal.hubPath(forMacPath: macOf[key] ?? key)
                     continue
                 }
-                // Un sample que el hub no tiene: a su ruta de siempre o, si está ocupada, a ipad/samples/.
+                // A sample the hub doesn't have: to its usual path or, if taken, to ipad/samples/.
                 var rel = macOf[key].map(HubLocal.hubPath(forMacPath:)) ?? "ipad/samples/\(local.lastPathComponent)".precomposedStringWithCanonicalMapping
                 if manifest[rel]?.sha256 != sha {
                     var code = try await api.put(rel, file: local, sha: sha)
@@ -727,7 +726,7 @@ final class HubWorker: @unchecked Sendable {
                         rel = "ipad/samples/\(String(sha.prefix(12)))-\(local.lastPathComponent)".precomposedStringWithCanonicalMapping
                         code = try await api.put(rel, file: local, sha: sha)
                     }
-                    guard code == 200 || code == 201 else { throw HubError("no se pudo subir \(local.lastPathComponent)") }
+                    guard code == 200 || code == 201 else { throw HubError("could not upload \(local.lastPathComponent)") }
                     let size = (try? FileManager.default.attributesOfItem(atPath: key)[.size] as? NSNumber)?.intValue ?? 0
                     manifest[rel] = HubFile(path: rel, size: size, sha256: sha, modified: Date().timeIntervalSince1970)
                     report.uploadedSamples += 1
@@ -735,8 +734,9 @@ final class HubWorker: @unchecked Sendable {
                 HubLocal.update { $0.files[rel] = .init(sha: sha, size: manifest[rel]?.size ?? 0, local: HubLocal.relative(local)) }
                 byLocal[key] = rel
                 if let mac = macOf[key] { origen[rel] = ["mac": mac] }
-                file.slots[i].path = rel
+                onHub[path] = rel
             }
+            file = file.mapPaths { onHub[$0] ?? $0 }
             for (rel, o) in origen {
                 guard let mac = o["mac"] as? String, let c = LocalStore.index()[mac] else { continue }
                 origen[rel] = ["mac": mac, "size": c.size, "modified": c.modified]
@@ -748,20 +748,20 @@ final class HubWorker: @unchecked Sendable {
             let dir = meta != nil ? "mashups" : "ipad/sesiones"
             let data = try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys])
             let sha = HubLocal.sha256(data)
-            if HubLocal.load().made[name] == sha { continue } // ya subida así
+            if HubLocal.load().made[name] == sha { continue } // already uploaded that way
 
             var target = name
             var rel = "\(dir)/\(target).json".precomposedStringWithCanonicalMapping
             var code = try await api.put(rel, data: data)
             if code == 409 {
-                // Ese nombre ya lo usa otra sesión (otro aparato, o esta antes de cambiarla):
-                // la de aquí pasa a la siguiente _vN, aquí y en el hub.
+                // That name is already used by another session (another device, or this one before changing it):
+                // the local one moves to the next _vN, here and in the hub.
                 var taken = HubLocal.takenNames()
                 taken.formUnion(manifest.keys.filter(Self.isSession).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent })
                 target = HubLocal.nextVersion(of: name, taken: taken)
                 rel = "\(dir)/\(target).json".precomposedStringWithCanonicalMapping
                 code = try await api.put(rel, data: data)
-                guard code != 409 else { throw HubError("no se pudo subir «\(name)»: nombre ocupado") }
+                guard code != 409 else { throw HubError("could not upload “\(name)”: name taken") }
                 try FileManager.default.moveItem(at: url, to: LocalStore.sessionURL(target))
                 report.renamed[name] = target
             }
@@ -773,7 +773,7 @@ final class HubWorker: @unchecked Sendable {
                 idx.uploadedAs[finalName] = rel
                 idx.files[rel] = .init(sha: sha, size: data.count, local: HubLocal.relative(HubLocal.hubDir.appendingPathComponent(rel)))
             }
-            // Copia tal cual en Hub/ para que la próxima pasada no la baje.
+            // Exact copy in Hub/ so the next pass doesn't download it.
             let rawURL = HubLocal.hubDir.appendingPathComponent(rel)
             try? FileManager.default.createDirectory(at: rawURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: rawURL, options: .atomic)
@@ -783,7 +783,7 @@ final class HubWorker: @unchecked Sendable {
     }
 }
 
-/// El estado de la sincronización con el hub para la interfaz. Una a la vez.
+/// The state of the hub sync for the interface. One at a time.
 final class HubSync: ObservableObject, @unchecked Sendable {
     static let shared = HubSync()
 
@@ -793,28 +793,28 @@ final class HubSync: ObservableObject, @unchecked Sendable {
     @Published var showSettings = false
     @Published private(set) var hasToken = HubConfig.token != nil
     @Published private(set) var lastReport: HubWorker.Report?
-    /// La lista de sesiones del modelo, al día tras cada pasada.
+    /// The model's session list, up to date after each pass.
     var onSessionsChanged: (() -> Void)?
-    /// Rutas del iPad de los samples de la sesión abierta (no se borran al liberar espacio).
+    /// iPad paths of the open session's samples (not deleted when freeing space).
     var keepPaths: (() -> Set<String>)?
     private var task: Task<HubWorker.Report, Never>?
     private var again = false
 
     func refreshToken() { hasToken = HubConfig.token != nil }
 
-    /// Empieza una pasada si no hay otra; si la hay, deja otra pedida para después.
+    /// Starts a pass if there is no other; if there is, leaves another requested for later.
     func start() {
         guard HubConfig.api() != nil else { return }
         if running { again = true; return }
         Task { await self.sync() }
     }
 
-    /// Una pasada entera; devuelve el resumen (lo usa el autotest).
+    /// A whole pass; returns the summary (used by the autotest).
     @discardableResult
     func sync() async -> HubWorker.Report { await pass(only: nil) }
 
-    /// Antes de abrir una sesión del hub: la sesión y sus samples que falten. Si no hay red,
-    /// vuelve con el error y se abre con lo que ya haya.
+    /// Before opening a hub session: the session and its missing samples. Without a network,
+    /// it returns the error and opens with whatever is there.
     @discardableResult
     func fetch(_ session: String, onSessionReady: (() -> Void)? = nil, onFile: ((String) -> Void)? = nil) async -> HubWorker.Report {
         guard HubLocal.load().sessions[session] != nil, HubConfig.api() != nil else { return .init() }
@@ -825,21 +825,21 @@ final class HubSync: ObservableObject, @unchecked Sendable {
     private func pass(only: String?, onSessionReady: (() -> Void)? = nil, onFile: ((String) -> Void)? = nil) async -> HubWorker.Report {
         if let task, only == nil { return await task.value }
         guard let api = HubConfig.api() else {
-            let r = HubWorker.Report(error: "falta el token del hub")
-            await MainActor.run { message = "Falta el token del hub"; lastReport = r }
+            let r = HubWorker.Report(error: "the hub token is missing")
+            await MainActor.run { message = "The hub token is missing"; lastReport = r }
             return r
         }
         let whole = HubConfig.wholeLibrary
         await MainActor.run {
             running = true
             progress = nil
-            message = "Conectando con \(HubConfig.host)…"
+            message = "Connecting to \(HubConfig.host)…"
         }
         let t = Task.detached(priority: .utility) { () -> HubWorker.Report in
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                 DispatchQueue.main.async { LocalStore.whenReady { c.resume() } }
             }
-            // Progreso a la interfaz como mucho 10 veces por segundo.
+            // Progress to the interface at most 10 times a second.
             var last = Date.distantPast
             let worker = HubWorker(api: api, wholeLibrary: whole, only: only) { [weak self] p in
                 let now = Date()
@@ -859,7 +859,7 @@ final class HubSync: ObservableObject, @unchecked Sendable {
             progress = nil
             lastReport = r
             NotificationCenter.default.post(name: Recorder.changed, object: nil)
-            message = only.map { r.error == nil ? (r.downloaded > 0 ? "«\($0)»: \(r.downloaded) samples bajados (\(r.bytes / 1_000_000) MB)" : nil) : "«\($0)»: sin hub (\(r.error!)), se abre con lo que hay" } ?? Self.describe(r)
+            message = only.map { r.error == nil ? (r.downloaded > 0 ? "“\($0)”: \(r.downloaded) samples downloaded (\(r.bytes / 1_000_000) MB)" : nil) : "“\($0)”: no hub (\(r.error!)), opening with what is here" } ?? Self.describe(r)
             onSessionsChanged?()
             if again { again = false; start() }
         }
@@ -869,23 +869,23 @@ final class HubSync: ObservableObject, @unchecked Sendable {
     func cancel() { task?.cancel() }
 
     static func describe(_ r: HubWorker.Report) -> String {
-        if let e = r.error { return "Hub: no se pudo sincronizar (\(e)). Lo ya bajado sigue sirviendo sin red." }
-        var parts = ["\(r.sessions) sesiones"]
-        parts.append(r.downloaded > 0 ? "\(r.downloaded) samples nuevos (\(r.bytes / 1_000_000) MB)" : "los samples se bajan al abrir cada sesión")
-        if r.uploaded > 0 { parts.append("\(r.uploaded) sesiones subidas") }
-        if r.uploadedRecordings > 0 { parts.append(r.uploadedRecordings == 1 ? "1 grabación subida" : "\(r.uploadedRecordings) grabaciones subidas") }
-        if r.missing > 0 { parts.append("\(r.missing) samples que no están en el hub") }
-        return "Hub al día: " + parts.joined(separator: ", ")
+        if let e = r.error { return "Hub: could not sync (\(e)). What is already downloaded still works without a network." }
+        var parts = ["\(r.sessions) sessions"]
+        parts.append(r.downloaded > 0 ? "\(r.downloaded) new samples (\(r.bytes / 1_000_000) MB)" : "samples download when you open each session")
+        if r.uploaded > 0 { parts.append("\(r.uploaded) sessions uploaded") }
+        if r.uploadedRecordings > 0 { parts.append(r.uploadedRecordings == 1 ? "1 recording uploaded" : "\(r.uploadedRecordings) recordings uploaded") }
+        if r.missing > 0 { parts.append("\(r.missing) samples that are not on the hub") }
+        return "Hub up to date: " + parts.joined(separator: ", ")
     }
 
-    /// Lo que ocupan en el iPad los samples bajados del hub.
+    /// How much the samples downloaded from the hub take up on the iPad.
     static func downloadedBytes() -> Int {
         HubLocal.load().files.filter { !HubWorker.isSession($0.key) && !$0.key.hasPrefix("ipad/sesiones/") }
             .reduce(0) { $0 + (FileManager.default.fileExists(atPath: HubLocal.absolute($1.value.local).path) ? $1.value.size : 0) }
     }
 
-    /// Borra los samples bajados del hub salvo `keep` (rutas del iPad de la sesión abierta).
-    /// Siguen en el hub: se vuelven a bajar al abrir la sesión que los use.
+    /// Deletes the samples downloaded from the hub except `keep` (iPad paths of the open session).
+    /// They remain in the hub: downloaded again when a session that uses them is opened.
     @discardableResult
     static func freeSpace(keeping keep: Set<String>) -> (files: Int, bytes: Int) {
         let fm = FileManager.default
@@ -901,16 +901,16 @@ final class HubSync: ObservableObject, @unchecked Sendable {
             }
         }
         try? fm.removeItem(at: HubLocal.partialsDir)
-        // Que la copia del Mac no los dé por copiados.
+        // So the Mac copy doesn't consider them copied.
         var copied = LocalStore.index()
         let before = copied.count
         copied = copied.filter { !gone.contains(LocalStore.localURL(forMacPath: $0.key).standardizedFileURL.path) }
         if copied.count != before { LocalStore.saveIndex(copied) }
-        trace("hub", "espacio liberado", ["files": gone.count, "bytes": bytes])
+        trace("hub", "space freed", ["files": gone.count, "bytes": bytes])
         return (gone.count, bytes)
     }
 
-    /// Tras guardar en el iPad: subir en cuanto se pueda.
+    /// After saving on the iPad: upload as soon as possible.
     func uploadSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
     }

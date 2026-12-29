@@ -2,10 +2,10 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// LoopGrid Phone: la pantalla del iPad repartida en dos páginas para el iPhone en horizontal
-/// (pensada para el 17 Pro Max, 956×440 puntos). Arriba, una barra fina con lo de siempre;
-/// debajo, la parrilla 8×8 con escenas (CLIPS) o el mezclador (MEZCLA). Los pads, el stutter,
-/// los efectos y el Pad 2D son los mismos que en el iPad.
+/// LoopGrid Phone: the iPad screen split into two pages for the iPhone in landscape
+/// (designed for the 17 Pro Max, 956×440 points). On top, a thin bar with the usual things;
+/// below, the 8×8 grid with scenes (CLIPS) or the mixer (MIX). The pads, the stutter,
+/// the effects and the 2D Pad are the same as on the iPad.
 struct PhoneView: View {
     @ObservedObject var model: PadModel
     let state: RemoteState
@@ -32,7 +32,7 @@ struct PhoneView: View {
                 HStack(spacing: gap) {
                     ForEach(0..<8, id: \.self) { t in
                         let track = state.tracks[t]
-                        // En CLIPS la cabecera para la pista (como la fila de stop del Push).
+                        // In CLIPS the header stops the track (like the Push's stop row).
                         TouchButton { model.send(.stopTrack(track: t)) } label: {
                             HStack(spacing: 3) {
                                 if page == .clips && track.playingSlot != nil {
@@ -51,7 +51,7 @@ struct PhoneView: View {
                     if page == .clips && state.auto != nil {
                     AutoHeader(model: model, state: state, width: sceneW, height: headH, compact: true)
                     } else {
-                    Text(page == .clips ? "Esc." : "")
+                    Text(page == .clips ? "Sc." : "")
                         .font(.lg(size: 10, weight: .semibold)).foregroundColor(PadColor.secondary)
                         .frame(width: sceneW, height: headH)
                     }
@@ -68,16 +68,17 @@ struct PhoneView: View {
         }
         .padding(.horizontal, 2)
         .ignoresSafeArea(.container, edges: .bottom)
-        // Que deslizar desde el borde (inicio, centro de control) no se coma los toques de los pads.
+        // So that swiping from the edge (home, control centre) doesn't eat the pad touches.
         .defersSystemGestures(on: .all)
         .persistentSystemOverlays(.hidden)
         .foregroundColor(PadColor.text)
         .fullScreenCover(isPresented: $model.showXY) { XYPadView(model: model) }
+        .sheet(isPresented: $model.showPhones) { PhonesSheet(model: model) }
         .fullScreenCover(isPresented: $model.showScratch) { ScratchScreen(model: model) }
         .overlay(alignment: .top) { ScratchPickBanner(model: model) }
         .overlay(alignment: .bottom) { DupesNoticeBanner(text: state.dupesNotice) }
         .onAppear {
-            // Pruebas: `-mezcla` (o `-showfx N`, que vive en el mezclador) abre MEZCLA al arrancar.
+            // Tests: `-mezcla` (or `-showfx N`, which lives in the mixer) opens MIX at startup.
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-mezcla") || args.contains("-showfx") { page = .mix }
             if args.contains("-pads") { page = .pads }
@@ -102,7 +103,7 @@ struct PhoneView: View {
                                         : model.send(.stutter(track: t, scene: s, on: on)) },
                                 replace: { model.send(.param(target: "dupes/replace/\(t)/\(s)", value: 1)) })
                         .frame(width: padW, height: padH)
-                        .overlay(SliceArmMark(slices: state.drums?.slices, track: t, scene: s, compact: true)) // armado / en PADS
+                        .overlay(SliceArmMark(slices: state.drums?.slices, track: t, scene: s, compact: true)) // armed / in PADS
                     }
                 }
             }
@@ -127,7 +128,7 @@ struct PhoneView: View {
     }
 }
 
-// MARK: - Barra superior
+// MARK: - Top bar
 
 struct PhoneTopBar: View {
     @ObservedObject var model: PadModel
@@ -145,16 +146,17 @@ struct PhoneTopBar: View {
             Menu {
                 SessionMenuSections(model: model, sessions: state.sessions, current: state.title)
                 Divider()
-                Button(model.mode == .standalone ? "Guardar en el \(Device.name)" : "Guardar en el Mac") { model.send(.saveSession) }
+                Button(model.mode == .standalone ? "Save on the \(Device.name)" : "Save on the Mac") { model.send(.saveSession) }
                 if model.mode == .standalone { HubMenuItems(); RecordMenuItems(withRecord: true) }
-                Button("Ordenar columnas por intensidad") { model.send(.sortByDensity) }
-                Toggle("Ordenar siempre por intensidad", isOn: Binding(
+                DeckMenuItems(model: model)
+                Button("Sort columns by intensity") { model.send(.sortByDensity) }
+                Toggle("Always sort by intensity", isOn: Binding(
                     get: { state.autoSort ?? false },
                     set: { model.send(.param(target: "session/autosort", value: $0 ? 1 : 0)) }))
-                Button("Mac y Launch Control…", systemImage: "dial.medium") { model.showLink = true }
-                Button("Ayuda", systemImage: "questionmark.circle") { showHelp = true }
-                Button("Tamaño de letra (\(LGTextScale.shared.percentText))…", systemImage: "textformat.size") { showTextSize = true }
-                Button(model.mode == .standalone ? "Cerrar" : "Desconectar", role: .destructive) { model.disconnect() }
+                Button("Mac and Launch Control…", systemImage: "dial.medium") { model.showLink = true }
+                Button("Help", systemImage: "questionmark.circle") { showHelp = true }
+                Button("Text size (\(LGTextScale.shared.percentText))…", systemImage: "textformat.size") { showTextSize = true }
+                Button(model.mode == .standalone ? "Close" : "Disconnect", role: .destructive) { model.disconnect() }
             } label: {
                 HStack(spacing: 4) {
                     Text(state.title + (state.dirty ? " •" : "")).lgFit()
@@ -176,10 +178,10 @@ struct PhoneTopBar: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 Menu {
-                    Section("Repetir y tiempo") {
+                    Section("Repeat and time") {
                         ForEach(PerformCatalog.all.filter { !$0.reorder }) { e in modeButton(e, current: mode.id) }
                     }
-                    Section("Reordenar") {
+                    Section("Reorder") {
                         ForEach(PerformCatalog.all.filter(\.reorder)) { e in modeButton(e, current: mode.id) }
                     }
                     ScratchMenuSection(model: model)
@@ -194,7 +196,7 @@ struct PhoneTopBar: View {
 
             TouchButton { model.send(.play) } label: { icon("play.fill", w: 40) }
             TouchButton { model.send(.stopAll) } label: { icon("stop.fill", w: 40) }
-            // ARMAR un clip de la parrilla y TROCEAR: sus trozos a los pads.
+            // ARM a grid clip and SLICE: its slices to the pads.
             if page == .clips, state.drums != nil {
                 SliceArmControls(player: model.player, slices: state.drums?.slices, height: h, font: 11, compact: true) { page = .pads }
             }
@@ -208,7 +210,7 @@ struct PhoneTopBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .gesture(DragGesture(minimumDistance: 4)
                         .onChanged { g in
-                            // Arrastrar: 1 BPM cada 8 puntos, en horizontal o en vertical.
+                            // Drag: 1 BPM every 8 points, horizontally or vertically.
                             let d = (g.translation.width - g.translation.height) / 8
                             bpmDrag = min(220, max(40, (state.bpm + d).rounded()))
                         }
@@ -220,7 +222,7 @@ struct PhoneTopBar: View {
             }
 
             if model.stutterMode {
-                // Tamaños a la vista y sin menús: se cambian con los pads pulsados.
+                // Sizes in view and without menus: they are changed with the pads held down.
                 let current = state.stutterDivision ?? 0.25
                 HStack(spacing: 1) {
                     ForEach([(2.0, "1/2"), (1.0, "1/4"), (0.5, "1/8"), (0.25, "1/16"), (0.125, "1/32")], id: \.0) { d in
@@ -238,7 +240,7 @@ struct PhoneTopBar: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             } else {
                 Menu {
-                    Section("Tónica") {
+                    Section("Root note") {
                         ForEach(0..<12, id: \.self) { pc in
                             Button {
                                 model.send(.setKey(tonic: pc, minor: state.keyMinor))
@@ -247,12 +249,12 @@ struct PhoneTopBar: View {
                             }
                         }
                     }
-                    Section("Modo") {
+                    Section("Mode") {
                         Button { model.send(.setKey(tonic: state.keyTonic, minor: false)) } label: {
-                            if !state.keyMinor { Label("Mayor", systemImage: "checkmark") } else { Text("Mayor") }
+                            if !state.keyMinor { Label("Major", systemImage: "checkmark") } else { Text("Major") }
                         }
                         Button { model.send(.setKey(tonic: state.keyTonic, minor: true)) } label: {
-                            if state.keyMinor { Label("Menor", systemImage: "checkmark") } else { Text("Menor") }
+                            if state.keyMinor { Label("Minor", systemImage: "checkmark") } else { Text("Minor") }
                         }
                     }
                 } label: {
@@ -263,7 +265,7 @@ struct PhoneTopBar: View {
                 .foregroundColor(PadColor.text)
 
                 Menu {
-                    ForEach([(0.0, "Sin cuantizar"), (1, "1/4"), (2, "1/2"), (4, "1 compás"), (8, "2 compases")], id: \.0) { q in
+                    ForEach([(0.0, "No quantize"), (1, "1/4"), (2, "1/2"), (4, "1 bar"), (8, "2 bars")], id: \.0) { q in
                         Button(q.1) { model.send(.setQuantum(q.0)) }
                     }
                 } label: {
@@ -277,10 +279,10 @@ struct PhoneTopBar: View {
             SearchButton(model: model, compact: true)
             SuggestButton(model: model, compact: true)
 
-            // CLIPS ↔ MEZCLA: en el iPhone no caben a la vez.
+            // CLIPS ↔ MIX: on the iPhone they don't fit at the same time.
             HStack(spacing: 2) {
                 pageButton("CLIPS", .clips)
-                pageButton("MEZCLA", .mix)
+                pageButton("MIX", .mix)
                 if state.drums != nil { pageButton("PADS", .pads) }
             }
             .padding(2)
@@ -291,7 +293,7 @@ struct PhoneTopBar: View {
                 PhoneStatus(model: model, meters: meters, playing: state.playing)
             }
         }
-        .sheet(isPresented: $showHelp) { HelpSheet() } // AYUDA, desde el menú de la sesión
+        .sheet(isPresented: $showHelp) { HelpSheet() } // HELP, from the session menu
     }
 
     private func pageButton(_ title: String, _ p: PhoneView.Page) -> some View {
@@ -322,16 +324,16 @@ struct PhoneTopBar: View {
 
     private func quantumShort(_ q: Double) -> String {
         switch q {
-        case 0: return "libre"
+        case 0: return "free"
         case 1: return "1/4"
         case 2: return "1/2"
-        case 8: return "2 c."
-        default: return "1 c."
+        case 8: return "2 bars"
+        default: return "1 bar"
         }
     }
 }
 
-/// Posición (compás.tiempo.semi) y, debajo, por dónde va la conexión y la CPU.
+/// Position (bar.beat.semi) and, below, how the connection and CPU are doing.
 struct PhoneStatus: View {
     @ObservedObject var model: PadModel
     @ObservedObject var meters: MetersModel
@@ -360,7 +362,7 @@ struct PhoneStatus: View {
     }
 }
 
-// MARK: - Mezclador
+// MARK: - Mixer
 
 struct PhoneMixer: View {
     @ObservedObject var model: PadModel

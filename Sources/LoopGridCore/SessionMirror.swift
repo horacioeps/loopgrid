@@ -2,25 +2,25 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// JUNTOS: el mismo tema abierto en el Mac y en el iPad (en Autónomo) a la vez. Cada uno tiene su
-/// sesión entera, con sus clips; suena uno (`sounds`) y el otro va en silencio, en el mismo compás.
-/// Lo que se toca en cualquiera de los dos pasa en los dos.
+/// TOGETHER: the same song open on the Mac and on the iPad (in Standalone) at once. Each has its
+/// whole session, with its clips; one sounds (`sounds`) and the other runs silent, in the same bar.
+/// Whatever is touched on either one happens on both.
 ///
-/// Cómo: cada lado aplana su sesión a una lista de valores (`flat`: tempo, tonalidad, volúmenes,
-/// efectos, qué clip va en cada pista…). Cuando algo cambia **aquí**, se manda solo eso; lo que llega
-/// se aplica y no se devuelve. Cada segundo el que suena manda la lista entera, y el otro corrige lo
-/// que se haya separado (dos manos a la vez en el mismo mando: manda el que suena).
+/// How: each side flattens its session into a list of values (`flat`: tempo, key, volumes,
+/// effects, which clip is on each track…). When something changes **here**, only that is sent; what arrives
+/// is applied and not sent back. Every second the sounding one sends the whole list, and the other fixes
+/// whatever has drifted (two hands on the same knob at once: the sounding one wins).
 ///
-/// El compás: el que va en silencio pregunta 4 veces por segundo dónde va la música y se corrige,
-/// empujando un poco su tempo o saltando si está lejos. No hace falta que los relojes de los dos
-/// aparatos coincidan: la ida y vuelta se mide en cada pregunta.
+/// The bar: the silent one asks 4 times a second where the music is and corrects itself,
+/// nudging its tempo a little or jumping if it is far off. The two devices' clocks do not
+/// need to match: the round trip is measured on each request.
 public final class SessionMirror: ObservableObject {
     public enum Phase: Equatable { case off, waiting, on }
 
     @Published public private(set) var phase = Phase.off
     @Published public private(set) var sounds = LinkSide.pad
     @Published public private(set) var message: String?
-    /// Cuánto se separa del que suena, en ms (en el que va en silencio).
+    /// How far it is from the sounding one, in ms (on the silent one).
     @Published public private(set) var errorMs: Double?
 
     public let side: LinkSide
@@ -28,11 +28,11 @@ public final class SessionMirror: ObservableObject {
     public var title: () -> String = { "" }
     public var send: (MirrorMessage) -> Void = { _ in }
     public var setSilent: (Bool) -> Void = { _ in }
-    /// Abre el tema que manda el otro y contesta qué samples faltan, o por qué no se puede.
-    public var open: (MirrorStart, @escaping (Result<[String], Refusal>) -> Void) -> Void = { _, done in done(.failure(.init("no se puede abrir"))) }
-    /// Dónde está aquí un sample del otro lado (nil: no está).
+    /// Opens the song the other one sends and replies which samples are missing, or why it cannot.
+    public var open: (MirrorStart, @escaping (Result<[String], Refusal>) -> Void) -> Void = { _, done in done(.failure(.init("can't open it"))) }
+    /// Where a sample from the other side is here (nil: it is not).
     public var locate: (String) -> String? = { _ in nil }
-    /// Empieza, cambia de lado o acaba.
+    /// Starts, switches sides or ends.
     public var onChange: (() -> Void)?
 
     public struct Refusal: Error { public let why: String; public init(_ why: String) { self.why = why } }
@@ -40,15 +40,15 @@ public final class SessionMirror: ObservableObject {
     private var watch: AnyCancellable?
     private var pending = false
     private var previous: [String: Double] = [:]
-    /// Lo último en lo que los dos quedaron de acuerdo, por valor.
+    /// The last thing both agreed on, per value.
     private var agreed: [String: Double] = [:]
-    /// Cuándo se tocó aquí cada valor: lo recién tocado no lo pisa la lista entera.
+    /// When each value was touched here: what was just touched is not overwritten by the full list.
     private var touched: [String: Date] = [:]
     private var layout: [[String?]] = []
     private var timer: Timer?
     private var tick = 0
     private var rtts: [Double] = []
-    /// Esperando a que el otro conteste (un enlace que se cae no puede dejar esto a medias).
+    /// Waiting for the other to reply (a dropped link must not leave this halfway).
     private var waitingSince = Date()
 
     public init(side: LinkSide) { self.side = side }
@@ -57,27 +57,27 @@ public final class SessionMirror: ObservableObject {
     public var soundsHere: Bool { phase != .on || sounds == side }
     private var otherName: String { side == .mac ? "iPad" : "Mac" }
 
-    // MARK: - Empezar y acabar
+    // MARK: - Starting and ending
 
-    /// Juntos con el tema de aquí (y sonando aquí, como hasta ahora).
+    /// Together with the song from here (and sounding here, as until now).
     public func startWithMine() {
-        // Ya va ordenada: el otro la abre tal cual. Si la ordenase él, con otra versión de LoopGrid (y otra medida
-        // de la intensidad) las filas dejarían de ser las mismas.
+        // Already sorted: the other opens it as is. If it sorted it, with another LoopGrid version (and another
+        // intensity measure) the rows would no longer be the same.
         var file = session()?.snapshot()
         file?.autoSort = nil
         guard phase == .off, let file, let data = try? JSONEncoder().encode(file) else {
-            message = "Abre un tema primero"
+            message = "Open a song first"
             return
         }
-        begin(.waiting, "Abriendo «\(title())» en el \(otherName)…")
+        begin(.waiting, "Opening “\(title())” on the \(otherName)…")
         sounds = side
         send(.start(MirrorStart(title: title(), json: String(decoding: data, as: UTF8.self), sounds: side)))
     }
 
-    /// Juntos con el tema del otro (que es el que suena).
+    /// Together with the other one's song (which is the one that sounds).
     public func startWithTheirs() {
         guard phase == .off else { return }
-        begin(.waiting, "Pidiendo el tema al \(otherName)…")
+        begin(.waiting, "Asking the \(otherName) for the song…")
         send(.ask)
     }
 
@@ -100,13 +100,13 @@ public final class SessionMirror: ObservableObject {
         agreed = previous
         touched = [:]
         layout = Self.layout(s)
-        watch = s.objectWillChange.sink { [weak self] _ in self?.schedule() }
+        watch = s.objectWillChange.merge(with: s.fine.objectWillChange).sink { [weak self] _ in self?.schedule() }
         setSilent(sounds != side)
-        trace("juntos", "empieza", ["title": title(), "sounds": sounds.rawValue, "side": side.rawValue])
+        trace("juntos", "starts", ["title": title(), "sounds": sounds.rawValue, "side": side.rawValue])
         onChange?()
     }
 
-    /// Acaba: sigue sonando el que sonaba; el otro se para y vuelve a tener sonido.
+    /// Ends: the one that was sounding goes on; the other stops and gets its sound back.
     public func stop(_ why: String? = nil, tell: Bool = true) {
         guard phase != .off else { return }
         let was = phase
@@ -121,18 +121,18 @@ public final class SessionMirror: ObservableObject {
                 session()?.stopAll()
                 session()?.mixer.send(.setNudge(1))
             }
-            // Que las voces que se paran no asomen al volver el sonido.
+            // So the voices being stopped do not peek out when the sound returns.
             let quiet = sounds != side
             DispatchQueue.main.asyncAfter(deadline: .now() + (quiet ? 0.3 : 0)) { [weak self] in
                 if self?.phase == .off { self?.setSilent(false) }
             }
         }
         if tell { send(.stop(why ?? "")) }
-        trace("juntos", "acaba", ["why": why ?? "", "side": side.rawValue])
+        trace("juntos", "ends", ["why": why ?? "", "side": side.rawValue])
         onChange?()
     }
 
-    /// Cuál suena: el Mac o el iPad.
+    /// Which one sounds: the Mac or the iPad.
     public func setSounds(_ to: LinkSide, tell: Bool = true) {
         guard phase == .on, to != sounds else { return }
         sounds = to
@@ -140,21 +140,21 @@ public final class SessionMirror: ObservableObject {
         session()?.mixer.send(.setNudge(1))
         setSilent(to != side)
         if tell { send(.sounds(to)) }
-        trace("juntos", "suena", ["sounds": to.rawValue, "side": side.rawValue])
+        trace("juntos", "playing", ["sounds": to.rawValue, "side": side.rawValue])
         onChange?()
     }
 
-    // MARK: - Lo que llega
+    // MARK: - What arrives
 
     public func receive(_ m: MirrorMessage) {
         switch m {
         case .ask:
-            guard phase == .off else { send(.refused("ya está en Juntos")); return }
-            guard session() != nil else { send(.refused("no hay ningún tema abierto en el \(side == .mac ? "Mac" : "iPad")")); return }
+            guard phase == .off else { send(.refused("it is already in Together")); return }
+            guard session() != nil else { send(.refused("no song is open on the \(side == .mac ? "Mac" : "iPad")")); return }
             startWithMine()
         case .start(let st):
-            guard phase != .on else { send(.refused("ya está en Juntos")); return }
-            begin(.waiting, "Abriendo «\(st.title)»…")
+            guard phase != .on else { send(.refused("it is already in Together")); return }
+            begin(.waiting, "Opening “\(st.title)”…")
             open(st) { [weak self] r in
                 guard let self else { return }
                 switch r {
@@ -173,7 +173,7 @@ public final class SessionMirror: ObservableObject {
         case .refused(let why):
             if phase == .waiting { stop(why, tell: false) }
         case .stop(let why):
-            stop(why.isEmpty ? "Juntos terminado desde el \(otherName)" : why, tell: false)
+            stop(why.isEmpty ? "Together ended from the \(otherName)" : why, tell: false)
         case .sounds(let to):
             setSounds(to, tell: false)
         case .set(let values):
@@ -217,7 +217,7 @@ public final class SessionMirror: ObservableObject {
         }
     }
 
-    /// Lo que se toca aquí y dura un momento (pads, scratch, stutter): también en el otro.
+    /// What is touched here and lasts a moment (pads, scratch, stutter): on the other one too.
     public func forward(_ c: RemoteCommand) {
         guard phase == .on else { return }
         switch c {
@@ -227,13 +227,13 @@ public final class SessionMirror: ObservableObject {
     }
 
     static func missingText(_ names: [String], here: LinkSide) -> String {
-        let n = names.count == 1 ? "Falta un clip" : "Faltan \(names.count) clips"
-        return "\(n) en el \(here == .mac ? "Mac" : "iPad"): \(names.prefix(2).joined(separator: ", "))\(names.count > 2 ? "…" : "")"
+        let n = names.count == 1 ? "One clip is missing" : "\(names.count) clips are missing"
+        return "\(n) on the \(here == .mac ? "Mac" : "iPad"): \(names.prefix(2).joined(separator: ", "))\(names.count > 2 ? "…" : "")"
     }
 
-    // MARK: - Valores
+    // MARK: - Values
 
-    /// Escena que suena o va a sonar en la pista; -1, nada.
+    /// Scene playing or about to play on the track; -1, nothing.
     static func going(_ s: SessionController, _ t: Int) -> Int { s.queuedSlot[t] ?? s.playingSlot[t] ?? -1 }
 
     public static func flat(_ s: SessionController) -> [String: Double] {
@@ -247,6 +247,7 @@ public final class SessionMirror: ObservableObject {
             f["mute/\(t)"] = s.mix[t].mute ? 1 : 0
             f["solo/\(t)"] = s.mix[t].solo ? 1 : 0
             f["go/\(t)"] = Double(going(s, t))
+            f["xy/\(t)"] = s.fxPads[t]?.code ?? -1
             for (i, e) in s.effects[t].enumerated() {
                 f["fx/\(t)/\(i)/a-kind"] = Double(e.kind.rawValue)
                 f["fx/\(t)/\(i)/amount"] = e.amount
@@ -260,7 +261,7 @@ public final class SessionMirror: ObservableObject {
         let stopped = values["run"] == 0 && s.transportPlaying
         if stopped { s.stopAll() }
         var launched = false
-        // En orden alfabético: el tipo de efecto antes que su mando; los lanzamientos, con el tempo ya puesto.
+        // In alphabetical order: effect type before its knob; launches, with the tempo already set.
         for (k, v) in values.sorted(by: { $0.key < $1.key }) {
             let p = k.split(separator: "/").map(String.init)
             let t = p.count > 1 ? Int(p[1]) ?? -1 : 0
@@ -275,6 +276,7 @@ public final class SessionMirror: ObservableObject {
             case "vol": if s.mix[t].volumeDb != v { s.setVolume(t, db: v) }
             case "mute": if s.mix[t].mute != (v > 0.5) { s.setMute(t, v > 0.5) }
             case "solo": if s.mix[t].solo != (v > 0.5) { s.setSolo(t, v > 0.5) }
+            case "xy": s.setFXPad(t, FXPad(code: v))
             case "fx":
                 guard p.count == 4, let slot = Int(p[2]) else { continue }
                 switch p[3] {
@@ -292,7 +294,7 @@ public final class SessionMirror: ObservableObject {
             default: break
             }
         }
-        // Lanzar ya arranca el transporte en el tiempo 0; un play antes haría esperar un compás.
+        // Launching already starts the transport at beat 0; a play before would make it wait a bar.
         if values["run"] == 1, !launched, !s.transportPlaying { s.play() }
     }
 
@@ -302,7 +304,7 @@ public final class SessionMirror: ObservableObject {
         }
     }
 
-    /// Los cambios llegan a ráfagas y `objectWillChange` va antes del cambio: se mira al acabar la vuelta.
+    /// Changes come in bursts and `objectWillChange` fires before the change: check at the end of the run loop.
     private func schedule() {
         guard !pending else { return }
         pending = true
@@ -312,7 +314,7 @@ public final class SessionMirror: ObservableObject {
         }
     }
 
-    /// Qué ha cambiado aquí (y no porque lo mandara el otro).
+    /// What has changed here (and not because the other one sent it).
     private func compare() {
         guard phase == .on, let s = session() else { return }
         let now = Self.flat(s)
@@ -344,12 +346,12 @@ public final class SessionMirror: ObservableObject {
         layout = now
     }
 
-    // MARK: - El compás
+    // MARK: - The bar
 
     private func everyQuarter() {
         tick += 1
         if phase == .waiting {
-            if Date().timeIntervalSince(waitingSince) > 60 { stop("el \(otherName) no contesta") }
+            if Date().timeIntervalSince(waitingSince) > 60 { stop("the \(otherName) isn't answering") }
             return
         }
         guard phase == .on, let s = session() else { return }
@@ -363,7 +365,7 @@ public final class SessionMirror: ObservableObject {
     private func follow(_ c: MirrorClock) {
         guard phase == .on, sounds != side, let s = session() else { return }
         let now = HostTime.now, rtt = now - c.asked
-        // Una respuesta lenta no sirve para medir (la wifi tiene picos): se espera a otra.
+        // A slow reply is useless for measuring (wifi has spikes): wait for another one.
         rtts = (rtts + [rtt]).suffix(20)
         guard rtt < max(0.004, (rtts.min() ?? rtt) * 2.5), c.playing else { return }
         let theirs = c.beat + rtt / 2 * c.bpm / 60
@@ -372,13 +374,13 @@ public final class SessionMirror: ObservableObject {
         if !mine.playing || abs(e) > 0.5 {
             s.mixer.send(.seek(beat: theirs, hostTime: HostTime.ticks(now)))
             errorMs = nil
-            trace("juntos", "salto al compás del otro", ["beat": theirs, "error": mine.playing ? e : -1])
+            trace("juntos", "jump to the other one's bar", ["beat": theirs, "error": mine.playing ? e : -1])
         } else {
-            // La mitad de lo que falta, en el próximo cuarto de segundo, sin pasar de ±8 %.
+            // Half of what is missing, in the next quarter second, without exceeding ±8 %.
             let push = max(-0.08, min(0.08, e * 60 / c.bpm / 0.25 * 0.5))
             s.mixer.send(.setNudge(c.bpm * (1 - push) / s.bpm))
             errorMs = e * 60 / c.bpm * 1000
-            if tick % 20 == 0 { trace("juntos", "compás", ["errorMs": errorMs ?? 0, "rttMs": rtt * 1000]) }
+            if tick % 20 == 0 { trace("juntos", "bar", ["errorMs": errorMs ?? 0, "rttMs": rtt * 1000]) }
         }
         for t in 0..<min(SessionController.tracks, c.starts.count) {
             if let b = c.starts[t], s.playingSlot[t] != nil, s.queuedSlot[t] == nil, abs((s.startBeats[t] ?? b) - b) > 0.001 { s.alignStart(t, to: b) }

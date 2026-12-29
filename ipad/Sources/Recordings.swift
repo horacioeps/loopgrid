@@ -2,15 +2,15 @@ import AVFoundation
 import Foundation
 import LoopGridCore
 
-/// GRABAR (modo Autónomo): el botón ● REC de la barra graba a WAV lo que sale por el master,
-/// tal como suena (efectos y limitador incluidos), a 24 bits y a la frecuencia de la sesión.
+/// RECORD (Standalone mode): the ● REC button in the bar records to WAV what goes out on the master,
+/// exactly as it sounds (effects and limiter included), at 24 bits and the session's sample rate.
 ///
-/// - Mientras graba, el fichero va a tmp/grabando/: así iCloud no sube un trozo a medias.
-/// - Al parar pasa a Grabaciones/«<sesión> AAAA-MM-DD HHMM.wav», dentro de `LocalStore.root`
-///   (se ve en la app Archivos, en LoopGrid Pad o en iCloud Drive › LoopGrid).
-/// - Se apunta en hub.json (`recordings`, "" = falta subir) y sube al hub en segundo plano a
-///   grabaciones/<aparato>/<nombre>.wav. Sin red se queda apuntada y sube en la siguiente
-///   sincronización (`HubWorker.uploadRecordings`).
+/// - While recording, the file goes to tmp/grabando/: so iCloud doesn't upload half a file.
+/// - On stop it moves to Grabaciones/«<sesión> AAAA-MM-DD HHMM.wav», inside `LocalStore.root`
+///   (visible in the Files app, under LoopGrid Pad or iCloud Drive › LoopGrid).
+/// - It is noted in hub.json (`recordings`, "" = still to upload) and uploads to the hub in the background to
+///   grabaciones/<aparato>/<nombre>.wav. With no network it stays noted and uploads at the next
+///   sync (`HubWorker.uploadRecordings`).
 enum Recordings {
     static var dir: URL { LocalStore.root.appendingPathComponent("Grabaciones", isDirectory: true) }
     static var tempDir: URL { FileManager.default.temporaryDirectory.appendingPathComponent("grabando", isDirectory: true) }
@@ -22,16 +22,16 @@ enum Recordings {
         var date: Date
         var seconds: Double
         var bytes: Int
-        /// Ruta del hub si ya subió.
+        /// Hub path if already uploaded.
         var uploadedAs: String?
     }
 
-    /// La ruta del hub de una grabación, sin la _vN que añada un choque de nombres.
+    /// A recording's hub path, without the _vN that a name clash may add.
     static func hubPath(_ name: String) -> String {
         "grabaciones/\(Device.name)/\(name)".precomposedStringWithCanonicalMapping
     }
 
-    /// «<sesión> AAAA-MM-DD HHMM.wav», con _v2, _v3… si ya hay otra ese minuto (aquí o subida).
+    /// «<sesión> AAAA-MM-DD HHMM.wav», with _v2, _v3… if there is another that minute (here or uploaded).
     static func newName(session title: String, date: Date = Date()) -> String {
         var base = title.isEmpty ? "LoopGrid" : title
         for bad in ["/", ":", "\\"] { base = base.replacingOccurrences(of: bad, with: "-") }
@@ -50,7 +50,7 @@ enum Recordings {
         return name
     }
 
-    /// Duración y nivel RMS (0…1) de un WAV, leyéndolo a trozos.
+    /// Duration and RMS level (0…1) of a WAV, reading it in chunks.
     static func measure(_ url: URL, rms wantRMS: Bool = false) -> (seconds: Double, rms: Double)? {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
         let rate = file.processingFormat.sampleRate
@@ -69,7 +69,7 @@ enum Recordings {
         return (seconds, count > 0 ? (sum / Double(count)).squareRoot() : 0)
     }
 
-    /// Las de Grabaciones/, la más nueva primero.
+    /// Those in Grabaciones/, newest first.
     static func list() -> [Item] {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.creationDateKey, .contentModificationDateKey, .fileSizeKey]
@@ -85,18 +85,18 @@ enum Recordings {
         .sorted { ($0.date, $0.name) > ($1.date, $1.name) }
     }
 
-    /// Borra la copia del iPad; la del hub se queda. Si aún no había subido, ya no subirá.
+    /// Deletes the iPad's copy; the hub's stays. If it hadn't uploaded yet, it never will.
     static func delete(_ name: String) {
         try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
         HubLocal.update { idx in
             if idx.recordings[name] == "" { idx.recordings[name] = nil }
         }
-        trace("rec", "grabación borrada del aparato", ["name": name])
+        trace("rec", "recording deleted from the device", ["name": name])
     }
 
-    /// Lo que quedó en tmp/grabando/ de una grabación cortada (la app se cerró grabando): a
-    /// Grabaciones/, como las demás, con los tamaños de la cabecera WAV puestos a mano (AVAudioFile
-    /// solo los escribe al cerrar; sin ellos el fichero parece vacío).
+    /// What was left in tmp/grabando/ from a cut-off recording (the app closed while recording): to
+    /// Grabaciones/, like the rest, with the WAV header sizes filled in by hand (AVAudioFile
+    /// only writes them on close; without them the file looks empty).
     static func rescue() {
         let fm = FileManager.default
         let left = (try? fm.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)) ?? []
@@ -106,13 +106,13 @@ enum Recordings {
             fixWavSizes(url)
             guard !fm.fileExists(atPath: dest.path), (try? fm.moveItem(at: url, to: dest)) != nil else { continue }
             HubLocal.update { $0.recordings[url.lastPathComponent] = "" }
-            trace("rec", "grabación cortada rescatada", ["name": url.lastPathComponent])
+            trace("rec", "interrupted recording recovered", ["name": url.lastPathComponent])
         }
     }
 }
 
 extension Recordings {
-    /// RIFF y «data» con el tamaño real del fichero. Solo toca un WAV (RIFF/WAVE) con chunk «data».
+    /// RIFF and "data" with the file's real size. Only touches a WAV (RIFF/WAVE) with a "data" chunk.
     static func fixWavSizes(_ url: URL) {
         guard let h = try? FileHandle(forUpdating: url) else { return }
         defer { try? h.close() }
@@ -136,13 +136,13 @@ extension Recordings {
     }
 }
 
-/// El estado del botón ● REC. Una grabación a la vez; la toca el motor del modo Autónomo.
+/// State of the ● REC button. One recording at a time; the Standalone engine drives it.
 final class Recorder: ObservableObject {
     static let shared = Recorder()
 
     @Published private(set) var startedAt: Date?
     @Published var showList = false
-    /// Sube cuando cambia la lista (grabación nueva, borrada, subida).
+    /// Goes up when the list changes (new recording, deletion, upload).
     @Published private(set) var revision = 0
     @Published var message: String?
 
@@ -153,7 +153,7 @@ final class Recorder: ObservableObject {
     var isRecording: Bool { startedAt != nil }
 
     private init() {
-        // Tras cada sincronización puede haber cambiado el ✓ de alguna.
+        // After each sync some ✓ may have changed.
         NotificationCenter.default.addObserver(forName: Recorder.changed, object: nil, queue: .main) { [weak self] _ in
             self?.revision += 1
         }
@@ -161,7 +161,7 @@ final class Recorder: ObservableObject {
 
     static let changed = Notification.Name("LoopGridRecordingsChanged")
 
-    /// El motor del modo Autónomo al arrancar.
+    /// The Standalone engine at startup.
     func attach(_ host: AudioHost?, title: @escaping () -> String) {
         if isRecording { stop() }
         self.host = host
@@ -169,7 +169,7 @@ final class Recorder: ObservableObject {
         LocalStore.whenReady { if !self.isRecording { Recordings.rescue() } }
     }
 
-    /// El motor se va (otra sesión, Cerrar): lo grabado se guarda.
+    /// The engine goes away (another session, Close): what was recorded is saved.
     func detach(_ host: AudioHost?) {
         guard host === self.host else { return }
         if isRecording { stop() }
@@ -183,7 +183,7 @@ final class Recorder: ObservableObject {
     @discardableResult
     func start() -> Bool {
         guard !isRecording else { return true }
-        guard let host else { message = "No hay audio que grabar"; return false }
+        guard let host else { message = "There is no audio to record"; return false }
         let fm = FileManager.default
         try? fm.createDirectory(at: Recordings.tempDir, withIntermediateDirectories: true)
         let name = Recordings.newName(session: title())
@@ -191,8 +191,8 @@ final class Recorder: ObservableObject {
         do {
             try host.startRecording(to: temp, bitDepth: 24)
         } catch {
-            message = "No se puede grabar: \(error.localizedDescription)"
-            trace("error", "no se pudo empezar a grabar", ["error": "\(error)"])
+            message = "Cannot record: \(error.localizedDescription)"
+            trace("error", "could not start recording", ["error": "\(error)"])
             return false
         }
         current = (temp, name)
@@ -201,7 +201,7 @@ final class Recorder: ObservableObject {
         return true
     }
 
-    /// Para, guarda en Grabaciones/ y deja la subida al hub en marcha. Devuelve el fichero.
+    /// Stops, saves to Grabaciones/ and leaves the hub upload running. Returns the file.
     @discardableResult
     func stop() -> URL? {
         guard let cur = current else { startedAt = nil; return nil }
@@ -214,22 +214,22 @@ final class Recorder: ObservableObject {
         do {
             try fm.moveItem(at: cur.temp, to: dest)
         } catch {
-            message = "No se pudo guardar la grabación: \(error.localizedDescription)"
-            trace("error", "no se pudo guardar la grabación", ["error": "\(error)"])
+            message = "Could not save the recording: \(error.localizedDescription)"
+            trace("error", "could not save the recording", ["error": "\(error)"])
             return nil
         }
         HubLocal.update { $0.recordings[cur.name] = "" }
         let secs = (Recordings.measure(dest)?.seconds ?? 0)
-        message = "Grabado «\(cur.name)» (\(Self.clock(secs)))" + (HubConfig.api() != nil ? "; sube al hub" : "")
-        trace("rec", "grabación guardada", ["name": cur.name, "frames": frames, "seconds": secs])
+        message = "Recorded “\(cur.name)” (\(Self.clock(secs)))" + (HubConfig.api() != nil ? "; uploading to the hub" : "")
+        trace("rec", "recording saved", ["name": cur.name, "frames": frames, "seconds": secs])
         revision += 1
-        // Las pruebas solo suben a un hub de prueba (`-hub URL`), nunca al de verdad.
+        // Tests only upload to a test hub (`-hub URL`), never to the real one.
         let testing = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-autotest") }
         if !testing || HubConfig.overrideURL != nil { HubSync.shared.uploadSoon() }
         return dest
     }
 
-    /// «1:05», «1:02:03».
+    /// "1:05", "1:02:03".
     static func clock(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)

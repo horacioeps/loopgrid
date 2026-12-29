@@ -1,57 +1,57 @@
 import Foundation
 
-/// TRAVESÍA: ir del paisaje A al B por un camino de paisajes (los que ya hay y, si hace falta,
-/// otros nuevos que cambian una pista cada vez de A hacia B). El camino se busca como el estado
-/// de transición de una reacción (NEB en ORCA): el que tiene la peor transición menos mala (la
-/// «barrera»), y a igualdad, la suma más baja. Lo calcula y lo toca quien suena (el Mac en Mando,
-/// el iPad en Autónomo) y viaja en `RemoteLandscapes.travel` (opcional: un Mac o iPad de antes no
-/// lo manda ni lo lee).
+/// JOURNEY: go from landscape A to B along a path of landscapes (the existing ones and, if needed,
+/// new ones that change one track at a time from A towards B). The path is searched like the
+/// transition state of a reaction (NEB in ORCA): the one whose worst transition is least bad (the
+/// “barrier”) and, on a tie, the lowest sum. It is computed and played by whoever plays (the Mac
+/// in Remote, the iPad in Standalone) and travels in `RemoteLandscapes.travel` (optional: an older
+/// Mac or iPad neither sends it nor reads it).
 ///
-/// Órdenes (`param`): `scape/travel/from` y `scape/travel/to` (id del paisaje), `scape/travel/bars`
-/// (compases por paso), `scape/travel/intensity` (0-1), `scape/travel/interp` (`Interp`),
-/// `scape/travel/start` y `scape/travel/stop`.
+/// Commands (`param`): `scape/travel/from` and `scape/travel/to` (landscape id), `scape/travel/bars`
+/// (bars per step), `scape/travel/intensity` (0-1), `scape/travel/interp` (`Interp`),
+/// `scape/travel/start` and `scape/travel/stop`.
 ///
-/// MORPHING (opcional, un Mac o iPad de antes no lo conoce y no hace nada): `scape/morph` (en
-/// `RemoteLandscapes`) va al paisaje con fundido cruzado o con una travesía de fundidos cruzados;
-/// `scape/travel/fader` (0-1) mueve a mano el crossfader por el camino, `scape/travel/release` lo
-/// suelta y `scape/travel/morphBars` son los compases por paso del morphing. La posición en directo
-/// va en `RemoteMeters.morph`.
+/// MORPHING (optional, an older Mac or iPad doesn't know it and does nothing): `scape/morph` (in
+/// `RemoteLandscapes`) goes to the landscape with a crossfade or with a journey of crossfades;
+/// `scape/travel/fader` (0-1) moves the crossfader along the path by hand, `scape/travel/release`
+/// lets go of it and `scape/travel/morphBars` is the bars per step of the morphing. The live
+/// position goes in `RemoteMeters.morph`.
 public struct RemoteTravel: Codable, Sendable, Equatable {
-    /// Cómo se pasa de un paso al siguiente.
+    /// How one step moves on to the next.
     public enum Interp: Int, CaseIterable, Sendable {
-        /// Todo a la vez, en el compás (como lanzar una escena).
+        /// Everything at once, on the bar (like launching a scene).
         case cut
-        /// Las pistas que cambian bajan de volumen antes del compás y suben después.
+        /// The tracks that change turn down before the bar and come back up after.
         case fade
-        /// Las pistas que cambian cierran el filtro antes del compás y lo abren después.
+        /// The tracks that change close the filter before the bar and open it after.
         case filter
-        /// Las pistas que cambian entran de una en una, repartidas a lo largo del paso.
+        /// The tracks that change come in one by one, spread along the step.
         case stagger
-        /// Fundido cruzado de verdad: en cada pista que cambia, el clip que sale y el que entra suenan
-        /// a la vez durante todo el paso (potencia constante), como el crossfader de un DJ. Un cliente
-        /// de antes que no lo conoce lo enseña como «Fundido».
+        /// A real crossfade: on each track that changes, the outgoing clip and the incoming one play
+        /// together during the whole step (constant power), like a DJ's crossfader. An older client
+        /// that doesn't know it shows it as “Fade”.
         case crossfade
 
         public var title: String {
             switch self {
-            case .cut: return "Corte"
-            case .fade: return "Fundido"
-            case .filter: return "Filtro"
-            case .stagger: return "Pista a pista"
+            case .cut: return "Cut"
+            case .fade: return "Fade"
+            case .filter: return "Filter"
+            case .stagger: return "Track by track"
             case .crossfade: return "Crossfade"
             }
         }
     }
 
-    /// Un paso del camino: un paisaje que suena `bars` compases.
+    /// A step of the path: a landscape that plays for `bars` bars.
     public struct Step: Codable, Sendable, Equatable {
-        /// Id del paisaje si ya existía; nil si es uno nuevo, hecho para el camino.
+        /// Landscape id if it already existed; nil if it is a new one, made for the path.
         public var scape: Int?
-        /// Escena de cada pista (-1 callada), como en `Scape.scenes`.
+        /// Scene of each track (-1 silent), as in `Scape.scenes`.
         public var scenes: [Int]
-        /// Nota (0-100) de la transición que llega a este paso; -1 en el primero.
+        /// Score (0-100) of the transition that arrives at this step; -1 on the first.
         public var score: Int
-        /// Nivel de energía ×10 (0-100).
+        /// Energy level ×10 (0-100).
         public var energy: Int
 
         enum CodingKeys: String, CodingKey { case scape = "id", scenes = "sc", score = "s", energy = "e" }
@@ -66,31 +66,31 @@ public struct RemoteTravel: Codable, Sendable, Equatable {
 
     public var from: Int?
     public var to: Int?
-    /// Compases por paso (velocidad).
+    /// Bars per step (speed).
     public var bars: Int
-    /// 0 = lo más directo posible; 1 = se permite dar un rodeo por paisajes con más energía.
+    /// 0 = as direct as possible; 1 = a detour through landscapes with more energy is allowed.
     public var intensity: Double
     public var interp: Int
-    /// El camino, de A (primero) a B (último). Vacío si falta A o B, o mientras se busca.
+    /// The path, from A (first) to B (last). Empty if A or B is missing, or while searching.
     public var steps: [Step]
-    /// Nota del salto directo de A a B, para comparar.
+    /// Score of the direct jump from A to B, for comparison.
     public var direct: Int?
-    /// Índice (en `steps`) del paso más duro: el «estado de transición» (‡).
+    /// Index (in `steps`) of the hardest step: the “transition state” (‡).
     public var barrier: Int?
     public var searching: Bool?
     public var playing: Bool
-    /// Paso que suena (índice en `steps`).
+    /// Step that is playing (index in `steps`).
     public var step: Int
-    /// 0-1 del recorrido entero.
+    /// 0-1 of the whole route.
     public var progress: Double
-    /// Con fundido cruzado (`Interp.crossfade`) en marcha: dónde va el crossfader, 0 (A) … 1 (B).
-    /// nil sin él. Es la foto del estado; en directo, `RemoteMeters.morph`.
+    /// With a crossfade (`Interp.crossfade`) running: where the crossfader is, 0 (A) … 1 (B).
+    /// nil without it. It is the state snapshot; live, `RemoteMeters.morph`.
     public var fader: Double?
-    /// El crossfader va a mano (el dedo encima).
+    /// The crossfader is being moved by hand (finger on it).
     public var hand: Bool?
-    /// La travesía la lanzó MORPHING (tocar un paisaje en la Red con Morphing encendido).
+    /// The journey was launched by MORPHING (tapping a landscape in the Net with Morphing on).
     public var morph: Bool?
-    /// Compases por paso del MORPHING (1 por defecto).
+    /// Bars per step of MORPHING (1 by default).
     public var morphBars: Int?
 
     enum CodingKeys: String, CodingKey {
@@ -120,7 +120,7 @@ public struct RemoteTravel: Codable, Sendable, Equatable {
     }
 
     public var interpolation: Interp { Interp(rawValue: interp) ?? .fade }
-    /// La nota del paso más duro (la barrera del camino).
+    /// The score of the hardest step (the barrier of the path).
     public var barrierScore: Int? { barrier.flatMap { steps.indices.contains($0) ? steps[$0].score : nil } }
 
     public static func from(_ id: Int) -> RemoteCommand { .param(target: "scape/travel/from", value: Double(id)) }
@@ -130,12 +130,12 @@ public struct RemoteTravel: Codable, Sendable, Equatable {
     public static func interp(_ i: Interp) -> RemoteCommand { .param(target: "scape/travel/interp", value: Double(i.rawValue)) }
     public static var start: RemoteCommand { .param(target: "scape/travel/start", value: 1) }
     public static var stop: RemoteCommand { .param(target: "scape/travel/stop", value: 1) }
-    /// MORPHING: el crossfader a mano (0 = A … 1 = B) y soltarlo (en A vuelve a A; si no, sigue solo).
+    /// MORPHING: the crossfader by hand (0 = A … 1 = B) and release (at A goes back to A; else goes on).
     public static func fader(_ v: Double) -> RemoteCommand { .param(target: "scape/travel/fader", value: max(0, min(1, v))) }
     public static var release: RemoteCommand { .param(target: "scape/travel/release", value: 1) }
     public static func morphBars(_ n: Int) -> RemoteCommand { .param(target: "scape/travel/morphBars", value: Double(n)) }
-    /// Compases por paso del morphing que se ofrecen.
+    /// Bars per step offered for the morphing.
     public static let morphBarChoices = [1, 2, 4]
-    /// Compases por paso que se ofrecen.
+    /// Bars per step offered.
     public static let barChoices = [1, 2, 4, 8]
 }

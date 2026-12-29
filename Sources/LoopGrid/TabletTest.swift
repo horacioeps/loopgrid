@@ -3,9 +3,9 @@ import LoopGridCore
 import LoopGridRemote
 import Network
 
-/// `tablet-test [SESION.json]`: la tableta como mando, por la red de verdad (una conexión a este mismo Mac):
-/// el código, el origen, las órdenes y lo que se pinta. `tablet-serve SESION.json [--port N] [--seconds S]`:
-/// la deja encendida, en silencio, para abrir la página con un navegador.
+/// `tablet-test [SESION.json]`: the tablet as Remote, over the real network (a connection to this same Mac):
+/// the code, the origin, the commands and what is drawn. `tablet-serve SESION.json [--port N] [--seconds S]`:
+/// leaves it running, silent, to open the page with a browser.
 enum TabletTest {
     static func load(_ rest: [String]) -> AppModel {
         _ = NSApplication.shared
@@ -28,7 +28,7 @@ enum TabletTest {
         if let c = opt("--deck-c") { m.loadExtra(2, URL(fileURLWithPath: c), role: .net) }
         m.tablet.setOn(true, port: UInt16(opt("--port") ?? "") ?? 0)
         pump(0.5)
-        print("puerto \(m.tablet.port) código \(m.tablet.code)")
+        print("port \(m.tablet.port) code \(m.tablet.code)")
         fflush(stdout)
         pump(Double(opt("--seconds") ?? "") ?? 300)
         return 0
@@ -39,14 +39,14 @@ enum TabletTest {
         func check(_ name: String, _ ok: Bool, _ detail: String = "") {
             total += 1
             if !ok { fails += 1 }
-            print("\(ok ? "PASS" : "FAIL")  tableta: \(name)\(detail.isEmpty ? "" : "  · \(detail)")")
+            print("\(ok ? "PASS" : "FAIL")  tablet: \(name)\(detail.isEmpty ? "" : "  · \(detail)")")
         }
         let model = load(rest), t = model.tablet, s = model.session
-        check("apagada de serie en las pruebas", !t.on)
+        check("off by default in tests", !t.on)
         t.setOn(true, port: 0)
         var until = Date().addingTimeInterval(5)
         while t.port == 0 && Date() < until { pump(0.05) }
-        check("escucha y tiene código de 4 cifras", t.port > 0 && t.code.count == 4, "puerto \(t.port)")
+        check("it listens and has a 4-digit code", t.port > 0 && t.code.count == 4, "port \(t.port)")
         let base = "127.0.0.1:\(t.port)"
 
         final class Socket {
@@ -91,37 +91,37 @@ enum TabletTest {
         URLSession.shared.dataTask(with: URL(string: "http://\(base)/")!) { d, _, _ in DispatchQueue.main.async { page = d.map { String(decoding: $0, as: UTF8.self) } ?? "" } }.resume()
         URLSession.shared.dataTask(with: URL(string: "http://\(base)/otra")!) { _, r, _ in DispatchQueue.main.async { other = (r as? HTTPURLResponse)?.statusCode ?? -1 } }.resume()
         _ = wait { page != nil && other != 0 }
-        check("da la página, entera, y nada más", page == TabletPage.html && other == 404, "\(page?.utf8.count ?? 0) bytes")
-        check("la página no lleva el código dentro", page?.contains(t.code) == false || TabletPage.html.contains(t.code))
+        check("it serves the page, whole, and nothing else", page == TabletPage.html && other == 404, "\(page?.utf8.count ?? 0) bytes")
+        check("the page does not carry the code inside", page?.contains(t.code) == false || TabletPage.html.contains(t.code))
 
         let foreign = Socket(base, origin: "http://otra-web.example")
-        check("otra web no puede entrar", wait { foreign.closed })
+        check("another website cannot get in", wait { foreign.closed })
 
         let bad = Socket(base, origin: "http://" + base)
         let wrong = t.code == "0000" ? "1111" : "0000"
         s.stopAll()
         bad.send(["c": "play"])
         bad.send(["c": "code", "v": wrong])
-        check("con otro código, no; y sin código no manda", wait { bad.noes == 1 } && !s.transportPlaying && bad.state == nil && t.clients == 0)
+        check("with another code, no; and without a code it controls nothing", wait { bad.noes == 1 } && !s.transportPlaying && bad.state == nil && t.clients == 0)
         for _ in 0..<4 { bad.send(["c": "code", "v": wrong]) }
         _ = wait { bad.noes == 5 }
         bad.send(["c": "code", "v": t.code])
-        check("tras 5 fallos, ni con el bueno", wait { bad.noes == 6 } && bad.state == nil && bad.got.last?["wait"] != nil)
+        check("after 5 failures, not even with the right one", wait { bad.noes == 6 } && bad.state == nil && bad.got.last?["wait"] != nil)
         t.unlock()
 
         let k = Socket(base, origin: "http://" + base)
         k.send(["c": "code", "v": t.code])
-        check("con el código, entra y recibe la sesión", wait { k.state != nil } && t.clients == 1)
+        check("with the code, it gets in and receives the session", wait { k.state != nil } && t.clients == 1)
         let slots = k.state?["slots"] as? [[Any]] ?? []
         let names = slots.flatMap { $0 }.compactMap { ($0 as? [String: Any])?["n"] as? String }
-        check("se ven todos los clips", names.count == (0..<8).flatMap { t in (0..<8).map { s.slot(SlotID(track: t, scene: $0)) } }.filter { $0.status != .empty }.count,
+        check("all the clips are shown", names.count == (0..<8).flatMap { t in (0..<8).map { s.slot(SlotID(track: t, scene: $0)) } }.filter { $0.status != .empty }.count,
               "\(names.count) clips, \(t.state().utf8.count) bytes")
-        check("va la escala de la sesión", (k.state?["scale"] as? [Int]) == s.scale.intervals(for: s.key) && (k.state?["tonic"] as? Int) == s.key.tonic)
+        check("the session's scale is sent", (k.state?["scale"] as? [Int]) == s.scale.intervals(for: s.key) && (k.state?["tonic"] as? Int) == s.key.tonic)
 
         k.send(["c": "launch", "t": 0, "s": 0])
-        check("lanzar un clip", wait { s.playingSlot[0] == 0 || s.queuedSlot[0] == 0 } && s.transportPlaying)
+        check("launch a clip", wait { s.playingSlot[0] == 0 || s.queuedSlot[0] == 0 } && s.transportPlaying)
         k.send(["c": "mute", "t": 1])
-        check("silenciar, y se ve en la tableta", wait { s.mix[1].mute } && wait { ((k.state?["tracks"] as? [[String: Any]])?[1]["m"] as? Bool) == true })
+        check("mute, and it shows on the tablet", wait { s.mix[1].mute } && wait { ((k.state?["tracks"] as? [[String: Any]])?[1]["m"] as? Bool) == true })
         var events: [(Int, Int)] = []
         let old = s.onEvent
         s.onEvent = { e in if case .drumHit(let p, _, let st, _, _) = e { events.append((p, st)) }; old?(e) }
@@ -132,25 +132,25 @@ enum TabletTest {
         k.send(["c": "note", "p": 0, "n": 60])
         pump(0.5)
         let want = DrumCatalog.semis(toMidi: 60, samplePitch: s.drums.padPitches[0], tonic: s.key.tonic)
-        check("tocar un pad y una nota, con su tono", wait { events.count >= 2 } && events[0] == (0, 0) && events[1] == (0, want), "\(events), Do central: \(want) semitonos")
+        check("play a pad and a note, with its pitch", wait { events.count >= 2 } && events[0] == (0, 0) && events[1] == (0, want), "\(events), middle C: \(want) semitones")
         k.send(["c": "tone", "i": 1, "n": 64])
-        check("las teclas tienen sonidos propios", (k.state?["tones"] as? [String]) == Tones.names)
-        check("los pads tienen nombre", !((k.state?["pads"] as? [String]) ?? []).allSatisfy(\.isEmpty))
-        // Lo que no vale no rompe nada.
+        check("the keys have their own sounds", (k.state?["tones"] as? [String]) == Tones.names)
+        check("the pads have names", !((k.state?["pads"] as? [String]) ?? []).allSatisfy(\.isEmpty))
+        // Invalid input breaks nothing.
         for o: [String: Any] in [["c": "launch", "t": 99, "s": -1], ["c": "vol", "t": 0, "v": 1e300], ["c": "hit", "p": "x"], ["c": "deck", "d": 3], ["c": "nada"], ["x": 1]] { k.send(o) }
         k.send(["c": "ping"])
-        check("órdenes sin sentido: sigue viva", wait { k.got.contains { $0["t"] as? String == "pong" } } && s.mix[0].volumeDb <= 6 && model.deck == 0)
+        check("meaningless commands: it stays alive", wait { k.got.contains { $0["t"] as? String == "pong" } } && s.mix[0].volumeDb <= 6 && model.deck == 0)
 
-        // CONEXIONES: la tableta sale con su medio y lo que tarda, medido.
+        // CONNECTIONS: the tablet appears with its medium and its delay, measured.
         _ = wait(6) { !(t.browsers.first?.rtts ?? []).isEmpty }
         model.wiring.refresh()
         let me = model.wiring.map.inputs.first { $0.id.hasPrefix("web-") }
-        check("sale en CONEXIONES, con su latencia medida", me?.live == true && (me?.roundTrip).map { $0 > 0 && $0 < 200 } == true && me?.way == .local, me.map { "\($0.name) · \($0.wayText) · \($0.roundTrip ?? -1) ms" } ?? "no sale")
+        check("it shows in CONNECTIONS, with its latency measured", me?.live == true && (me?.roundTrip).map { $0 > 0 && $0 < 200 } == true && me?.way == .local, me.map { "\($0.name) · \($0.wayText) · \($0.roundTrip ?? -1) ms" } ?? "does not show")
         var padPort: UInt16 = 0
         model.openRemoteForTests { padPort = $0 }
         _ = wait(5) { padPort != 0 }
-        let hellos = [RemoteHello(role: "pad", name: "iPad de prueba", app: "LoopGrid Pad 9.9 (1)", system: "iPadOS 26.1", model: "iPad13,4"),
-                      RemoteHello(role: "pad", name: "iPhone viejo", mode: "standalone"), RemoteHello(role: "claude", name: "Claude", app: "LoopGrid mcp v0")]
+        let hellos = [RemoteHello(role: "pad", name: "Test iPad", app: "LoopGrid Pad 9.9 (1)", system: "iPadOS 26.1", model: "iPad13,4"),
+                      RemoteHello(role: "pad", name: "Old iPhone", mode: "standalone"), RemoteHello(role: "claude", name: "Claude", app: "LoopGrid mcp v0")]
         let fakes = hellos.map { h -> RemoteLink in
             let l = RemoteLink.connect(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: padPort)!))
             l.onState = { [weak l] st in if case .ready = st { l?.send(.hello(h)) } }
@@ -159,27 +159,27 @@ enum TabletTest {
             return l
         }
         func node(_ name: String) -> WiringModel.Node? { model.wiring.refresh(); return model.wiring.map.inputs.first { $0.name == name } }
-        _ = wait(6) { node("iPad de prueba")?.roundTrip != nil && node("Claude")?.roundTrip != nil }
-        let pad = node("iPad de prueba"), oldPhone = node("iPhone viejo"), claude = node("Claude")
-        check("el iPad sale con su versión, sistema y latencia", pad?.software == "LoopGrid Pad 9.9 (1)" && pad?.system == "iPadOS 26.1 · iPad13,4" && pad?.roundTrip != nil && pad?.plays == true, "\(pad?.roundTrip ?? -1) ms")
-        check("una app vieja sale sin versión, y Claude aparte", oldPhone != nil && oldPhone?.software == nil && oldPhone?.plays == false && claude?.software == "LoopGrid mcp v0")
+        _ = wait(6) { node("Test iPad")?.roundTrip != nil && node("Claude")?.roundTrip != nil }
+        let pad = node("Test iPad"), oldPhone = node("Old iPhone"), claude = node("Claude")
+        check("the iPad shows with its version, system and latency", pad?.software == "LoopGrid Pad 9.9 (1)" && pad?.system == "iPadOS 26.1 · iPad13,4" && pad?.roundTrip != nil && pad?.plays == true, "\(pad?.roundTrip ?? -1) ms")
+        check("an old app shows without a version, and Claude separately", oldPhone != nil && oldPhone?.software == nil && oldPhone?.plays == false && claude?.software == "LoopGrid mcp v0")
         fakes.forEach { $0.cancel() }
-        check("al irse, sale desconectado", wait(5) { node("iPad de prueba")?.live != true })
+        check("when it leaves, it shows as disconnected", wait(5) { node("Test iPad")?.live != true })
         let old2 = WiringModel.browser("Mozilla/5.0 (iPad; CPU OS 6_1_3 like Mac OS X) AppleWebKit/536.26 (KHTML, like Gecko) Version/6.0 Mobile/10B329 Safari/8536.25")
-        check("reconoce el iPad 2 por su navegador", old2.name == "iPad" && old2.system == "iOS 6.1.3" && old2.app == "Safari", "\(old2)")
-        check("nombres cortos en los clips", SlotInfo.shortName("night-drive Batería 7 (medio tiempo) 77 bpm 2c", title: "night-drive (v4)") == "Medio tiempo · 7"
-            && SlotInfo.shortName("night-drive Bajo 1 77 bpm Am 2c", title: "night-drive (v4)") == "Bajo 1" && SlotInfo.shortName("US Rhodes E1", title: "night-drive (v4)") == "US Rhodes E1")
+        check("it recognizes the iPad 2 by its browser", old2.name == "iPad" && old2.system == "iOS 6.1.3" && old2.app == "Safari", "\(old2)")
+        check("short names on the clips", SlotInfo.shortName("night-drive Batería 7 (medio tiempo) 77 bpm 2c", title: "night-drive (v4)") == "Half time · 7"
+            && SlotInfo.shortName("night-drive Bajo 1 77 bpm Am 2c", title: "night-drive (v4)") == "Bass 1" && SlotInfo.shortName("US Rhodes E1", title: "night-drive (v4)") == "US Rhodes E1")
 
         k.send(["c": "stopAll"])
-        check("parar todo", wait { !s.transportPlaying })
+        check("stop all", wait { !s.transportPlaying })
         t.newCode()
-        check("al cambiar el código, se va", wait { k.closed && t.clients == 0 })
+        check("when the code changes, it is sent off", wait { k.closed && t.clients == 0 })
         t.setOn(false)
         until = Date().addingTimeInterval(0.3)
         while Date() < until { pump(0.05) }
         let late = Socket(base, origin: "http://" + base)
-        check("apagada, no hay nadie", wait(5) { late.closed })
-        print("\n\(total - fails)/\(total) comprobaciones bien")
+        check("off, there is nobody", wait(5) { late.closed })
+        print("\n\(total - fails)/\(total) checks passed")
         return fails == 0 ? 0 : 1
     }
 }

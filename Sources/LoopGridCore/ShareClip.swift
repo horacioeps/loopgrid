@@ -4,11 +4,11 @@ import CoreText
 import CoreVideo
 import Foundation
 
-/// Un trozo de lo que acaba de sonar, como vídeo (la onda avanzando, para redes) o solo audio.
+/// A slice of what just played, as video (the waveform advancing, for social media) or audio only.
 public enum ShareClip {
     public enum Shape: String, CaseIterable, Sendable {
         case square, vertical
-        public var title: String { self == .square ? "Cuadrado" : "Vertical" }
+        public var title: String { self == .square ? "Square" : "Vertical" }
         var size: (w: Int, h: Int) { self == .square ? (1080, 1080) : (1080, 1920) }
     }
 
@@ -28,7 +28,7 @@ public enum ShareClip {
         var i = 0
         while i < b.frames {
             let n = min(step, b.frames - i)
-            guard let p = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(n)) else { throw ShareError.write("sin memoria") }
+            guard let p = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(n)) else { throw ShareError.write("out of memory") }
             p.frameLength = AVAudioFrameCount(n)
             b.left.withUnsafeBufferPointer { p.floatChannelData![0].update(from: $0.baseAddress! + i, count: n) }
             b.right.withUnsafeBufferPointer { p.floatChannelData![1].update(from: $0.baseAddress! + i, count: n) }
@@ -38,7 +38,7 @@ public enum ShareClip {
         f.close()
     }
 
-    /// H.264 + AAC. `title` va en grande y `subtitle` debajo: solo lo que se le pase sale en la imagen.
+    /// H.264 + AAC. `title` goes large and `subtitle` below: only what is passed shows in the picture.
     public static func writeVideo(_ b: StereoBuffer, title: String, subtitle: String, shape: Shape, to url: URL) throws {
         let audio = url.deletingPathExtension().appendingPathExtension("tmp.m4a")
         defer { try? FileManager.default.removeItem(at: audio) }
@@ -51,15 +51,15 @@ public enum ShareClip {
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
         let reader = try AVAssetReader(asset: AVURLAsset(url: audio))
-        guard let track = reader.asset.tracks(withMediaType: .audio).first else { throw ShareError.write("sin audio") }
-        // El AAC pasa tal cual: no se comprime dos veces.
+        guard let track = reader.asset.tracks(withMediaType: .audio).first else { throw ShareError.write("no audio") }
+        // The AAC passes through as is: not compressed twice.
         let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         reader.add(out)
         let sound = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: (track.formatDescriptions.first as! CMFormatDescription))
         writer.add(video)
         writer.add(sound)
         writer.shouldOptimizeForNetworkUse = true
-        guard writer.startWriting(), reader.startReading() else { throw ShareError.write("\(writer.error ?? reader.error ?? ShareError.write("no se pudo empezar"))") }
+        guard writer.startWriting(), reader.startReading() else { throw ShareError.write("\(writer.error ?? reader.error ?? ShareError.write("could not start"))") }
         writer.startSession(atSourceTime: .zero)
 
         let seconds = Double(b.frames) / b.sampleRate, count = max(1, Int((seconds * Double(fps)).rounded(.up)))
@@ -89,7 +89,7 @@ public enum ShareClip {
         let end = DispatchSemaphore(value: 0)
         writer.finishWriting { end.signal() }
         end.wait()
-        guard writer.status == .completed else { throw ShareError.write("\(writer.error.map { "\($0)" } ?? "el vídeo no se pudo cerrar")") }
+        guard writer.status == .completed else { throw ShareError.write("\(writer.error.map { "\($0)" } ?? "the video could not be finished")") }
     }
 
     static func envelope(_ b: StereoBuffer, points: Int) -> [Double] {

@@ -1,51 +1,52 @@
 import LoopGridCore
 import LoopGridPadsUI
+import LoopGridRemote
 import SwiftUI
 
-/// Encima de la parrilla: qué clips se tienen a mano (compases, intensidad y parte). Los tres se suman.
+/// Above the grid: which clips are kept at hand (bars, intensity and part). The three add up.
 struct FilterBar: View {
     @ObservedObject var session: SessionController
 
     var body: some View {
         let f = session.filter, n = session.barsCounts, parts = session.songSections
         HStack(spacing: 6) {
-            Text("Filtros").foregroundColor(Palette.secondary).fixedSize()
-                .lgHelp("Filtros: elige qué clips quieres tener a mano y los demás se apagan. Se suman: 2 compases + suave deja los que cumplen las dos cosas. Un clic en un clip apagado lo lanza igual.")
+            Text("Filters").foregroundColor(Palette.secondary).fixedSize()
+                .lgHelp("Filters: choose which clips to keep at hand and the rest are dimmed. They add up: 2 bars + soft leaves the ones that meet both. Clicking a dimmed clip still launches it.")
             if n.count > 1 {
-                group("Compases", "Filtro por compases: cuánto dura el loop. Los demás clips se apagan, y las escenas, las partes y AUTO usan solo los que quedan.", key: "bars.next",
-                      items: [("Todos", nil)] + n.keys.sorted().map { ("\($0)", Optional($0)) }, \.bars) { b in
-                    b.map { "Solo los clips de \($0) \($0 == 1 ? "compás" : "compases"): hay \(n[$0] ?? 0)." } ?? "Sin filtro: todos los clips, duren lo que duren."
+                group("Bars", "Filter by bars: how long the loop lasts. The other clips are dimmed, and scenes, parts and AUTO use only the ones that remain.", key: "bars.next",
+                      items: [("All", nil)] + n.keys.sorted().map { ("\($0)", Optional($0)) }, \.bars) { b in
+                    b.map { "Only the clips of \($0) \($0 == 1 ? "bar" : "bars"): there are \(n[$0] ?? 0)." } ?? "No filter: all clips, however long they are."
                 }
             }
-            group("Intensidad", "Filtro por intensidad: lo fuerte y lleno que suena el clip, comparado con los de su columna. Un tercio de cada columna es suave, otro medio y otro fuerte.", key: "level.next",
-                  items: [("Toda", nil)] + GridFilter.Level.allCases.map { (Self.title($0), Optional($0)) }, \.level) { l in
+            group("Intensity", "Filter by intensity: how loud and full the clip sounds, compared with the others in its column. A third of each column is soft, another medium and another loud.", key: "level.next",
+                  items: [("All", nil)] + GridFilter.Level.allCases.map { (Self.title($0), Optional($0)) }, \.level) { l in
                 switch l {
-                case nil: return "Sin filtro: de lo más suave a lo más fuerte."
-                case .soft: return "Solo lo más suave de cada columna: para empezar o para bajar."
-                case .medium: return "Solo lo de en medio de cada columna."
-                case .loud: return "Solo lo más fuerte y lleno de cada columna: para subir."
+                case nil: return "No filter: from the softest to the loudest."
+                case .soft: return "Only the softest of each column: to start or to wind down."
+                case .medium: return "Only the middle of each column."
+                case .loud: return "Only the loudest and fullest of each column: to build up."
                 }
             }
             if parts.count > 1 {
-                group("Parte", "Filtro por parte: de qué trozo de la canción sale el clip. Los que no son de la canción, como los de librería, se apagan.", key: "part.next",
-                      items: [("Todas", nil)] + parts.map { ($0.prefix(1).uppercased() + $0.dropFirst(), Optional($0)) }, \.part) { p in
-                    p.map { "Solo los clips que salen de la parte «\($0)»." } ?? "Sin filtro: de cualquier parte de la canción."
+                group("Part", "Filter by part: which section of the song the clip comes from. Clips that aren't from the song, like library ones, are dimmed.", key: "part.next",
+                      items: [("All", nil)] + parts.map { (EnglishNames.part($0).prefix(1).uppercased() + EnglishNames.part($0).dropFirst(), Optional($0)) }, \.part) { p in
+                    p.map { "Only the clips that come from the “\(EnglishNames.part($0))” part." } ?? "No filter: from any part of the song."
                 }
             }
             if let pass = session.filterPass() {
-                Text(pass.isEmpty ? "ningún clip cumple todo" : "\(pass.count) \(pass.count == 1 ? "clip" : "clips")")
+                Text(pass.isEmpty ? "no clip meets everything" : "\(pass.count) \(pass.count == 1 ? "clip" : "clips")")
                     .foregroundColor(pass.isEmpty ? Palette.failed : Palette.secondary).fixedSize()
-                    .lgHelp("Cuántos clips pasan los filtros.")
+                    .lgHelp("How many clips pass the filters.")
                 Button { session.filterWanted = GridFilter() } label: {
-                    HStack(spacing: 4) { Text("Quitar"); KeyHint(.ui("filter.clear")) }.barChip()
+                    HStack(spacing: 4) { Text("Clear"); KeyHint(.ui("filter.clear")) }.barChip()
                 }
                 .buttonStyle(.plain)
-                .lgHelp("Quita todos los filtros.")
+                .lgHelp("Clears all filters.")
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .lgHelpArea("Los filtros: qué clips tener a mano por compases, intensidad y parte de la canción.")
+        .lgHelpArea("The filters: which clips to keep at hand by bars, intensity and part of the song.")
         .lgManual("filtro")
         .font(.lg(size: 11, weight: .semibold))
         .frame(height: lgs(24))
@@ -53,9 +54,9 @@ struct FilterBar: View {
 
     static func title(_ l: GridFilter.Level) -> String {
         switch l {
-        case .soft: return "Suave"
-        case .medium: return "Media"
-        case .loud: return "Fuerte"
+        case .soft: return "Soft"
+        case .medium: return "Medium"
+        case .loud: return "Loud"
         }
     }
 

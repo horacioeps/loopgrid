@@ -2,18 +2,18 @@ import Foundation
 import LoopGridRemote
 import SwiftUI
 
-/// Lo que es de la pantalla de SCRATCH y no de la sesión: el dedo, el zoom, el botón CORTE y
-/// dónde pintar el cabezal. Traduce el dedo en órdenes (`ScratchCommand`) con la hora de cada
-/// toque: el motor (en el Mac o en el propio iPad) las reproduce con ese ritmo.
+/// What belongs to the SCRATCH screen and not to the session: the finger, the zoom, the CUT button and
+/// where to draw the playhead. Turns the finger into commands (`ScratchCommand`) with the time of each
+/// touch: the engine (on the Mac or on the iPad itself) replays them with that rhythm.
 public final class ScratchPad: ObservableObject {
     public var send: (RemoteCommand) -> Void = { _ in }
-    /// Cuánto retrasa el motor el dedo para absorber los tirones de la red. Si un punto llega
-    /// más tarde, el motor lo alarga solo.
+    /// How long the engine delays the finger to absorb network jitter. If a point arrives
+    /// later, the engine stretches it by itself.
     public var delay = 0.012
-    /// El cabezal leído del motor, si está en este aparato (Mac, iPad en Autónomo). Si no, el de
-    /// los medidores (15 por segundo), que se adelanta a tempo entre uno y otro.
+    /// The playhead read from the engine, if it's on this device (Mac, iPad in Standalone). If not, that of
+    /// the meters (15 per second), which is advanced at tempo between one and the next.
     public var localHead: (() -> Double)?
-    /// Tiempos que caben en el ancho de la superficie.
+    /// Beats that fit in the width of the surface.
     @Published public var span = 2.0
     @Published public private(set) var touching = false
     @Published public private(set) var cut = false
@@ -28,19 +28,19 @@ public final class ScratchPad: ObservableObject {
     private var lastSent = 0.0
     private var lastT = 0.0
     private var lastX = 0.0
-    /// Toque en curso: fracción del clip por punto de pantalla (negativa: el disco va con el dedo).
+    /// Touch in progress: fraction of the clip per screen point (negative: the record goes with the finger).
     private var perPoint = 0.0
 
     public init() {}
 
     static func now() -> Double { Date().timeIntervalSince1970 }
 
-    /// El corte del eje Y: cerrado abajo del todo (10 %), abierto del 22 % para arriba.
+    /// The Y-axis cut: closed at the very bottom (10 %), open from 22 % up.
     public static func faderCurve(_ y: Double) -> Double { min(1, max(0, (y - 0.10) / 0.12)) }
 
     private var fader: Double { cut ? 0 : Self.faderCurve(y) }
 
-    /// Cabezal que mandan los medidores. `rate`: fracción del clip por segundo si suena (0 si no).
+    /// Playhead sent by the meters. `rate`: fraction of the clip per second if playing (0 if not).
     public func report(head: Double?, rate: Double) {
         let t = Self.now()
         self.rate = rate
@@ -49,7 +49,7 @@ public final class ScratchPad: ObservableObject {
         refTime = t
     }
 
-    /// Dónde pintar el cabezal (fracción del clip, sin dar la vuelta mientras hay dedo).
+    /// Where to draw the playhead (fraction of the clip, without wrapping while there's a finger).
     public func head(loop: Bool) -> Double {
         if touching { return grabHead + d }
         var h: Double
@@ -58,8 +58,8 @@ public final class ScratchPad: ObservableObject {
         return h
     }
 
-    /// Dedo en la superficie: `x` en puntos, `y` 0 (abajo) ... 1 (arriba), `time` la del toque.
-    /// `perPoint`: fracción del clip que mueve un punto de pantalla.
+    /// Finger on the surface: `x` in points, `y` 0 (bottom) ... 1 (top), `time` that of the touch.
+    /// `perPoint`: fraction of the clip that one screen point moves.
     public func touch(x: Double, y: Double, time: Double, perPoint: Double, loop: Bool) {
         self.y = y
         if !touching {
@@ -76,7 +76,7 @@ public final class ScratchPad: ObservableObject {
         d -= (x - lastX) * self.perPoint
         lastX = x
         lastT = time
-        // Hasta 120 puntos por segundo: lo que falte entre dos, el motor lo une en recta.
+        // Up to 120 points per second: what's missing between two, the engine joins with a straight line.
         if time - lastSent >= 1.0 / 125 {
             lastSent = time
             send(.scratch(.move(t: time, d: d, fader: fader)))
@@ -90,12 +90,12 @@ public final class ScratchPad: ObservableObject {
         send(.scratch(.fader(cut ? 0 : 1)))
         touching = false
         y = 1
-        // Al soltar suena lo de debajo, que siguió a tempo: el cabezal sigue la cuenta de antes
-        // del toque mientras los medidores aún dicen dónde iba el disco.
+        // On release you hear what's underneath, which kept tempo: the playhead keeps the count from before
+        // the touch while the meters still say where the record was.
         ignoreUntil = Self.now() + 0.25
     }
 
-    /// Botón CORTE (mantener): cierra el volumen al momento, con dedo en el disco o sin él.
+    /// CUT button (hold): closes the volume instantly, with or without a finger on the record.
     public func setCut(_ on: Bool) {
         guard on != cut else { return }
         cut = on
@@ -108,18 +108,18 @@ public final class ScratchPad: ObservableObject {
         }
     }
 
-    /// Los zooms que se ofrecen: tiempos que caben en el ancho.
-    public static let zooms: [(Double, String)] = [(1.0, "1 t"), (2.0, "2 t"), (4.0, "1 c"), (8.0, "2 c")]
+    /// The zooms on offer: beats that fit in the width.
+    public static let zooms: [(Double, String)] = [(1.0, "1 bt"), (2.0, "2 bt"), (4.0, "1 bar"), (8.0, "2 bar")]
 
-    /// Con el teclado (Mac): el disco movido a velocidad fija mientras la tecla está pulsada.
-    /// `speed`: veces la velocidad normal (1 adelante, −1 atrás, 0 parado); `seconds`: lo que dura el clip.
+    /// With the keyboard (Mac): the record moved at fixed speed while the key is held.
+    /// `speed`: times normal speed (1 forward, −1 back, 0 stopped); `seconds`: how long the clip lasts.
     private var keyTimer: Timer?
     private var keyX = 0.0
 
     public func keyGrab(speed: Double, seconds: Double, loop: Bool) {
         keyTimer?.invalidate()
         if touching { lift(time: Self.now()) }
-        // 1000 puntos por segundo = la velocidad normal: cada punto mueve 1/(1000·duración) del clip.
+        // 1000 points per second = normal speed: each point moves 1/(1000·duration) of the clip.
         let perPoint = 1 / (1000 * max(0.05, seconds))
         keyX = 0
         touch(x: 0, y: 1, time: Self.now(), perPoint: perPoint, loop: loop)
@@ -127,7 +127,7 @@ public final class ScratchPad: ObservableObject {
         let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
             guard let self else { return }
             let now = Self.now()
-            // A la izquierda, adelante: x baja cuando el disco avanza.
+            // Leftwards, forward: x goes down when the record advances.
             self.keyX -= speed * 1000 * (now - last)
             last = now
             self.touch(x: self.keyX, y: 1, time: now, perPoint: perPoint, loop: loop)
@@ -142,7 +142,7 @@ public final class ScratchPad: ObservableObject {
         lift(time: Self.now())
     }
 
-    /// Fuera de la pantalla: que nada se quede agarrado ni cortado.
+    /// Off screen: nothing is left grabbed or cut.
     public func reset() {
         keyTimer?.invalidate()
         keyTimer = nil
@@ -151,16 +151,16 @@ public final class ScratchPad: ObservableObject {
     }
 }
 
-/// La superficie de SCRATCH: la forma de onda del clip pasa bajo el dedo como un disco (el
-/// cabezal está fijo en el centro). Arrastrar la mueve: a la izquierda, hacia delante; a la
-/// derecha, hacia atrás; la velocidad del dedo es la de lectura. Abajo del todo, el volumen se
-/// corta (crossfader); CORTE, con la otra mano, corta también. Al soltar, vuelve a tempo.
-/// La misma vista en el Mac (ratón o trackpad), el iPad y el iPhone.
+/// The SCRATCH surface: the clip's waveform passes under the finger like a record (the
+/// playhead is fixed in the centre). Dragging moves it: to the left, forwards; to the
+/// right, backwards; the finger's speed is the playback speed. At the very bottom, the volume is
+/// cut (crossfader); CUT, with the other hand, cuts too. On release, it returns to tempo.
+/// The same view on the Mac (mouse or trackpad), the iPad and the iPhone.
 public struct ScratchSurface: View {
     @ObservedObject var pad: ScratchPad
     let info: RemoteScratch?
     let trackNames: [String]
-    /// Pistas con algo sonando (para elegir su clip).
+    /// Tracks with something playing (to choose their clip).
     let playingTracks: Set<Int>
     let bpm: Double
     let compact: Bool
@@ -191,14 +191,14 @@ public struct ScratchSurface: View {
                 Overview(pad: pad, wave: wave, info: info, spanFrac: spanFrac(info))
                     .frame(height: compact ? 26 : 40)
                     .contentShape(Rectangle())
-                    .lgHelp("El clip entero en pequeño. El recuadro ámbar es el trozo que ves abajo; la raya, por dónde va.")
+                    .lgHelp("The whole clip in miniature. The amber frame is the part you see below; the line, where it is playing.")
                 HStack(spacing: compact ? 6 : 12) {
                     surface(info, wave: wave)
                     cutButton
                 }
             } else {
                 Spacer()
-                Text("Elige una pista que esté sonando, o vuelve y toca un clip de la parrilla.")
+                Text("Choose a track that is playing, or go back and tap a clip in the grid.")
                     .font(.lg(size: font + 2)).foregroundColor(PadsColor.secondary)
                     .frame(maxWidth: .infinity)
                 Spacer()
@@ -213,17 +213,17 @@ public struct ScratchSurface: View {
     private var topBar: some View {
         HStack(spacing: compact ? 6 : 12) {
             Button(action: close) {
-                Label("Volver", systemImage: "chevron.left").font(.lg(size: font + 1, weight: .semibold))
+                Label("Back", systemImage: "chevron.left").font(.lg(size: font + 1, weight: .semibold))
                     .padding(.horizontal, 12).frame(height: control).background(PadsColor.panel).clipShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
             .lgKey("scratch.back")
-            .lgHelp("Vuelve a la parrilla de clips.")
+            .lgHelp("Goes back to the clip grid.")
             Text(info.map { "\(trackNames.indices.contains($0.track) ? trackNames[$0.track] : "") · \($0.name)" } ?? "SCRATCH")
                 .font(.lg(size: font + 1, weight: .semibold)).lgFit()
                 .frame(maxWidth: compact ? 150 : 260, alignment: .leading)
-                .lgHelp("La pista y el clip que tienes en el disco.")
-            // El clip que suena en cada pista.
+                .lgHelp("The track and the clip you have on the record.")
+            // The clip playing on each track.
             HStack(spacing: 3) {
                 ForEach(0..<min(8, trackNames.count), id: \.self) { t in
                     let on = playingTracks.contains(t)
@@ -239,11 +239,11 @@ public struct ScratchSurface: View {
                     .buttonStyle(.plain)
                     .disabled(!on)
                     .lgKey("scratch.track.\(t)")
-                    .lgHelp("Coge el clip que suena en la pista \(t + 1), si hay alguno.")
+                    .lgHelp("Picks up the clip playing on track \(t + 1), if there is one.")
                 }
             }
             Spacer(minLength: 0)
-            // Zoom: cuántos tiempos caben en el ancho (menos = más fino).
+            // Zoom: how many beats fit in the width (fewer = finer).
             HStack(spacing: 2) {
                 ForEach(Array(ScratchPad.zooms.enumerated()), id: \.offset) { i, z in
                     Button { pad.span = z.0 } label: {
@@ -254,14 +254,14 @@ public struct ScratchSurface: View {
                     }
                     .buttonStyle(.plain)
                     .lgKey("scratch.zoom.\(i)")
-                    .lgHelp("Cuánto clip se ve: \(z.0 == 1 ? "1 tiempo" : z.0 == 2 ? "2 tiempos" : z.0 == 4 ? "1 compás" : "2 compases"). Con menos, el movimiento es más fino.")
+                    .lgHelp("How much of the clip you see: \(z.0 == 1 ? "1 beat" : z.0 == 2 ? "2 beats" : z.0 == 4 ? "1 bar" : "2 bars"). With less, the movement is finer.")
                 }
             }
             .padding(2).background(PadsColor.panel).clipShape(RoundedRectangle(cornerRadius: 7))
         }
     }
 
-    /// Fracción del clip que cabe en el ancho.
+    /// Fraction of the clip that fits in the width.
     private func spanFrac(_ info: RemoteScratch) -> Double {
         let secPerBeat = info.beats > 0 ? info.seconds / info.beats : 60 / max(1, bpm)
         return min(1, pad.span * secPerBeat / max(0.01, info.seconds))
@@ -283,19 +283,19 @@ public struct ScratchSurface: View {
                     Circle().stroke(PadsColor.amber, lineWidth: 2).frame(width: 54, height: 54).position(p)
                 }
                 VStack {
-                    // Con el teclado del Mac: el disco con tres teclas (mantenerlas).
+                    // With the Mac keyboard: the record with three keys (hold them).
                     HStack(spacing: 4) {
-                        LGKeyHint("scratch.hold", suffix: " parar el disco")
-                        LGKeyHint("scratch.rev", suffix: " atrás")
-                        LGKeyHint("scratch.fwd", suffix: " adelante")
+                        LGKeyHint("scratch.hold", suffix: " stop the record")
+                        LGKeyHint("scratch.rev", suffix: " back")
+                        LGKeyHint("scratch.fwd", suffix: " forward")
                         Spacer()
                     }
                     .padding(8)
                     Spacer()
                     HStack {
-                        Text("CORTE").font(.lg(size: font - 2, weight: .bold)).foregroundColor(PadsColor.rec.opacity(0.8))
+                        Text("CUT").font(.lg(size: font - 2, weight: .bold)).foregroundColor(PadsColor.rec.opacity(0.8))
                         Spacer()
-                        Text(pad.touching ? "" : "Arrastra la onda como un disco: a la izquierda, adelante; a la derecha, atrás. Al soltar, vuelve a tempo.")
+                        Text(pad.touching ? "" : "Drag the waveform like a record: left, forward; right, back. When you let go, it returns to tempo.")
                             .font(.lg(size: font - 2)).foregroundColor(PadsColor.secondary).lgFit(min: 0.6)
                     }
                     .padding(.horizontal, 10).padding(.bottom, 4)
@@ -317,8 +317,8 @@ public struct ScratchSurface: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .lgHelpAt { p in
                 p.y > size.height * 0.78
-                    ? LGHelpText("Zona de corte: si arrastras por aquí abajo, el volumen baja hasta callarse, como con el fader de un DJ.")
-                    : LGHelpText("El disco: la forma del sonido, con la raya fija en lo que suena. Arrastra a la izquierda para ir adelante y a la derecha para ir atrás.")
+                    ? LGHelpText("Cut zone: if you drag down here, the volume drops to silence, like with a DJ's fader.")
+                    : LGHelpText("The record: the shape of the sound, with the line fixed on what is playing. Drag left to go forward and right to go back.")
             }
         }
     }
@@ -327,14 +327,14 @@ public struct ScratchSurface: View {
                              info: RemoteScratch, hue: Double) {
         let w = sz.width, h = sz.height
         ctx.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(PadsColor.panel))
-        // Zona de corte (abajo) y la rampa hasta abierto.
+        // Cut zone (bottom) and the ramp up to open.
         let cutH = h * 0.10, rampH = h * 0.12
         ctx.fill(Path(CGRect(x: 0, y: h - cutH, width: w, height: cutH)), with: .color(PadsColor.rec.opacity(0.16)))
         ctx.fill(Path(CGRect(x: 0, y: h - cutH - rampH, width: w, height: rampH)), with: .color(PadsColor.rec.opacity(0.06)))
         guard !wave.isEmpty else { return }
         let n = wave.count
         let loop = info.beats > 0
-        // Rejilla de tiempos.
+        // Beat grid.
         if loop {
             let beats = info.beats
             let first = ((head - frac / 2) * beats).rounded(.up), last = ((head + frac / 2) * beats).rounded(.down)
@@ -349,7 +349,7 @@ public struct ScratchSurface: View {
                 }
             }
         }
-        // Forma de onda: cada 2 puntos, el pico de lo que cae debajo.
+        // Waveform: every 2 points, the peak of what falls underneath.
         let step: CGFloat = 2
         let midY = (h - cutH) / 2
         let maxH = (h - cutH) * 0.92
@@ -376,12 +376,12 @@ public struct ScratchSurface: View {
         }
         let played = Color.lg(light: Color(hue: hue, saturation: 0.6, brightness: 0.55), dark: Color(hue: hue, saturation: 0.45, brightness: 0.95))
         ctx.fill(path, with: .color(played.opacity(0.85)))
-        // Cabezal fijo en el centro.
+        // Playhead fixed in the centre.
         ctx.fill(Path(CGRect(x: w / 2 - 1.5, y: 0, width: 3, height: h)), with: .color(Color.lgInk))
     }
 
     private var cutButton: some View {
-        Text("CORTE")
+        Text("CUT")
             .font(.lg(size: font, weight: .heavy))
             .rotationEffect(.degrees(-90))
             .fixedSize()
@@ -395,11 +395,11 @@ public struct ScratchSurface: View {
                 .onChanged { _ in pad.setCut(true) }
                 .onEnded { _ in pad.setCut(false) })
             .lgKey("scratch.cut", .bottom)
-            .lgHelp("CORTE: mientras lo mantienes pulsado, el clip se calla.")
+            .lgHelp("CUT: while you hold it down, the clip goes silent.")
     }
 }
 
-/// Todo el clip en pequeño: la ventana que se ve abajo y el cabezal.
+/// The whole clip in small: the window shown below and the playhead.
 struct Overview: View {
     @ObservedObject var pad: ScratchPad
     let wave: [UInt8]

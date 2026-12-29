@@ -1,79 +1,79 @@
 import Accelerate
 import Foundation
 
-/// Escucha una música rítmica (el micro) y saca su tempo, dónde caen los tiempos y cuál es el «uno».
+/// Listens to rhythmic music (the mic) and gets its tempo, where the beats fall and which is the "one".
 ///
-/// Por pasos, como BTrack o aubio:
-/// 1. Ataques: flujo espectral en cinco bandas (más peso a los graves, que es donde va el bombo),
-///    en escala logarítmica relativa al nivel de cada banda, cada 5,3 ms.
-/// 2. Lo que suena de LoopGrid se resta antes (ver «No seguirse a sí mismo», abajo).
-/// 3. Tempo: autocorrelación de los últimos 6 s de ataques y un peine (el tempo y sus múltiplos),
-///    entre 60 y 180 BPM. Si el doble o la mitad valen casi lo mismo, gana el más cercano al
-///    tempo de la sesión (`preferredBpm`).
-/// 4. Fase: un filtro de Kalman con dos estados (hora de un golpe y periodo). Medio tiempo después
-///    de cada golpe previsto se mide dónde cayó de verdad (peine sobre los últimos golpes) y se
-///    corrige; si cuatro seguidos caen lejos, se vuelve a fijar la fase.
-/// 5. «Uno»: en cada golpe se acumula bombo menos caja por posición dentro del compás de 4.
+/// In steps, like BTrack or aubio:
+/// 1. Onsets: spectral flux in five bands (more weight on the lows, where the kick is),
+///    on a log scale relative to each band's level, every 5.3 ms.
+/// 2. What LoopGrid plays is subtracted first (see "Not following itself", below).
+/// 3. Tempo: autocorrelation of the last 6 s of onsets and a comb (the tempo and its multiples),
+///    between 60 and 180 BPM. If double or half score almost the same, the closest to the
+///    session tempo wins (`preferredBpm`).
+/// 4. Phase: a Kalman filter with two states (time of a hit and period). Half a beat after
+///    each predicted hit it measures where it really fell (comb over the last hits) and
+///    corrects; if four in a row fall far off, the phase is set again.
+/// 5. "One": on each hit, kick minus snare accumulates by position within the bar of 4.
 ///
-/// No seguirse a sí mismo: el mezclador deja una copia de lo que sale (`Mixer.monitor`) con su
-/// hora. Se analiza igual, y se mide el retraso de ida y vuelta (altavoz → micro) cruzando sus
-/// ataques con los del micro. En cada banda se estima cuánto de lo que sale llega al micro (la
-/// envolvente inferior del cociente micro/salida: la música de fuera solo puede subirlo) y se
-/// resta, con un margen, antes de buscar ataques. Lo que queda es «lo de fuera»; si su parte es
-/// pequeña, la confianza baja y, si sigue así, se da por perdido en vez de seguir a LoopGrid.
+/// Not following itself: the mixer leaves a copy of what goes out (`Mixer.monitor`) with its
+/// time. It is analyzed likewise, and the round-trip delay (speaker → mic) is measured by crossing its
+/// onsets with the mic's. In each band it estimates how much of the output reaches the mic (the
+/// lower envelope of the mic/output ratio: outside music can only raise it) and
+/// subtracts it, with a margin, before looking for onsets. What's left is "outside"; if its share is
+/// small, confidence drops and, if it stays so, it's deemed lost rather than following LoopGrid.
 ///
-/// Las horas son de la máquina, en segundos: las del micro, tal como llegan (la hora de captura), y
-/// las de la salida, la hora en que el bloque sale del mezclador. No reserva memoria al procesar
-/// salvo en la estimación de tempo (4 veces por segundo, fuera de cualquier hilo de audio).
+/// Times are machine times, in seconds: the mic's, as they arrive (capture time), and
+/// the output's, the time the block leaves the mixer. No memory is allocated while processing
+/// except in the tempo estimate (4 times per second, outside any audio thread).
 public final class LiveBeatTracker {
     public struct Params: Sendable {
         public var minBpm = 60.0
         public var maxBpm = 180.0
         public var fftSize = 1024
-        /// Paso entre análisis (a 48 kHz, 256 muestras).
+        /// Step between analyses (at 48 kHz, 256 samples).
         public var hopSeconds = 256.0 / 48000
-        /// Ventana de la autocorrelación.
+        /// Autocorrelation window.
         public var acfSeconds = 6.0
-        /// Ida y vuelta supuesta (salida → micro) mientras no se pueda medir.
+        /// Assumed round trip (output → mic) while it can't be measured.
         public var roundTrip = 0.03
         public init() {}
     }
 
     public struct State: Sendable, Equatable {
-        /// Tempo de fuera (el último bueno si se ha perdido; 0 si nunca hubo).
+        /// Outside tempo (the last good one if lost; 0 if there never was one).
         public var bpm: Double = 0
         public var period: Double = 0.5
-        /// Hora (del micro) de un golpe reciente y su número.
+        /// Time (mic) of a recent hit and its number.
         public var beatTime: Double = 0
         public var beatIndex: Int = 0
-        /// Los golpes n con (n − downbeat) múltiplo de 4 son el «uno».
+        /// Hits n with (n − downbeat) a multiple of 4 are the "one".
         public var downbeat: Int = 0
         public var downbeatConfidence: Double = 0
         /// 0…1
         public var confidence: Double = 0
         public var tempoConfidence: Double = 0
         public var phaseConfidence: Double = 0
-        /// Cuánto destacan los golpes (pico / media entre golpes).
+        /// How much the hits stand out (peak / mean between hits).
         public var salience: Double = 0
-        /// Hay hipótesis de tempo y fase.
+        /// There is a tempo and phase hypothesis.
         public var tracking = false
-        /// No hay hipótesis (silencio, ruido o cambió la música): se conserva `bpm`.
+        /// No hypothesis (silence, noise or the music changed): `bpm` is kept.
         public var lost = true
-        /// Nivel del micro (dBFS).
+        /// Mic level (dBFS).
         public var levelDb: Double = -120
-        /// Parte de lo que oye el micro que no es LoopGrid (0…1).
+        /// Share of what the mic hears that isn't LoopGrid (0…1).
         public var externalShare: Double = 1
-        /// Correlación de los ataques del micro con los de lo que sale (0…1): alta = se oye a sí mismo.
+        /// Correlation of mic onsets with those of the output (0…1): high = it hears itself.
         public var selfCorrelation: Double = 0
-        /// Ida y vuelta salida → micro (s), medida si `echoMeasured`.
+        /// Round trip output → mic (s), measured if `echoMeasured`.
         public var roundTrip: Double = 0.03
         public var echoMeasured = false
-        /// Última hora analizada (del micro).
+        /// Last analyzed time (mic).
         public var time: Double = 0
 
-        /// Número de golpe (con decimales) en la hora `t` del micro.
+        /// Hit number (with decimals) at mic time `t`.
         public func beatPosition(at t: Double) -> Double { Double(beatIndex) + (t - beatTime) / period }
-        /// Posición dentro del compás de fuera (0…4) en la hora `t` del micro.
+        /// Position within the outside bar (0…4) at mic time `t`.
         public func barPosition(at t: Double) -> Double {
             let b = beatPosition(at: t) - Double(downbeat)
             let m = b.truncatingRemainder(dividingBy: 4)
@@ -82,9 +82,9 @@ public final class LiveBeatTracker {
     }
 
     public let params: Params
-    /// Tempo de la sesión: decide entre el doble y la mitad cuando valen casi lo mismo.
+    /// Session tempo: decides between double and half when they score almost the same.
     public var preferredBpm = 120.0
-    /// Pruebas: cuánto de la salida llega al micro, por banda, y el nivel de cada banda.
+    /// Tests: how much of the output reaches the mic, per band, and each band's level.
     public var debugEcho: String {
         func list(_ v: [Double], _ f: String) -> String { v.map { String(format: f, $0) }.joined(separator: " ") }
         let g: String = list(gain, "%.2f"), r: String = list(refSlow, "%.1e"), m: String = list(micSlow, "%.1e")
@@ -92,13 +92,13 @@ public final class LiveBeatTracker {
     }
     public private(set) var state = State()
 
-    // MARK: - Análisis por bandas
+    // MARK: - Band analysis
 
     static let bandEdges: [Double] = [30, 120, 300, 1000, 4000, 12000]
     static let bandWeights: [Double] = [3.0, 1.5, 0.6, 0.5, 0.4]
     static let nb = 5
 
-    /// Ventana deslizante de una señal y sus magnitudes por banda en cada paso.
+    /// Sliding window of a signal and its per-band magnitudes at each step.
     final class BandFramer {
         let sampleRate: Double
         let size: Int
@@ -110,7 +110,7 @@ public final class LiveBeatTracker {
         private var mags: [Float]
         private let bins: [Range<Int>]
         private(set) var band = [Double](repeating: 0, count: LiveBeatTracker.nb)
-        /// Energía media del último paso.
+        /// Mean energy of the last step.
         private(set) var energy = 0.0
 
         init(sampleRate: Double, size: Int, hopSeconds: Double) {
@@ -132,8 +132,8 @@ public final class LiveBeatTracker {
 
         var hopSeconds: Double { Double(hop) / sampleRate }
 
-        /// `host`: hora de la primera muestra. `onFrame(t)`: con `band` ya calculado; `t` es la
-        /// hora del centro de la ventana.
+        /// `host`: time of the first sample. `onFrame(t)`: with `band` already computed; `t` is the
+        /// time of the window's center.
         func push(_ p: UnsafePointer<Float>, _ n: Int, host: Double, _ onFrame: (Double) -> Void) {
             var i = 0
             while i < n {
@@ -160,7 +160,7 @@ public final class LiveBeatTracker {
                         }
                         band[b] = Double(s) * scale
                     }
-                    // Hora del centro de la ventana: la última muestra entró en i−1.
+                    // Time of the window's center: the last sample came in at i−1.
                     let lastSample = host + Double(i - 1) / sampleRate
                     onFrame(lastSample - Double(size / 2) / sampleRate)
                 }
@@ -168,7 +168,7 @@ public final class LiveBeatTracker {
         }
     }
 
-    /// Anillo de valores con índice absoluto.
+    /// Ring of values with absolute index.
     struct Ring {
         private var buf: [Double]
         let cap: Int
@@ -183,10 +183,10 @@ public final class LiveBeatTracker {
     // Micro.
     private let mic: BandFramer
     private let hopDur: Double
-    private var odf: Ring          // ataques de lo de fuera (sin LoopGrid), ya sin la media
-    private var rawOdf: Ring       // ataques de todo lo que oye el micro
-    private var lowOdf: Ring       // bombo (bandas 0-1), para el «uno»
-    private var midOdf: Ring       // caja (bandas 2-3)
+    private var odf: Ring          // onsets of the outside sound (without LoopGrid), mean already removed
+    private var rawOdf: Ring       // onsets of everything the mic hears
+    private var lowOdf: Ring       // kick (bands 0-1), for the "one"
+    private var midOdf: Ring       // snare (bands 2-3)
     private var lastFrameTime = 0.0
     private var micSlow = [Double](repeating: 0, count: nb)
     private var prevRes = [[Double]](repeating: [Double](repeating: 0, count: nb), count: 2)
@@ -198,7 +198,7 @@ public final class LiveBeatTracker {
     private var refMaxBuf = [Double](repeating: 0, count: nb)
     private var refAtBuf = [Double](repeating: 0, count: nb)
 
-    // Salida de LoopGrid.
+    // LoopGrid output.
     private let ref: BandFramer
     private let refCap = 1024
     private var refMag: [Double]
@@ -219,7 +219,7 @@ public final class LiveBeatTracker {
     private var acfBuf: [Float] = []
     private var acf: [Double] = []
 
-    // Fase (Kalman: hora del golpe `n` y periodo, con su covarianza).
+    // Phase (Kalman: time of hit `n` and period, with their covariance).
     private var kTau = 0.0, kP = 0.5, kN = 0
     private var c00 = 0.0, c01 = 0.0, c11 = 0.0
     private var outliers = 0
@@ -247,23 +247,23 @@ public final class LiveBeatTracker {
         state.roundTrip = params.roundTrip
     }
 
-    /// Ida y vuelta según el sistema (latencias de entrada y salida): el centro de la búsqueda.
+    /// Round trip per the system (input and output latencies): the center of the search.
     public func setRoundTripPrior(_ s: Double) {
         roundTripPrior = s
         if !state.echoMeasured { state.roundTrip = s }
     }
 
-    /// Lo que sale de LoopGrid (mono), con la hora de su primera muestra. Antes que el micro.
+    /// What LoopGrid outputs (mono), with the time of its first sample. Before the mic.
     public func feedOutput(_ p: UnsafePointer<Float>, _ n: Int, host: Double) {
         ref.push(p, n, host: host) { t in refFrame(t) }
     }
 
-    /// Lo que oye el micro (mono), con la hora de captura de su primera muestra.
+    /// What the mic hears (mono), with the capture time of its first sample.
     public func feedMic(_ p: UnsafePointer<Float>, _ n: Int, host: Double) {
         mic.push(p, n, host: host) { t in micFrame(t) }
     }
 
-    /// Vuelve a empezar (otra música, o al encender SEGUIR).
+    /// Starts over (other music, or when FOLLOW is turned on).
     public func reset() {
         odf.reset(); rawOdf.reset(); lowOdf.reset(); midOdf.reset(); refOdf.reset()
         refCount = 0
@@ -275,7 +275,7 @@ public final class LiveBeatTracker {
         phaseQ = 0
     }
 
-    // MARK: - Salida de LoopGrid
+    // MARK: - LoopGrid output
 
     private func refFrame(_ t: Double) {
         let slot = refCount % refCap
@@ -298,7 +298,7 @@ public final class LiveBeatTracker {
 
     private var refHop: Double { ref.hopSeconds }
 
-    /// Índice del fotograma de la salida más cercano a la hora `t`, si está guardado.
+    /// Index of the output frame closest to time `t`, if it's stored.
     private func refIndex(at t: Double) -> Int? {
         guard refCount > 0 else { return nil }
         let last = refCount - 1
@@ -316,8 +316,8 @@ public final class LiveBeatTracker {
         levelEma += (mic.energy - levelEma) * 0.01
         state.levelDb = 10 * log10(max(levelEma, 1e-12))
 
-        // Lo que sale de LoopGrid, donde llega al micro: el de esa hora (para estimar cuánto llega)
-        // y el máximo de ±2 pasos (para restar con margen: reverberación, error de hora).
+        // What LoopGrid outputs, where it reaches the mic: that time's (to estimate how much arrives)
+        // and the maximum of ±2 steps (to subtract with margin: reverb, timing error).
         var refMax = refMaxBuf, refAt = refAtBuf
         for b in 0..<Self.nb { refMax[b] = 0; refAt[b] = 0 }
         var refActive = false
@@ -337,9 +337,9 @@ public final class LiveBeatTracker {
         for b in 0..<Self.nb {
             let m = mic.band[b]
             micSlow[b] += (m - micSlow[b]) * 0.002
-            // Cuánto de la salida llega al micro: el percentil 30 del cociente micro/salida (paso
-            // multiplicativo: baja si el cociente queda por debajo, sube si queda por encima). La
-            // música de fuera solo sube el cociente, así que el percentil bajo sale de lo nuestro.
+            // How much of the output reaches the mic: the 30th percentile of the mic/output ratio (multiplicative
+            // step: down if the ratio is below, up if above). Outside
+            // music only raises the ratio, so the low percentile comes from our own.
             if refActive, refAt[b] > 0.5 * refSlow[b], refAt[b] > 1e-7 {
                 let r = m / refAt[b]
                 if gain[b] <= 0 { gain[b] = r }
@@ -381,13 +381,13 @@ public final class LiveBeatTracker {
         updateConfidence()
     }
 
-    // MARK: - Retraso de ida y vuelta
+    // MARK: - Round-trip delay
 
-    /// Cruza los ataques del micro con los de la salida entre −15 y +25 ms de lo que dice el sistema
-    /// (las latencias de iOS son buenas; lo que se mide es el bloque de E/S, el aire y el resto). No
-    /// más lejos: con LoopGrid ya a tiempo con la música de fuera, los ataques de fuera también
-    /// cruzan con los nuestros y el máximo se iba a otro sitio.
-    /// Se queda con el máximo, si destaca.
+    /// Crosses mic onsets with the output's between −15 and +25 ms of what the system says
+    /// (iOS latencies are good; what's measured is the I/O block, the air and the rest). No
+    /// further: with LoopGrid already in time with the outside music, outside onsets also
+    /// cross with ours and the maximum went elsewhere.
+    /// Keeps the maximum, if it stands out.
     private func measureEcho() {
         guard refSlow.reduce(0, +) > 1e-6, refCount > Int(4 / refHop) else { state.selfCorrelation = 0; return }
         let n = min(rawOdf.count, Int(4 / hopDur))
@@ -421,7 +421,7 @@ public final class LiveBeatTracker {
         state.selfCorrelation = max(0, best)
         let sorted = scores.sorted()
         let median = sorted[sorted.count / 2]
-        // Entre pasos (5,3 ms), con una parábola.
+        // Between steps (5.3 ms), with a parabola.
         if let bi = scores.firstIndex(of: best), bi > 0, bi < scores.count - 1 {
             bestD += DSP.parabolicOffset(scores[bi - 1], scores[bi], scores[bi + 1]) * hopDur
         }
@@ -438,13 +438,13 @@ public final class LiveBeatTracker {
         let i = Int(x.rounded(.down))
         guard i >= odf.oldest + 1, i + 2 < odf.count else { return 0 }
         let f = x - Double(i)
-        // Un poco suavizado (±1 paso) para que la medida no dependa de un solo fotograma.
+        // Slightly smoothed (±1 step) so the measure doesn't depend on a single frame.
         let a = 0.25 * odf[i - 1] + 0.5 * odf[i] + 0.25 * odf[i + 1]
         let b = 0.25 * odf[i] + 0.5 * odf[i + 1] + 0.25 * odf[i + 2]
         return a + (b - a) * f
     }
 
-    /// Autocorrelación y peine. Devuelve el mejor tempo y su fuerza (0…1).
+    /// Autocorrelation and comb. Returns the best tempo and its strength (0…1).
     func estimateTempo() -> (bpm: Double, strength: Double)? {
         let fps = 1 / hopDur
         let n = min(odf.count, Int(params.acfSeconds * fps), odf.cap)
@@ -484,12 +484,12 @@ public final class LiveBeatTracker {
             }
             return w > 0 ? s / w : 0
         }
-        // Prior alrededor del tempo de la sesión (0,4 octavas): decide entre el tempo, su
-        // doble, su mitad y los 3/4 o 3/2 de los ritmos con tresillos, que en la autocorrelación
-        // salen casi igual de fuertes.
-        // Dos pasos. Primero el mejor tempo con un prior suave (algo más de media octava) alrededor
-        // de la sesión. Luego, entre ese, su doble y su mitad, el más cercano al tempo de la sesión
-        // si vale al menos la mitad.
+        // Prior around session tempo (0.4 octaves): decides between the tempo, its
+        // double, its half and the 3/4 or 3/2 of triplet rhythms, which in the autocorrelation
+        // come out almost equally strong.
+        // Two steps. First the best tempo with a soft prior (a bit over half an octave) around
+        // the session's. Then, among it, its double and its half, the closest to the session tempo
+        // if it's worth at least half.
         func prior(_ bpm: Double, _ center: Double, _ width: Double) -> Double {
             let z = log2(bpm / center) / width
             return exp(-0.5 * z * z)
@@ -509,9 +509,9 @@ public final class LiveBeatTracker {
             sum += r; cnt += 1
             b += 0.5
         }
-        // Los mejores picos de la autocorrelación se comprueban contra los ataques: con ese tempo,
-        // ¿hay una fase en la que todos los golpes de los últimos 6 s caen en ataques? Un 3/4 o un
-        // 4/3 del tempo de verdad suele sacar buena autocorrelación (por el compás) pero no esto.
+        // The autocorrelation's best peaks are checked against the onsets: at that tempo,
+        // is there a phase where all hits of the last 6 s land on onsets? A 3/4 or a
+        // 4/3 of the true tempo often scores good autocorrelation (due to the bar) but not this.
         var peaks: [(bpm: Double, s: Double)] = []
         for i in 1..<(grid.count - 1) where grid[i].s > grid[i - 1].s && grid[i].s >= grid[i + 1].s && grid[i].s > 0 {
             peaks.append(grid[i])
@@ -539,7 +539,7 @@ public final class LiveBeatTracker {
         return (pick, strength)
     }
 
-    /// Media (sin pesos) de los ataques en los golpes `t`, `t − p`, `t − 2p`… de los últimos `seconds`.
+    /// Mean (unweighted) of the onsets at hits `t`, `t − p`, `t − 2p`… of the last `seconds`.
     private func combScore(at t: Double, period p: Double, seconds: Double) -> Double {
         let from = max(lastFrameTime - seconds, lastFrameTime - Double(odf.count - odf.oldest - 3) * hopDur)
         var s = 0.0, k = 0.0
@@ -554,7 +554,7 @@ public final class LiveBeatTracker {
         return k > 0 ? s / k : 0
     }
 
-    /// El golpe más reciente (ya medible) de la fase con mejor peine.
+    /// The most recent (already measurable) hit of the phase with the best comb.
     private func bestPhase(period p: Double, seconds: Double) -> Double {
         let last = lastFrameTime - 0.35 * p
         var best = (t: last, s: -1.0)
@@ -567,7 +567,7 @@ public final class LiveBeatTracker {
         return best.t
     }
 
-    /// Con el tempo `bpm`: la mejor fase de un peine sobre los últimos `seconds`, frente a la media.
+    /// With tempo `bpm`: the best phase of a comb over the last `seconds`, against the mean.
     private func phaseSalience(bpm: Double, seconds: Double) -> Double {
         let p = 60 / bpm
         let from = max(lastFrameTime - seconds, lastFrameTime - Double(odf.count - odf.oldest - 3) * hopDur)
@@ -597,8 +597,8 @@ public final class LiveBeatTracker {
             if est.strength > 0.3, present { startTracking(bpm: est.bpm) }
             return
         }
-        // Con hipótesis: al mismo tempo (o su doble o mitad), afina el periodo; si dice otra cosa
-        // durante 1,5 s, otra música.
+        // With a hypothesis: at the same tempo (or its double or half), refines the period; if it says otherwise
+        // for 1.5 s, other music.
         let cur = 60 / kP
         var b = est.bpm
         for alt in [est.bpm * 2, est.bpm / 2] where abs(log(alt / cur)) < abs(log(b / cur)) { b = alt }
@@ -616,9 +616,9 @@ public final class LiveBeatTracker {
         }
     }
 
-    // MARK: - Fase
+    // MARK: - Phase
 
-    /// Dónde cae el golpe cerca de `tp`: peine de 4 golpes hacia atrás con pesos que decrecen.
+    /// Where the hit falls near `tp`: 4-hit comb looking back with decreasing weights.
     private func measureBeat(near tp: Double, period p: Double, halfRange: Double, prior: Bool) -> (time: Double, contrast: Double) {
         let steps = max(1, Int(halfRange / hopDur))
         var scores = [Double](repeating: 0, count: 2 * steps + 1)
@@ -646,8 +646,8 @@ public final class LiveBeatTracker {
 
     private func startTracking(bpm: Double) {
         kP = 60 / bpm
-        // La fase de arranque, con todos los golpes de los últimos 6 s por igual (un golpe suelto
-        // no decide): el golpe más reciente de la mejor.
+        // The initial phase, with all hits of the last 6 s equally (a stray hit
+        // doesn't decide): the most recent hit of the best one.
         kTau = bestPhase(period: kP, seconds: params.acfSeconds)
         kN = 0
         c00 = 0.02 * 0.02
@@ -675,10 +675,10 @@ public final class LiveBeatTracker {
         c00 = n00; c01 = n01; c11 = n11
     }
 
-    /// Medio tiempo largo después de cada golpe previsto, se mide y se corrige.
+    /// A long half beat after each predicted hit, it's measured and corrected.
     private func phaseStep() {
         while lastFrameTime >= kTau + kP + 0.35 * kP {
-            // Predicción al golpe siguiente (más ruido de proceso: rubato y deriva).
+            // Prediction to the next hit (more process noise: rubato and drift).
             kTau += kP
             kN += 1
             c00 = c00 + 2 * c01 + c11 + pow(0.004, 2)
@@ -686,9 +686,9 @@ public final class LiveBeatTracker {
             c11 = c11 + pow(0.008 * kP, 2)
             let m = measureBeat(near: kTau, period: kP, halfRange: 0.3 * kP, prior: true)
             let innov = m.time - kTau
-            // Cuánto destacan los golpes: la mediana de los 4 últimos (máximo a ±2 pasos de cada uno)
-            // frente a la media de todo ese tramo. Con música rítmica, varias veces; con ruido de
-            // bar o voces, por debajo de 1 aunque caiga un golpe de vaso en el sitio.
+            // How much the hits stand out: the median of the last 4 (maximum at ±2 steps of each)
+            // against the mean of that whole stretch. With rhythmic music, several times; with bar
+            // noise or voices, below 1 even if a clinking glass lands in the spot.
             var ons: [Double] = []
             for i in 0..<4 {
                 var pk = 0.0
@@ -724,7 +724,7 @@ public final class LiveBeatTracker {
             }
             kP = min(60 / params.minBpm * 1.05, max(60 / params.maxBpm / 1.05, kP))
             phaseQ += (hit - phaseQ) * 0.3
-            // El «uno»: bombo menos media caja en este golpe.
+            // The "one": kick minus half snare on this hit.
             let center = Double(lowOdf.count - 1) - (lastFrameTime - kTau) / hopDur
             let ci = Int(center.rounded())
             var lo = 0.0, mi = 0.0
@@ -732,10 +732,10 @@ public final class LiveBeatTracker {
             let pos = ((kN % 4) + 4) % 4
             for k in 0..<4 { downAcc[k] *= 0.97 }
             downAcc[pos] += lo - 0.5 * mi
-            // Cada 8 golpes: ¿encajan mejor los de medio tiempo después? (contratiempo). Si dos veces
-            // seguidas ganan por un 30 %, se salta medio tiempo. Evita quedarse en el contratiempo
-            // por un mal arranque. Solo con LoopGrid callado: si suena, lo nuestro que se escapa a la
-            // resta (desfasado mientras se empuja) podía arrastrar el golpe al contratiempo.
+            // Every 8 hits: do the ones half a beat later fit better? (off-beat). If they win twice
+            // in a row by 30 %, it jumps half a beat. Avoids staying on the off-beat
+            // after a bad start. Only with LoopGrid silent: if it plays, what leaks past our
+            // subtraction (out of phase while pushing) could drag the hit to the off-beat.
             if kN % 8 == 0, state.externalShare > 0.8 {
                 let here = combScore(at: kTau, period: kP, seconds: params.acfSeconds)
                 let off = combScore(at: kTau - kP / 2, period: kP, seconds: params.acfSeconds)
@@ -774,14 +774,14 @@ public final class LiveBeatTracker {
         state.confidence += (c - state.confidence) * 0.03
         let t = lastFrameTime
         if state.confidence > 0.3 { lowSince = t }
-        // Nivel con el que se enganchó: si cae más de 9 dB (paró la música), cuenta como ausente.
+        // Level at which it locked: if it drops over 9 dB (music stopped), counts as absent.
         if state.confidence > 0.6, state.levelDb > trackLevel - 4 {
-            // Sube deprisa y baja muy despacio: una caída brusca no se la come.
+            // Rises fast and falls very slowly: it doesn't swallow a sharp drop.
             trackLevel += (state.levelDb - trackLevel) * (state.levelDb > trackLevel ? 0.01 : 0.0005)
         }
         let dropped = state.levelDb < trackLevel - 9
         if present && share > 0.1 && !dropped { absentSince = t }
-        // Perdido: confianza baja 2 s, o nada de fuera 1,5 s (silencio, o solo se oye LoopGrid).
+        // Lost: low confidence for 2 s, or nothing outside for 1.5 s (silence, or only LoopGrid heard).
         if t - lowSince > 2 || t - absentSince > 1.5 {
             state.tracking = false
             state.lost = true

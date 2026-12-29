@@ -2,16 +2,16 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// Se enciende un pad cada vez que suena (para pintarlo). Un objeto por pad: solo se redibuja ese.
+/// A pad lights up each time it sounds (to draw it). One object per pad: only that one redraws.
 public final class PadFlash: ObservableObject {
     @Published public private(set) var count = 0
     func bump() { count &+= 1 }
 }
 
-/// Lo que se guarda de la página PADS con la sesión.
+/// What gets saved from the PADS page with the session.
 public struct DrumFile: Codable, Equatable, Sendable {
     public var kit: String?
-    /// Trozos de un clip de la parrilla: [pista, escena].
+    /// Slices of a grid clip: [track, scene].
     public var slice: [Int]?
     public var notes: [DrumNote]
     public var length: Double
@@ -19,25 +19,25 @@ public struct DrumFile: Codable, Equatable, Sendable {
     public var swing: Double
     public var volumeDb: Double
     public var repeatDivision: Double?
-    /// Los trozos de `slice` en partes iguales (sin valor: por ataques).
+    /// The `slice` slices in equal parts (no value: by attacks).
     public var sliceEven: Bool? = nil
 
     public static let empty = DrumFile(kit: nil, slice: nil, notes: [], length: 4, quantize: 0.25, swing: 0, volumeDb: -3,
                                        repeatDivision: nil)
 
-    /// Sin patrón y con lo de serie no hace falta guardarlo (el banco solo, tampoco: se recuerda aparte).
+    /// With no pattern and defaults there's no need to save it (nor the kit alone: remembered apart).
     public var isEmpty: Bool {
         notes.isEmpty && slice == nil && length == 4 && quantize == 0.25 && swing == 0 && volumeDb == -3
             && (repeatDivision ?? 0.25) == 0.25
     }
 }
 
-/// La página PADS en el hilo principal: banco cargado, patrón grabado (con deshacer),
-/// cuantización, swing, REPEAT, metrónomo y lecciones. Manda al mezclador (`DrumEngine`) y
-/// convierte sus avisos de golpe en notas grabadas, luces y la nota de la lección.
+/// The PADS page on the main thread: loaded kit, recorded pattern (with undo),
+/// quantization, swing, REPEAT, metronome and lessons. Commands the mixer (`DrumEngine`) and
+/// turns its hit notices into recorded notes, lights and the lesson score.
 public final class DrumController: ObservableObject {
     @Published public private(set) var kitNames: [String] = DrumKits.names()
-    /// Banco pedido (y, cuando `loading` es false, el que suena).
+    /// Requested kit (and, when `loading` is false, the one that sounds).
     @Published public private(set) var kitName: String
     @Published public private(set) var padNames = [String](repeating: "", count: DrumCatalog.padCount)
     @Published public private(set) var padPitches = [Double?](repeating: nil, count: DrumCatalog.padCount)
@@ -50,22 +50,22 @@ public final class DrumController: ObservableObject {
     @Published public private(set) var metronome = false
     @Published public private(set) var volumeDb: Double = -3
     @Published public private(set) var repeatDivision: Double = 0.25
-    /// LOOP: mantener un pad lo repite entero. Se enciende solo al trocear un clip y se apaga con un banco de batería.
+    /// LOOP: holding a pad repeats it whole. Turns on by itself on slicing a clip, off with a drum kit.
     @Published public private(set) var holdLoop = false
     @Published public private(set) var lesson: Int?
     @Published public private(set) var lessonListen = false
     @Published public private(set) var stats = RemoteDrums.LessonStats()
-    /// Clip de la parrilla troceado en los pads (si el banco son trozos).
+    /// Grid clip sliced onto the pads (if the kit is slices).
     @Published public private(set) var sliceSource: SlotID?
-    /// Clip armado en la parrilla: con `sliceArmed()` (botón TROCEAR, ⌘T) sus trozos pasan a los pads.
+    /// Clip armed in the grid: with `sliceArmed()` (SLICE button, ⌘T) its slices go to the pads.
     @Published public private(set) var armed: SlotID?
-    /// Dónde empieza cada trozo (en tiempos del clip; -1 = pad vacío), largo del clip en tiempos,
-    /// si van en partes iguales y la forma de onda de cada uno.
+    /// Where each slice starts (in clip beats; -1 = empty pad), clip length in beats,
+    /// whether they are equal parts and the waveform of each.
     @Published public private(set) var sliceStarts: [Double] = []
     @Published public private(set) var sliceLength: Double = 0
     @Published public private(set) var sliceEven = false
     @Published public private(set) var padWaves: [[UInt8]] = []
-    // Lección: tempo que empieza lento y sube solo, vueltas, golpes juzgados y progreso.
+    // Lesson: tempo that starts slow and rises by itself, laps, judged hits and progress.
     @Published public private(set) var lessonTempo = LessonTempo.session
     @Published public private(set) var lessonRamp = true
     @Published public private(set) var lessonBpm: Double = 0
@@ -74,15 +74,15 @@ public final class DrumController: ObservableObject {
     @Published public private(set) var lastPassScore: Int?
     @Published public private(set) var marks: [LessonMark] = []
     @Published public private(set) var progress: [LessonDay] = []
-    /// Los sonidos del teclado ya se pidieron.
+    /// The keyboard sounds were already requested.
     var tonesAsked = false
     public let flashes = (0..<DrumCatalog.padCount).map { _ in PadFlash() }
 
-    /// A qué tempo quiere llegar la lección: el de la sesión o el suyo.
+    /// What tempo the lesson wants to reach: the session's or its own.
     public enum LessonTempo: Int { case session = 0, lesson = 1 }
-    /// La lección empieza a esta parte del tempo objetivo.
+    /// The lesson starts at this fraction of the target tempo.
     public static let rampFloor = 0.65
-    /// Nota de una vuelta para subir el tempo (y por debajo de la que, dos veces, baja).
+    /// Score of a lap to raise the tempo (and below which, twice, it drops).
     public static let rampUpScore = 90
     public static let rampDownScore = 60
 
@@ -90,16 +90,16 @@ public final class DrumController: ObservableObject {
     private var mixer: Mixer { session.mixer }
     private var kitLoaded = false
     private var kitGeneration = 0
-    /// Desde cuándo puede sonar cada nota (paralelo a `notes`): lo recién grabado ya sonó al tocarlo.
+    /// From when each note may sound (parallel to `notes`): the newly recorded already sounded when played.
     private var armedFrom: [Double] = []
     private var undoStack: [[DrumNote]] = []
     private var lastPass = Int.min
     private var pendingSlice: SlotID?
     private var pendingSliceEven = false
-    /// El clip del que salieron los trozos: si la parrilla lo cambia (otro tempo), se recortan.
+    /// The clip the slices came from: if the grid changes it (another tempo), they are re-cut.
     private var slicedClipID: Int?
     private var slicedGeneration = 0
-    /// Veces que se han recortado los trozos (para las pruebas).
+    /// Times the slices have been re-cut (for the tests).
     private(set) var recutCount = 0
     private var remoteFlash = 0
     private var subscription: AnyCancellable?
@@ -108,25 +108,25 @@ public final class DrumController: ObservableObject {
     private static let rampKey = "drumLessonRamp"
     private static let progressKey = "drumLessonProgress"
 
-    // Lección
+    // Lesson
     private var lessonNotes: [(beat: Double, pad: Int, accent: Bool, vel: Double)] = []
     private var lessonStart = 4.0
     private var checkedUntil = 4.0
     private var matched = Set<Int>()
     private var meanSum = 0.0
-    /// Tempo de la sesión antes de la lección (se devuelve al acabar).
+    /// Session tempo before the lesson (restored when it ends).
     private var bpmBefore: Double?
-    /// Por vuelta (desde `lessonStart`): aciertos, sin tocar y de más.
+    /// Per lap (since `lessonStart`): hits, unplayed and extra.
     private var passCounts: [Int: (hits: Int, missed: Int, extra: Int)] = [:]
     private var nextPass = 0
     private var goodPasses = 0
     private var badPasses = 0
-    /// En pruebas no se guarda el progreso (ni se lee el de verdad).
+    /// In tests progress isn't saved (nor is the real one read).
     private var persistProgress: Bool { !session.synchronous }
 
     init(session: SessionController) {
         self.session = session
-        let saved = UserDefaults.standard.string(forKey: Self.kitKey)
+        let saved = UserDefaults.standard.string(forKey: Self.kitKey).map(DrumKits.current)
         let names = DrumKits.names()
         kitName = saved.flatMap { names.contains($0) ? $0 : nil }
             ?? (names.contains("808 Core Kit") ? "808 Core Kit" : DrumKits.synthName)
@@ -138,16 +138,16 @@ public final class DrumController: ObservableObject {
                 progress = p
             }
         }
-        // Lo que cambia aquí también es un cambio de la sesión (el iPad y el guardado lo ven así).
+        // What changes here is also a change to the session (the iPad and saving see it that way).
         subscription = objectWillChange.sink { [unowned session] _ in session.objectWillChange.send() }
         mixer.send(.drumVolume(dbToGain(volumeDb)))
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }
 
-    // MARK: - Bancos
+    // MARK: - Kits
 
-    /// Carga el banco de serie si aún no hay ninguno (la primera vez que se abren los pads o se toca).
+    /// Loads the default kit if there is none yet (the first time pads are opened or played).
     public func ensureKit() {
         guard !kitLoaded, !loading else { return }
         if let id = pendingSlice ?? sliceSource { slice(id, even: pendingSliceEven) } else { selectKit(kitName) }
@@ -162,7 +162,7 @@ public final class DrumController: ObservableObject {
         refreshKits()
         if name == kitName, kitLoaded || loading, sliceSource == nil { return }
         guard kitNames.contains(name) else {
-            trace("warn", "banco de pads que no existe", ["kit": name])
+            trace("warn", "pad kit that doesn't exist", ["kit": name])
             return
         }
         kitGeneration += 1
@@ -174,15 +174,15 @@ public final class DrumController: ObservableObject {
         pendingSlice = nil
         clearSliceInfo()
         loading = true
-        if !session.synchronous { UserDefaults.standard.set(name, forKey: Self.kitKey) } // las pruebas no tocan el de serie
+        if !session.synchronous { UserDefaults.standard.set(name, forKey: Self.kitKey) } // tests don't touch the default one
         let sr = mixer.sampleRate
         let work = { () -> DrumKitBuffer? in
             do {
                 let (kit, ms) = try measureMs { try DrumKits.load(name, sampleRate: sr) }
-                trace("drums", "banco cargado", ["kit": name, "ms": ms, "pads": kit.pads.compactMap { $0 }.count])
+                trace("drums", "kit loaded", ["kit": name, "ms": ms, "pads": kit.pads.compactMap { $0 }.count])
                 return kit
             } catch {
-                trace("error", "banco de pads ilegible", ["kit": name, "error": "\(error)"])
+                trace("error", "unreadable pad kit", ["kit": name, "error": "\(error)"])
                 return nil
             }
         }
@@ -199,11 +199,11 @@ public final class DrumController: ObservableObject {
         }
     }
 
-    /// Trocea un clip de la parrilla en los pads, en orden: por sus ataques (hasta 16) o, con
-    /// `even`, en 16 partes iguales. Sin ataques claros también salen partes iguales.
+    /// Slices a grid clip onto the pads, in order: by its attacks (up to 16) or, with
+    /// `even`, into 16 equal parts. Without clear attacks you also get equal parts.
     public func slice(_ id: SlotID, even: Bool = false) {
         guard let clip = session.clipBuffer(id), session.slot(id).status == .ready else {
-            // Al abrir una sesión, el clip aún se está cargando: se trocea cuando esté.
+            // On opening a session, the clip is still loading: it gets sliced once ready.
             pendingSlice = id
             pendingSliceEven = even
             return
@@ -239,7 +239,7 @@ public final class DrumController: ObservableObject {
             sliceStarts = (0..<DrumCatalog.padCount).map { $0 < w.cuts.count ? Double(w.cuts[$0]) / per : -1 }
             padWaves = w.waves
             install(w.kit)
-            trace("drums", "clip troceado en los pads", ["slot": "\(id.track),\(id.scene)", "name": name, "trozos": w.cuts.count,
+            trace("drums", "clip sliced onto the pads", ["slot": "\(id.track),\(id.scene)", "name": name, "trozos": w.cuts.count,
                                                          "iguales": w.even, "ms": w.ms])
             session.onChange?()
         }
@@ -250,18 +250,18 @@ public final class DrumController: ObservableObject {
         }
     }
 
-    /// Arma (o desarma) un clip de la parrilla para trocearlo luego con `sliceArmed()`.
+    /// Arms (or disarms) a grid clip to slice it later with `sliceArmed()`.
     public func arm(_ id: SlotID, _ on: Bool = true) {
         let ok = (0..<SessionController.tracks).contains(id.track) && (0..<SessionController.scenes).contains(id.scene)
         let new: SlotID? = on && ok && session.slot(id).status == .ready ? id : (armed == id ? nil : armed)
         guard new != armed else { return }
         armed = new
-        trace("ui", "pads: clip armado", ["slot": new.map { "\($0.track),\($0.scene)" } ?? "ninguno"])
+        trace("ui", "pads: clip armed", ["slot": new.map { "\($0.track),\($0.scene)" } ?? "none"])
     }
 
     public func toggleArm(_ id: SlotID) { arm(id, armed != id) }
 
-    /// La tecla de activación: los trozos del clip armado pasan a los pads (y se desarma).
+    /// The trigger key: the armed clip's slices go to the pads (and it disarms).
     @discardableResult
     public func sliceArmed() -> Bool {
         guard let id = armed else { return false }
@@ -278,12 +278,12 @@ public final class DrumController: ObservableObject {
         padWaves = []
     }
 
-    /// El clip troceado cambió en la parrilla (otro tempo u otra tonalidad): se vuelve a cortar
-    /// en los mismos tiempos, sin volver a buscar ataques. Así la lección sigue valiendo.
+    /// The sliced clip changed in the grid (another tempo or key): it is cut again
+    /// at the same times, without looking for attacks again. That way the lesson stays valid.
     private func recutIfClipChanged() {
         guard let id = sliceSource, !loading, let old = slicedClipID, let clip = session.clipBuffer(id), clip.id != old,
               session.slot(id).status == .ready, !sliceStarts.isEmpty else { return }
-        // Otro sample en la casilla: sus ataques son otros, se vuelve a trocear entero.
+        // Another sample in the cell: its attacks differ, so it gets sliced again from scratch.
         if session.slot(id).generation != slicedGeneration {
             slice(id, even: sliceEven)
             return
@@ -299,7 +299,7 @@ public final class DrumController: ObservableObject {
         recutCount += 1
         padWaves = made.waves
         mixer.send(.drumKit(made.kit))
-        trace("drums", "trozos recortados al nuevo clip", ["slot": "\(id.track),\(id.scene)", "bpm": session.bpm, "ms": ms])
+        trace("drums", "slices re-cut for the new clip", ["slot": "\(id.track),\(id.scene)", "bpm": session.bpm, "ms": ms])
     }
 
     private func install(_ kit: DrumKitBuffer) {
@@ -311,9 +311,9 @@ public final class DrumController: ObservableObject {
         sendPattern()
     }
 
-    // MARK: - Tocar
+    // MARK: - Playing
 
-    /// Un golpe del dedo. `latencyMs`: lo que tardó en llegar (por la red): se graba adelantado eso.
+    /// A finger hit. `latencyMs`: how long it took to arrive (over the network): recorded that much earlier.
     public func hit(pad: Int, velocity: Double = 0.85, semis: Int = 0, latencyMs: Double = 0) {
         guard (0..<DrumCatalog.padCount).contains(pad) else { return }
         ensureKit()
@@ -321,14 +321,14 @@ public final class DrumController: ObservableObject {
         mixer.send(.drumHit(pad: pad, velocity: Float(max(0, min(1, velocity))), semis: max(-48, min(48, semis)), early: early))
     }
 
-    /// Pad mantenido con REPEAT: repite a `repeatDivision` hasta soltar.
+    /// Pad held with REPEAT: repeats at `repeatDivision` until released.
     public func hold(pad: Int, semis: Int = 0, on: Bool, velocity: Double = 0.85) {
         guard (0..<DrumCatalog.padCount).contains(pad) else { return }
         ensureKit()
         mixer.send(.drumHold(pad: pad, velocity: Float(velocity), semis: semis, on: on))
     }
 
-    /// Pad mantenido con LOOP: suena entero una y otra vez hasta soltar.
+    /// Pad held with LOOP: plays whole over and over until released.
     public func loop(pad: Int, semis: Int = 0, on: Bool, velocity: Double = 0.85) {
         guard (0..<DrumCatalog.padCount).contains(pad) else { return }
         ensureKit()
@@ -337,15 +337,15 @@ public final class DrumController: ObservableObject {
 
     public func setHoldLoop(_ on: Bool) { if on != holdLoop { holdLoop = on } }
 
-    // MARK: - Grabar y editar
+    // MARK: - Record and edit
 
     public func setRecording(_ on: Bool) {
         guard on != recording else { return }
         recording = on
         lastPass = Int.min
-        trace("ui", "pads: grabar", ["on": on])
+        trace("ui", "pads: record", ["on": on])
         if on, !session.transportPlaying {
-            // Grabar sin nada sonando no tiene referencia: arranca con metrónomo.
+            // Recording with nothing playing has no reference: it starts with the metronome.
             setMetronome(true)
             session.play()
         }
@@ -361,7 +361,7 @@ public final class DrumController: ObservableObject {
         let v = max(0, min(1, q))
         guard v != quantize else { return }
         quantize = v
-        sendPattern() // el swing depende de la rejilla
+        sendPattern() // swing depends on the grid
         session.onChange?()
     }
 
@@ -413,14 +413,14 @@ public final class DrumController: ObservableObject {
         guard let last = undoStack.popLast() else { return }
         lastPass = Int.min
         setNotes(last)
-        trace("ui", "pads: deshacer", ["notes": notes.count])
+        trace("ui", "pads: undo", ["notes": notes.count])
     }
 
     public func clear() {
         guard !notes.isEmpty else { return }
         pushUndo()
         setNotes([])
-        trace("ui", "pads: borrar patrón")
+        trace("ui", "pads: clear pattern")
     }
 
     public func erase(pad: Int) {
@@ -430,7 +430,7 @@ public final class DrumController: ObservableObject {
         setNotes(keep.map { notes[$0] }, armed: keep.map { armedFrom[$0] })
     }
 
-    /// Lleva todo lo grabado a la rejilla de cuantización actual.
+    /// Moves everything recorded to the current quantization grid.
     public func requantize() {
         guard quantize > 0, !notes.isEmpty else { return }
         pushUndo()
@@ -441,7 +441,7 @@ public final class DrumController: ObservableObject {
         })
     }
 
-    /// Dobla el patrón copiando lo que hay (para variar el segundo compás).
+    /// Doubles the pattern by copying what there is (to vary the second bar).
     public func duplicate() {
         guard length < 16 else { return }
         pushUndo()
@@ -450,7 +450,7 @@ public final class DrumController: ObservableObject {
         setNotes(notes + copy, armed: armedFrom + Array(repeating: 0, count: copy.count))
     }
 
-    /// Paso de semicorchea `step` del pad: si tiene nota, se quita; si no, se pone.
+    /// Sixteenth step `step` of the pad: if it has a note, remove it; if not, add it.
     public func toggleStep(_ step: Int, pad: Int) {
         guard (0..<DrumCatalog.padCount).contains(pad), step >= 0, Double(step) * 0.25 < length else { return }
         pushUndo()
@@ -464,7 +464,7 @@ public final class DrumController: ObservableObject {
         }
     }
 
-    /// Posición en la rejilla y cuánto queda hasta ella (positivo: el sitio aún no ha pasado).
+    /// Position on the grid and how long until it (positive: the spot hasn't passed yet).
     private func quantized(_ pos: Double) -> (pos: Double, delta: Double) {
         guard quantize > 0 else { return (pos, 0) }
         var q = (pos / quantize).rounded() * quantize
@@ -474,9 +474,9 @@ public final class DrumController: ObservableObject {
     }
 
     private func record(pad: Int, velocity: Double, semis: Int, beat: Double) {
-        // Un golpe un pelo antes del primer tiempo (al arrancar, o por la red) es de la vuelta 0.
+        // A hit a hair before the first beat (at start, or over the network) belongs to lap 0.
         let pass = max(0, Int((beat / length).rounded(.down)))
-        // Cada vuelta del patrón es un paso de deshacer.
+        // Each lap of the pattern is one undo step.
         if pass != lastPass {
             pushUndo()
             lastPass = pass
@@ -485,10 +485,10 @@ public final class DrumController: ObservableObject {
         if pos < 0 && quantize == 0 { pos += length }
         let (q0, delta) = quantized(pos)
         let q = q0 < 0 ? q0 + length : q0
-        // Si el sitio cuantizado aún no ha llegado en esta vuelta, que no suene otra vez ahora.
+        // If the quantized spot hasn't arrived yet in this lap, don't let it sound again now.
         let armed = delta > 1e-9 ? beat + delta + 1e-6 : 0
         var n = notes, a = armedFrom
-        // El mismo pad en el mismo sitio: se queda el último golpe (no dos voces juntas).
+        // The same pad at the same spot: the last hit stays (not two voices together).
         if let i = n.firstIndex(where: { $0.pad == pad && $0.semis == semis && abs($0.pos - q) < 1e-6 }) {
             n[i].vel = velocity
             a[i] = max(a[i], armed)
@@ -499,11 +499,11 @@ public final class DrumController: ObservableObject {
         setNotes(n, armed: a)
     }
 
-    /// Manda al mezclador lo que tiene que sonar en bucle: la demostración de la lección o el
-    /// patrón grabado, con el swing aplicado.
+    /// Sends the mixer what has to play in a loop: the lesson demo or the
+    /// recorded pattern, with swing applied.
     private func sendPattern() {
         if lessonListen, let l = currentLesson {
-            // La vuelta de la lección empieza en `lessonStart`: la demostración, en fase con ella.
+            // The lesson lap starts at `lessonStart`: the demo, in phase with it.
             let len = l.beats
             var phase = lessonStart.truncatingRemainder(dividingBy: len)
             if phase < 0 { phase += len }
@@ -526,7 +526,7 @@ public final class DrumController: ObservableObject {
         mixer.send(.drumPattern(ns.isEmpty ? nil : DrumPatternBuffer(length: length, notes: ns)))
     }
 
-    /// Por semicorchea, los pads con nota (máscara de 16 bits).
+    /// Per sixteenth note, the pads with a note (16-bit mask).
     public var stepMasks: [Int] {
         var m = [Int](repeating: 0, count: Int(length * 4))
         for n in notes where n.pos < length {
@@ -536,9 +536,9 @@ public final class DrumController: ObservableObject {
         return m
     }
 
-    // MARK: - Lecciones
+    // MARK: - Lessons
 
-    /// La lección en marcha (también la de reconstruir el clip troceado).
+    /// The lesson in progress (also the one for rebuilding the sliced clip).
     public var currentLesson: DrumCatalog.Lesson? { lessonFor(lesson) }
 
     private func lessonFor(_ id: Int?) -> DrumCatalog.Lesson? {
@@ -550,10 +550,10 @@ public final class DrumController: ObservableObject {
         return DrumCatalog.lesson(id)
     }
 
-    /// Tempo del que parte la lección (65 % del objetivo).
+    /// Tempo the lesson starts from (65 % of the target).
     public var lessonFloor: Double { max(40, (lessonTarget * Self.rampFloor).rounded()) }
 
-    /// Tempo de la sesión mientras una lección pone el suyo (es el que se guarda con la sesión).
+    /// Session tempo while a lesson sets its own (it's the one saved with the session).
     public var sessionBpm: Double? { lesson != nil ? bpmBefore : nil }
 
     public func startLesson(_ id: Int) {
@@ -568,7 +568,7 @@ public final class DrumController: ObservableObject {
         lastPassScore = nil
         ensureKit()
         rebuildLessonNotes()
-        // Los trozos van al tempo del clip (el de la sesión); las demás, al elegido.
+        // Slices go at the clip's tempo (the session's); the others, at the chosen one.
         let sessionBpm = bpmBefore ?? session.bpm
         lessonTarget = id == DrumCatalog.sliceLessonID || lessonTempo == .session ? sessionBpm : l.bpm
         lessonBpm = lessonRamp ? lessonFloor : lessonTarget
@@ -576,7 +576,7 @@ public final class DrumController: ObservableObject {
         lessonBpm = session.bpm
         setMetronome(true)
         if session.transportPlaying {
-            // Desde el compás siguiente al que viene: uno para escuchar.
+            // From the bar after the coming one: one to listen.
             lessonStart = (session.live.beat / 4).rounded(.up) * 4 + 4
         } else {
             lessonStart = 4
@@ -584,14 +584,14 @@ public final class DrumController: ObservableObject {
         }
         resetPasses()
         sendPattern()
-        trace("ui", "pads: lección", ["lesson": l.title, "bpm": lessonBpm, "objetivo": lessonTarget])
+        trace("ui", "pads: lesson", ["lesson": l.title, "bpm": lessonBpm, "objetivo": lessonTarget])
     }
 
     public func stopLesson() {
         guard lesson != nil else { return }
         lesson = nil
         lessonListen = false
-        // El tempo vuelve al de antes si nadie lo ha tocado a mano durante la lección.
+        // The tempo goes back to the previous one if nobody changed it by hand during the lesson.
         if let b = bpmBefore, abs(session.bpm - lessonBpm) < 0.01 { session.setBpm(b) }
         bpmBefore = nil
         sendPattern()
@@ -601,14 +601,14 @@ public final class DrumController: ObservableObject {
         guard lesson != nil, on != lessonListen else { return }
         lessonListen = on
         if !on {
-            // Al volver a tocar, se cuenta desde el compás siguiente.
+            // On playing again, counting starts from the next bar.
             lessonStart = (session.live.beat / 4).rounded(.up) * 4
             resetPasses()
         }
         sendPattern()
     }
 
-    /// El tempo objetivo: el de la sesión o el de la lección. Se aplica al empezar una lección.
+    /// The target tempo: the session's or the lesson's. Applied when a lesson starts.
     public func setLessonTempo(_ t: LessonTempo) {
         guard t != lessonTempo else { return }
         lessonTempo = t
@@ -616,7 +616,7 @@ public final class DrumController: ObservableObject {
         if let id = lesson { startLesson(id) }
     }
 
-    /// Que el tempo empiece lento y suba solo (o que vaya directo al objetivo).
+    /// Whether tempo starts slow and rises by itself (or goes straight to the target).
     public func setLessonRamp(_ on: Bool) {
         guard on != lessonRamp else { return }
         lessonRamp = on
@@ -650,7 +650,7 @@ public final class DrumController: ObservableObject {
         marks = all
     }
 
-    /// Vuelta (desde `lessonStart`) a la que pertenece un tiempo.
+    /// Lap (since `lessonStart`) a time belongs to.
     private func passIndex(_ beat: Double, len: Double) -> Int { max(0, Int(((beat - lessonStart) / len).rounded(.down))) }
 
     private func evaluate(pad: Int, beat: Double) {
@@ -685,13 +685,13 @@ public final class DrumController: ObservableObject {
         stats = s
     }
 
-    /// Notas de la lección que ya pasaron sin golpe, vueltas acabadas (nota y tempo) y trozos
-    /// que hay que recortar. Se llama en cada vuelta de `pump`.
+    /// Lesson notes that already passed without a hit, finished laps (score and tempo) and slices
+    /// that need re-cutting. Called on every `pump` pass.
     func tick(now: Double, playing: Bool) {
         if let id = pendingSlice, session.clipBuffer(id) != nil, session.slot(id).status == .ready { slice(id, even: pendingSliceEven) }
         recutIfClipChanged()
         guard lesson != nil else { return }
-        // Un cambio de tempo a mano durante la lección manda: la subida sigue desde ahí.
+        // A manual tempo change during the lesson rules: the rise continues from there.
         if abs(session.bpm - lessonBpm) > 0.01 { lessonBpm = session.bpm }
         guard let l = currentLesson, playing, !lessonNotes.isEmpty else { return }
         let until = now - 120 / msPerBeat
@@ -724,15 +724,15 @@ public final class DrumController: ObservableObject {
             s.streak = 0
             stats = s
         }
-        // Vueltas acabadas: todo su tiempo ya está juzgado.
+        // Finished laps: all their time is already judged.
         while until >= lessonStart + Double(nextPass + 1) * len {
             finishPass(nextPass, lesson: l)
             nextPass += 1
         }
     }
 
-    /// Nota de una vuelta: sube el tempo si va bien (dos compases seguidos al 90 % o más) y lo
-    /// baja si va mal dos veces (por debajo del 60 %), sin salirse de suelo y objetivo.
+    /// Score of a lap: raises the tempo if going well (two bars in a row at 90 % or more) and
+    /// lowers it if going badly twice (below 60 %), without leaving floor and target.
     private func finishPass(_ p: Int, lesson l: DrumCatalog.Lesson) {
         let c = passCounts.removeValue(forKey: p) ?? (0, 0, 0)
         let total = c.hits + c.missed + c.extra
@@ -746,7 +746,7 @@ public final class DrumController: ObservableObject {
         if score >= Self.rampUpScore {
             badPasses = 0
             goodPasses += 1
-            // Vueltas de un compás: hacen falta dos buenas seguidas.
+            // One-bar laps: two good ones in a row are needed.
             if goodPasses * l.bars >= 2, lessonBpm < lessonTarget - 0.01 {
                 goodPasses = 0
                 changeLessonBpm(min(lessonTarget, lessonBpm + step))
@@ -768,10 +768,10 @@ public final class DrumController: ObservableObject {
     private func changeLessonBpm(_ v: Double) {
         session.setBpm(v)
         lessonBpm = session.bpm
-        trace("drums", "lección: tempo", ["bpm": lessonBpm, "objetivo": lessonTarget])
+        trace("drums", "lesson: tempo", ["bpm": lessonBpm, "objetivo": lessonTarget])
     }
 
-    // MARK: - Progreso por días
+    // MARK: - Progress by day
 
     static func dayString(_ date: Date = Date()) -> String {
         let f = DateFormatter()
@@ -780,8 +780,8 @@ public final class DrumController: ObservableObject {
         return f.string(from: date)
     }
 
-    /// Hoy: mejor nota del intento (con dos vueltas o más), tempo más alto con una vuelta al
-    /// 90 % y vueltas tocadas. Se guarda en las preferencias (no en la sesión).
+    /// Today: best score of the attempt (with two laps or more), highest tempo with a lap at
+    /// 90 % and laps played. Saved in the preferences (not in the session).
     private func recordProgress(lesson id: Int, passScore: Int) {
         let day = Self.dayString()
         var all = progress
@@ -797,13 +797,13 @@ public final class DrumController: ObservableObject {
         }
     }
 
-    /// Lo que viaja al iPad: los últimos 21 días con práctica.
+    /// What travels to the iPad: the last 21 days with practice.
     public var recentProgress: [LessonDay] {
         let days = Array(Set(progress.map(\.day))).sorted().suffix(21)
         return progress.filter { days.contains($0.day) }
     }
 
-    // MARK: - Eventos del mezclador
+    // MARK: - Mixer events
 
     func handle(_ e: MixerEvent) {
         switch e {
@@ -816,7 +816,7 @@ public final class DrumController: ObservableObject {
             if lesson != nil { evaluate(pad: pad, beat: beat) }
         case .transportStarted:
             lastPass = Int.min
-            // Cada nota recién grabada tenía su "no antes de" en tiempos de la vuelta anterior.
+            // Each newly recorded note had its "not before" in times of the previous lap.
             if armedFrom.contains(where: { $0 > 0 }) {
                 armedFrom = Array(repeating: 0, count: notes.count)
                 sendPattern()
@@ -833,14 +833,14 @@ public final class DrumController: ObservableObject {
         }
     }
 
-    /// Pads que sonaron desde la última vez (para el iPad). Lee y pone a cero.
+    /// Pads that sounded since last time (for the iPad). Reads and resets.
     public func takeRemoteFlashes() -> Int {
         let f = remoteFlash
         remoteFlash = 0
         return f
     }
 
-    // MARK: - Guardar y abrir
+    // MARK: - Save and open
 
     public func fileState() -> DrumFile {
         var f = DrumFile(kit: sliceSource == nil ? kitName : nil, slice: sliceSource.map { [$0.track, $0.scene] }, notes: notes,
@@ -852,7 +852,7 @@ public final class DrumController: ObservableObject {
 
     public func restore(_ file: DrumFile?) {
         let f = file ?? .empty
-        // La sesión nueva ya puso su tempo: la lección no devuelve el de la anterior.
+        // The new session already set its tempo: the lesson doesn't restore the previous one's.
         bpmBefore = nil
         stopLesson()
         recording = false
@@ -872,20 +872,20 @@ public final class DrumController: ObservableObject {
             pendingSlice = SlotID(track: s[0], scene: s[1])
             kitLoaded = false
             kitName = DrumKits.slicePrefix + "…"
-        } else if let k = f.kit, k != kitName || !kitLoaded, DrumKits.names().contains(k) {
+        } else if let k = f.kit.map(DrumKits.current), k != kitName || !kitLoaded, DrumKits.names().contains(k) {
             selectKit(k)
         } else if sliceSource != nil, file == nil {
-            // Sesión nueva: los trozos eran de la sesión de antes.
+            // New session: the slices belonged to the previous one.
             sliceSource = nil
             kitLoaded = false
-            kitName = UserDefaults.standard.string(forKey: Self.kitKey) ?? DrumKits.synthName
+            kitName = UserDefaults.standard.string(forKey: Self.kitKey).map(DrumKits.current) ?? DrumKits.synthName
         }
         sendPattern()
     }
 
-    // MARK: - Para el iPad
+    // MARK: - For the iPad
 
-    /// Trozos y clip armado (nil si no hay ninguna de las dos cosas).
+    /// Slices and armed clip (nil if there is neither of the two).
     public var remoteSlices: RemoteSlices? {
         guard armed != nil || sliceSource != nil else { return nil }
         let name = kitName.hasPrefix(DrumKits.slicePrefix) ? String(kitName.dropFirst(DrumKits.slicePrefix.count)) : nil

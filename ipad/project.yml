@@ -1,6 +1,6 @@
-# Proyecto de Xcode de LoopGrid Pad, generado con XcodeGen:
+# Xcode project for LoopGrid Pad, generated with XcodeGen:
 #   cd ipad && xcodegen generate
-# El .xcodeproj no se versiona: este fichero es la fuente.
+# The .xcodeproj is not versioned: this file is the source.
 name: LoopGridPad
 options:
   bundleIdPrefix: io.github.horacioeps
@@ -21,11 +21,11 @@ targets:
         product: LoopGridCore
       - package: LoopGrid
         product: LoopGridPadsUI
-    # Fecha de compilación y commit en el Info.plist de la app (botón ⓘ). Va antes de firmar.
+    # Build date and commit in the app's Info.plist (ⓘ button). Goes before signing.
     postBuildScripts:
       - name: Fecha de compilación
         basedOnDependencyAnalysis: false
-        # Con el Info.plist ya procesado como entrada, Xcode no la corre antes de tiempo.
+        # With the already processed Info.plist as input, Xcode doesn't run it too early.
         inputFiles: ["$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"]
         outputFiles: ["$(DERIVED_FILE_DIR)/lg-build-date.stamp"]
         script: |
@@ -44,8 +44,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "2"
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "0.9.6"
-        CURRENT_PROJECT_VERSION: "25"
+        MARKETING_VERSION: "0.9.10"
+        CURRENT_PROJECT_VERSION: "29"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -54,14 +54,14 @@ targets:
         INFOPLIST_KEY_UIStatusBarHidden: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "LoopGrid Pad busca LoopGrid en tu Mac por la red local para controlarlo o copiar sus sesiones."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Con SEGUIR, LoopGrid Pad escucha por el micrófono la música que suena alrededor para ponerse a su ritmo. No graba ni guarda nada."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "LoopGrid Pad looks for LoopGrid on your Mac over the local network, to control it or copy its sessions."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "With FOLLOW, LoopGrid Pad listens through the microphone to the music around it to match its tempo. It records and saves nothing."
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
-    # iCloud Drive: el modo Autónomo guarda sesiones y samples en la carpeta «LoopGrid».
-    # Apagado hasta que Xcode tenga la cuenta de Apple (Ajustes › Cuentas): sin ella no puede
-    # dar de alta el contenedor y la firma falla. Para encenderlo, quitar los «#» de abajo.
-    # Sin estos permisos la app guarda en Documentos del iPad, como antes.
+    # iCloud Drive: Standalone mode stores sessions and samples in the "LoopGrid" folder.
+    # Off until Xcode has the Apple account (Settings › Accounts): without it it can't
+    # register the container and signing fails. To turn it on, remove the "#" below.
+    # Without these entitlements the app saves in the iPad's Documents, as before.
     # entitlements:
     #   path: Sources/LoopGridPad.entitlements
     #   properties:
@@ -77,14 +77,14 @@ targets:
             NSUbiquitousContainerName: LoopGrid
             NSUbiquitousContainerSupportedFolderLevels: Any
         NSBonjourServices: ["_loopgrid._tcp", "_loopgrid-scapes._tcp"]
-        # El hub va por HTTPS; esto solo deja probarlo contra uno local (http://127.0.0.1:…).
+        # The hub goes over HTTPS; this only allows testing against a local one (http://127.0.0.1:…).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIApplicationSupportsIndirectInputEvents: true
         UIBackgroundModes: [audio]
 
-  # LoopGrid Phone: el mismo código en el iPhone, en horizontal. La interfaz cambia sola
-  # (Device.isPhone → PhoneView); modelo, motor Autónomo, protocolo y cable son los mismos.
+  # LoopGrid Phone: the same code on the iPhone, in landscape. The interface switches by itself
+  # (Device.isPhone → PhoneView); model, Standalone engine, protocol and cable are the same.
   LoopGridPhone:
     type: application
     platform: iOS
@@ -105,8 +105,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "0.4"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "0.6"
+        CURRENT_PROJECT_VERSION: "6"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -114,15 +114,15 @@ targets:
         INFOPLIST_KEY_UIStatusBarHidden: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "LoopGrid Phone busca LoopGrid en tu Mac por la red local para controlarlo o copiar sus sesiones."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Con SEGUIR, LoopGrid Phone escucha por el micrófono la música que suena alrededor para ponerse a su ritmo. No graba ni guarda nada."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "LoopGrid Phone looks for LoopGrid on your Mac over the local network, to control it or copy its sessions."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "With FOLLOW, LoopGrid Phone listens through the microphone to the music around it to match its tempo. It records and saves nothing."
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
     info:
       path: phone/Info.plist
       properties:
         NSBonjourServices: ["_loopgrid._tcp", "_loopgrid-scapes._tcp"]
-        # El hub va por HTTPS; esto solo deja probarlo contra uno local (http://127.0.0.1:…).
+        # The hub goes over HTTPS; this only allows testing against a local one (http://127.0.0.1:…).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIApplicationSupportsIndirectInputEvents: true

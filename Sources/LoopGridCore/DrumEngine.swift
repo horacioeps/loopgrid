@@ -1,35 +1,35 @@
 import Foundation
 import LoopGridRemote
 
-/// Los pads de batería dentro del mezclador: golpes polifónicos con grupos de choke, el patrón
-/// grabado sonando en bucle con el transporte, REPEAT con el pad mantenido y el metrónomo.
+/// The drum pads inside the mixer: polyphonic hits with choke groups, the recorded
+/// pattern looping with the transport, REPEAT with the pad held and the metronome.
 ///
-/// Todo ocurre en el hilo de audio, con las mismas reglas que el resto del mezclador: sin
-/// bloqueos ni reservas de memoria. Las voces no guardan referencias a los samples (solo el
-/// número de banco y de pad), así que cambiar de banco no libera nada aquí: el banco viejo
-/// sigue vivo hasta que su última voz se apaga y entonces se devuelve al hilo principal.
+/// Everything happens on the audio thread, with the same rules as the rest of the mixer: no
+/// locks or memory allocations. Voices hold no references to the samples (only the
+/// kit and pad number), so changing kit frees nothing here: the old kit
+/// stays alive until its last voice dies and then is returned to the main thread.
 final class DrumEngine {
     static let voiceCount = 32
-    /// Tiempo de un golpe con el transporte parado.
+    /// Time of a hit with the transport stopped.
     static let stopped = -1000.0
-    /// Como mucho, voces sonando a la vez del mismo pad (REPEAT con samples largos).
+    /// At most, voices of the same pad sounding at once (REPEAT with long samples).
     static let voicesPerPad = 4
 
     struct Voice {
         var active = false
-        /// 0 = banco actual, 1 = el anterior (apagándose), 2 = los sonidos del teclado (`Tones`).
+        /// 0 = current kit, 1 = the previous one (fading), 2 = the keyboard sounds (`Tones`).
         var kit = 0
         var pad = 0
-        /// Fotogramas de espera antes de empezar (golpes del patrón dentro del bloque).
+        /// Frames to wait before starting (pattern hits within the block).
         var delay = 0
         var pos = 0.0
         var step = 1.0
         var gain: Float = 1
-        /// Choke: desde este fotograma del bloque, cae a cero en `releaseStep`.
+        /// Choke: from this block frame, falls to zero over `releaseStep`.
         var releaseAt = Int.max
         var env: Float = 1
         var age: Int64 = 0
-        /// LOOP: al llegar al final vuelve al principio mientras siga el dedo. `laps`: vueltas dadas.
+        /// LOOP: on reaching the end it returns to the start while the finger stays. `laps`: laps done.
         var loop = false
         var laps = 0
         var vel: Float = 0
@@ -57,16 +57,16 @@ final class DrumEngine {
     private let smoothing: Float
     private let busL: UnsafeMutablePointer<Float>
     private let busR: UnsafeMutablePointer<Float>
-    /// Clic del metrónomo: dónde va (-1 = callado), frecuencia y fuerza.
+    /// Metronome click: where it is (-1 = silent), frequency and strength.
     private var clickPos = -1
     private var clickDelay = 0
     private var clickHz = 1000.0
     private var clickAmp: Float = 0.3
     private(set) var peak: Float = 0
-    /// El bloque que se está haciendo, para decir en qué tiempo empieza cada vuelta de LOOP.
+    /// The block being made, to tell at what time each LOOP lap starts.
     private var now = (playing: false, beat: 0.0, bpf: 0.0)
-    /// Dónde acabó el bloque anterior en cada reloj: el siguiente empieza justo ahí, aunque el
-    /// tiempo calculado difiera en el último decimal (si no, una nota en la frontera sonaba dos veces).
+    /// Where the previous block ended on each clock: the next starts right there, even if the
+    /// computed time differs in the last decimal (otherwise a boundary note sounded twice).
     private var patternEnd = -1.0
     private var repeatEnd = -1.0
     private var clickEnd = -1.0
@@ -91,10 +91,10 @@ final class DrumEngine {
         busR.deallocate()
     }
 
-    // MARK: - Órdenes (en el hilo de audio, desde `Mixer.applyCommands`)
+    // MARK: - Commands (on the audio thread, from `Mixer.applyCommands`)
 
     func setKit(_ kit: DrumKitBuffer) {
-        // Si aún se apagaba otro banco, se corta ya.
+        // If another kit was still fading out, cut it now.
         if let old = kits[1] {
             for i in voices.indices where voices[i].active && voices[i].kit == 1 { voices[i].active = false }
             mixer.retire(old)
@@ -104,7 +104,7 @@ final class DrumEngine {
         kits[0] = kit
     }
 
-    /// Los sonidos del teclado: se ponen una vez.
+    /// The keyboard sounds: set once.
     func setTones(_ k: DrumKitBuffer) {
         guard kits[2] == nil else { mixer.retire(k); return }
         kits[2] = k
@@ -126,18 +126,18 @@ final class DrumEngine {
         held[pad] = Held(on: on, semis: semis, vel: velocity)
     }
 
-    /// Un golpe del dedo: suena ya (al principio del bloque) y se avisa para grabarlo.
+    /// A finger hit: sounds now (at the start of the block) and a notice is sent to record it.
     func hit(pad: Int, velocity: Float, semis: Int, beat: Double) {
         trigger(pad: pad, vel: velocity, semis: semis, delay: 0)
         mixer.emit(.drumHit(pad: pad, velocity: velocity, semis: semis, beat: beat, live: true))
     }
 
-    /// LOOP: el pad suena entero, una vez tras otra, mientras `on`. Al soltar en la primera vuelta la acaba
-    /// (un toque suena como siempre); después, calla.
+    /// LOOP: the pad plays whole, time after time, while `on`. Released in the first lap, it finishes it
+    /// (a tap sounds as usual); after that, it goes silent.
     func loop(pad: Int, velocity: Float, semis: Int, on: Bool, beat: Double) {
         if on {
             guard let slot = trigger(pad: pad, vel: velocity, semis: semis, delay: 0) else { return }
-            // Con menos de 30 ms no es un bucle: es un zumbido.
+            // Under 30 ms it's not a loop: it's a buzz.
             voices[slot].loop = Double(kits[0]?.pads[pad]?.frames ?? 0) > 0.03 * sampleRate
             mixer.emit(.drumHit(pad: pad, velocity: velocity, semis: semis, beat: beat, live: true))
             return
@@ -150,8 +150,8 @@ final class DrumEngine {
 
     // MARK: - Render
 
-    /// `beat0`: tiempo del transporte al principio del bloque (si suena). `clock`: el reloj que
-    /// sigue con el transporte parado, para que REPEAT funcione también sin play.
+    /// `beat0`: transport time at the start of the block (if playing). `clock`: the clock that
+    /// keeps going with the transport stopped, so that REPEAT also works without play.
     func render(_ n: Int, out outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>,
                 playing: Bool, beat0: Double, clock: Double, bpf: Double) {
         now = (playing, beat0, bpf)
@@ -198,7 +198,7 @@ final class DrumEngine {
         var local = from.truncatingRemainder(dividingBy: p.length)
         if local < 0 { local += p.length }
         let end = local + span
-        // Un bloque puede cruzar el final del patrón: se mira la vuelta de ahora y la siguiente.
+        // A block can cross the end of the pattern: the current lap and the next are checked.
         for wrap in 0..<2 {
             let offset = Double(wrap) * p.length
             if local + span < offset { break }
@@ -259,8 +259,8 @@ final class DrumEngine {
         if clickPos >= len { clickPos = -1 }
     }
 
-    /// Empieza una voz dentro de `delay` fotogramas. Corta (choke) las de su grupo y, si el
-    /// pad ya tiene muchas voces, la más vieja de ese pad.
+    /// Starts a voice in `delay` frames. Cuts (chokes) those of its group and, if the
+    /// pad already has many voices, that pad's oldest.
     @discardableResult
     private func trigger(pad: Int, vel: Float, semis: Int, delay: Int, bank: Int = 0) -> Int? {
         guard let kit = kits[bank], kit.pads.indices.contains(pad), kit.pads[pad] != nil else { return nil }
@@ -277,14 +277,14 @@ final class DrumEngine {
             }
         }
         if samePad >= Self.voicesPerPad, oldestSame >= 0 { voices[oldestSame].releaseAt = min(voices[oldestSame].releaseAt, delay) }
-        // Hueco libre, o la voz más vieja.
+        // Free slot, or the oldest voice.
         var slot = voices.firstIndex { !$0.active } ?? -1
         if slot < 0 {
             slot = 0
             for i in voices.indices where voices[i].age < voices[slot].age { slot = i }
         }
         let st = semis + kit.semis[pad]
-        // Curva de velocidad suave: a 0.5, unos -9 dB.
+        // Soft velocity curve: at 0.5, about -9 dB.
         let v = max(0, min(1, vel))
         voices[slot] = Voice(active: true, kit: bank, pad: pad, delay: delay, pos: 0,
                              step: st == 0 ? 1 : pow(2, Double(st) / 12), gain: v * v * kit.gains[pad] * 0.9 + 0.1 * v,
@@ -309,7 +309,7 @@ final class DrumEngine {
         while i < n {
             if pos >= lenD - 1 {
                 guard voice.loop else { voice.active = false; break }
-                // La vuelta dura justo lo que el sonido, ni una muestra menos: no se va del compás.
+                // The lap lasts just what the sound does, not one sample less: it stays on the bar.
                 if pos >= lenD {
                     pos -= lenD
                     voice.laps += 1

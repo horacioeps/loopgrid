@@ -4,7 +4,7 @@
 
 ![LoopGrid: an 8×8 grid of loops, with the clips that are playing in green, the mixer below and a key painted on every control](docs/screenshot.png)
 
-<sub>The session in the pictures is synthesized by `scripts/make_demo.py`. The interface is in Spanish for now.</sub>
+<sub>The session in the pictures is synthesized by `scripts/make_demo.py`.</sub>
 
 ## What it does
 
@@ -16,13 +16,14 @@
 - **Morphing.** Real crossfades between two clips or two whole landscapes; if they are too different, it goes through others in between.
 - **AUTO.** It plays the session by itself, in phrases. You guide it (more, less, drop, break) and rate it with stars.
 - **Finger drumming.** 16 pads, recording with quantize and swing, note repeat, lessons, and any clip sliced into pads.
+- **Clone this clip.** Three copies of any drum or bass loop, played again from scratch by the computer: nearly the same, similar, or free (needs Python with numpy).
 - **Two decks,** with crossfader, curve and key matching.
 - **Effects, stutter and scratch,** and support for the Novation Launch Control XL 3.
-- **Voice commands,** recognized on the device: “más rápido”, “quita la voz”, “pon el bajo 3”.
+- **Voice commands,** recognized on the device: “faster”, “remove the vocals”, “play bass 3”. Spanish works too.
 - **Share the last seconds** as a square or vertical video, as audio, or as a link on your own server, without having pressed record.
 - **Export to Ableton Live** as a Live Set with the original samples and warp markers: everything, or only what is playing.
 - **Sorted by intensity.** Each column goes from the softest clip at the top to the loudest and busiest at the bottom.
-- **Help everywhere.** Rest the pointer on any control, label or meter and a bubble explains it, with a link to its section of the [built-in manual](manual/MANUAL.md) (in Spanish).
+- **Help everywhere.** Rest the pointer on any control, label or meter and a bubble explains it, with a link to its section of the [built-in manual](manual/MANUAL.md).
 - **Works with Claude Code:** `LoopGrid mcp` is an MCP server, so Claude can read the session and play it.
 
 ![Generated landscapes, each with its score, and the best routes between them](docs/landscapes.png)

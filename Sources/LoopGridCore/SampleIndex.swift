@@ -1,30 +1,30 @@
 import AVFoundation
 import Foundation
 
-/// Qué es un sample: batería, bajo, voz… Sale del nombre de la pista, del fichero o de la carpeta.
+/// What a sample is: drums, bass, vocals… Taken from the track, file or folder name.
 public enum SampleRole: String, Codable, CaseIterable, Sendable {
     case bateria, percusion, bajo, voz, teclas, guitarra, sinte, pad, resto, instrumental, instrumento, otro
 
     public var title: String {
         switch self {
-        case .bateria: return "Batería"
-        case .percusion: return "Percusión"
-        case .bajo: return "Bajo"
-        case .voz: return "Voz"
-        case .teclas: return "Teclas"
-        case .guitarra: return "Guitarra"
-        case .sinte: return "Sinte"
+        case .bateria: return "Drums"
+        case .percusion: return "Percussion"
+        case .bajo: return "Bass"
+        case .voz: return "Vocals"
+        case .teclas: return "Keys"
+        case .guitarra: return "Guitar"
+        case .sinte: return "Synth"
         case .pad: return "Pads"
-        case .resto: return "Resto"
+        case .resto: return "Other"
         case .instrumental: return "Instrumental"
-        case .instrumento: return "Instrumentos"
-        case .otro: return "Otro"
+        case .instrumento: return "Instruments"
+        case .otro: return "Unknown"
         }
     }
 
     public var percussive: Bool { self == .bateria || self == .percusion }
 
-    /// 0 ritmo, 1 bajo, 2 voz, 3 melódico, 4 mezcla, 5 sin saber.
+    /// 0 rhythm, 1 bass, 2 vocals, 3 melodic, 4 mix, 5 unknown.
     var family: Int {
         switch self {
         case .bateria, .percusion: return 0
@@ -36,7 +36,7 @@ public enum SampleRole: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// 0 mismo tipo, 0,5 de la misma familia (o una mezcla), 1 nada que ver.
+    /// 0 same type, 0.5 same family (or a mix), 1 unrelated.
     public func distance(to other: SampleRole) -> Double {
         if self == other { return 0 }
         if self == .otro || other == .otro { return 0.5 }
@@ -44,7 +44,7 @@ public enum SampleRole: String, Codable, CaseIterable, Sendable {
         return 1
     }
 
-    /// Por palabras, en orden de prioridad (la voz antes que el pad, el resto antes que los pads…).
+    /// By words, in priority order (vocals before pad, the rest before pads…).
     static let words: [(SampleRole, [String])] = [
         (.voz, ["voz", "voces", "vocal", "vocals", "vox", "voice", "choir", "coro", "acapella", "adlib", "chant"]),
         (.instrumental, ["instrumental"]),
@@ -67,19 +67,19 @@ public enum SampleRole: String, Codable, CaseIterable, Sendable {
         return Set(folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
     }
 
-    /// El tipo que dicen unas palabras, o nil.
+    /// The type some words indicate, or nil.
     public static func from(text: String) -> SampleRole? {
         let t = tokens(text)
         let hits = words.filter { $0.1.contains(where: t.contains) }.map(\.0)
         guard let first = hits.first else { return nil }
-        // Batería frente a percusión: con bombo o "full"/"kit" es el loop de batería.
+        // Drums versus percussion: with kick or "full"/"kit" it is the drum loop.
         if hits.contains(.percusion), hits.contains(.bateria), ["kick", "full", "kit"].contains(where: t.contains) { return .bateria }
         return first
     }
 
-    /// Primero el nombre de la pista (lo más fiable), luego el fichero y luego las carpetas.
-    /// En las parrillas de canciones el nombre de la canción va delante del fichero y no cuenta
-    /// («song-b Bajo 1» es un bajo, no una batería).
+    /// First the track name (the most reliable), then the file and then the folders.
+    /// In song grids the song name comes first in the file name and does not count
+    /// («song-b Bajo 1» is a bass, not drums).
     public static func guess(track: String?, path: String) -> SampleRole {
         if let track, let r = from(text: track) { return r }
         let url = URL(fileURLWithPath: path)
@@ -93,50 +93,50 @@ public enum SampleRole: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Lo que se sabe de un sample para buscar otros parecidos. Todo sale del audio salvo el tipo.
+/// What is known about a sample to find similar ones. All from the audio except the type.
 public struct SampleFeatures: Codable, Sendable, Equatable {
-    /// Ruta en NFC: las sesiones de Python y el Finder escriben la "í" de formas distintas.
+    /// Path in NFC: Python sessions and Finder write the "í" in different ways.
     public var path: String
     public var size: Int
     public var modified: Double
     public var name: String
     public var role: SampleRole
-    /// Canción o pack de donde sale.
+    /// Song or pack it comes from.
     public var group: String
-    /// Nombre de la pista en la sesión que lo usa, si lo usa alguna.
+    /// Track name in the session that uses it, if any does.
     public var track: String?
     public var kind: SampleKind
     public var duration: Double
     public var bpm: Double?
     public var beats: Double?
-    /// Tonalidad ("Am", "Eb"); `tonal` dice si es fiable (no en batería ni en material sin armonía).
+    /// Key ("Am", "Eb"); `tonal` says whether it is reliable (not for drums or material without harmony).
     public var key: String?
     public var tonal: Bool
-    /// Ataques por tiempo (la densidad con la que se ordenan las columnas).
+    /// Onsets per beat (the density used to sort the columns).
     public var density: Double?
-    /// Brillo: centroide del espectro medio, en Hz.
+    /// Brightness: centroid of the mean spectrum, in Hz.
     public var centroid: Double
-    /// Parte de la energía por debajo de 150 Hz.
+    /// Share of the energy below 150 Hz.
     public var bass: Double
     public var rmsDb: Double
-    /// Timbre: energía media en 13 bandas mel (30 Hz a 16 kHz), en dB respecto a su media.
+    /// Timbre: mean energy in 13 mel bands (30 Hz to 16 kHz), in dB relative to its mean.
     public var timbre: [Float]
-    /// 0...1: cuánto de lo que suena son notas estables (el croma del detector de tonalidad).
+    /// 0...1: how much of what sounds is stable notes (the key detector's chroma).
     public var tonalness: Double
-    /// 0...1: planitud del espectro (ruido y platos arriba, notas limpias abajo), media por tramo.
+    /// 0...1: spectral flatness (noise and cymbals high, clean notes low), mean per segment.
     public var flatness: Double
-    /// Las cinco huellas (ritmo, timbre, armonía, dinámica, exacta): ~330 bytes. Ver `Fingerprints`.
+    /// The five fingerprints (rhythm, timbre, harmony, dynamics, exact): ~330 bytes. See `Fingerprints`.
     public var fp: Fingerprints? = nil
 
     public var musicalKey: MusicalKey? { key.flatMap(MusicalKey.parse) }
 }
 
-/// Un fichero que hay que tener en el índice y la pista que lo usa (para saber su tipo).
+/// A file that must be in the index and the track that uses it (to know its type).
 public struct SampleSource: Sendable, Equatable {
     public var path: String
     public var track: String?
-    /// Sesión de donde sale (sin « (vN)»): en el iPad los samples van todos a la misma carpeta y
-    /// es lo único que dice de qué canción son.
+    /// Session it comes from (without « (vN)»): on the iPad all samples go into the same folder and
+    /// this is the only thing that says which song they are from.
     public var session: String?
     public init(path: String, track: String? = nil, session: String? = nil) {
         self.path = path.precomposedStringWithCanonicalMapping
@@ -145,10 +145,10 @@ public struct SampleSource: Sendable, Equatable {
     }
 }
 
-/// Índice de parecidos: un `SampleFeatures` por sample de las sesiones y de las parrillas.
-/// Se guarda en JSON y se pone al día solo con lo nuevo o cambiado (ruta, tamaño y fecha).
+/// Similarity index: one `SampleFeatures` per sample of the sessions and grids.
+/// Saved as JSON and updated only with what is new or changed (path, size and date).
 public struct SampleIndex: Codable, Sendable {
-    /// Sube si cambia cómo se mide: entonces se recalcula todo. 2: con huellas (`Fingerprints`).
+    /// Bumped if the way of measuring changes: then all is recomputed. 2: with fingerprints (`Fingerprints`).
     public static let currentVersion = 1 + Fingerprints.version
     public var version = SampleIndex.currentVersion
     public var updated: Double = 0
@@ -166,9 +166,23 @@ public struct SampleIndex: Codable, Sendable {
     }
 
     public static func load(_ url: URL) -> SampleIndex {
-        guard let data = try? Data(contentsOf: url), let index = try? JSONDecoder().decode(SampleIndex.self, from: data),
+        guard let data = try? Data(contentsOf: url), var index = try? JSONDecoder().decode(SampleIndex.self, from: data),
               index.version == currentVersion else { return SampleIndex() }
+        #if os(iOS)
+        let home = NSHomeDirectory()
+        for i in index.entries.indices { index.entries[i].path = rebased(index.entries[i].path, home: home) }
+        #endif
         return index
+    }
+
+    /// iOS moves the app folder when updating it («…/Data/Application/<id>/…»): the same path
+    /// in the current folder. Without this, after each version preview failed and all was measured again.
+    public static func rebased(_ path: String, home: String) -> String {
+        let mark = "/Data/Application/"
+        guard let h = home.range(of: mark), let p = path.range(of: mark),
+              let id = path[p.upperBound...].firstIndex(of: "/") else { return path }
+        let current = home[h.upperBound...].prefix { $0 != "/" }
+        return (home[..<h.upperBound] + current + path[id...]).precomposedStringWithCanonicalMapping
     }
 
     public func save(_ url: URL) throws {
@@ -178,7 +192,7 @@ public struct SampleIndex: Codable, Sendable {
         try enc.encode(self).write(to: url, options: .atomic)
     }
 
-    /// «night-drive» para …/Canciones/night-drive_v1/…: las parrillas de canciones van en carpetas `<canción>_vN`.
+    /// «night-drive» for …/Canciones/night-drive_v1/…: song grids go in `<canción>_vN` folders.
     static func songName(_ url: URL) -> String? {
         let folder = url.deletingLastPathComponent().lastPathComponent
         guard let r = folder.range(of: #"_v\d+$"#, options: .regularExpression) else { return nil }
@@ -191,15 +205,15 @@ public struct SampleIndex: Codable, Sendable {
         return LibraryPicker.pack(of: url)
     }
 
-    /// Sin la huella que le pone el iPad al copiarlo («night-drive Bajo 1 [3fa2…]»).
+    /// Without the fingerprint the iPad adds when copying it («night-drive Bajo 1 [3fa2…]»).
     static func displayName(_ url: URL) -> String {
         url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: #" \[[0-9a-f]{24}\]$"#, with: "", options: .regularExpression)
     }
 
-    // MARK: - Qué se indexa
+    // MARK: - What gets indexed
 
-    /// Las casillas de cada sesión (con el nombre de su pista) y todo el audio de las carpetas.
+    /// The cells of each session (with their track name) and all the audio in the folders.
     public static func sources(sessionDirs: [URL], folders: [URL]) -> [SampleSource] {
         var out: [String: SampleSource] = [:]
         var order: [String] = []
@@ -239,16 +253,16 @@ public struct SampleIndex: Codable, Sendable {
         return order.compactMap { out[$0] }
     }
 
-    // MARK: - Puesta al día
+    // MARK: - Updating
 
     public struct UpdateReport: Codable, Sendable {
         public var total = 0
-        /// Sin cambios: no se ha vuelto a leer.
+        /// Unchanged: not read again.
         public var kept = 0
         public var computed = 0
         public var removed = 0
         public var failed = 0
-        /// Se acabó el tiempo: quedan para la próxima vez.
+        /// Time ran out: left for next time.
         public var pending = 0
         public var seconds = 0.0
         public var errors: [String] = []
@@ -259,7 +273,7 @@ public struct SampleIndex: Codable, Sendable {
         return ((a[.size] as? NSNumber)?.intValue ?? 0, ((a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0).rounded())
     }
 
-    /// Está en este aparato (en iCloud puede estar solo en la nube: no se lee ni se sugiere).
+    /// It is on this device (in iCloud it may be only in the cloud: not read or suggested).
     public static func isLocal(_ path: String) -> Bool {
         guard FileManager.default.fileExists(atPath: path) else { return false }
         #if os(iOS)
@@ -270,8 +284,8 @@ public struct SampleIndex: Codable, Sendable {
         return true
     }
 
-    /// Mide lo nuevo o cambiado, quita lo que ya no está y deja lo demás. Con `deadline`, lo que
-    /// no da tiempo a medir queda pendiente (no entra) y se mide la próxima vez.
+    /// Measures new or changed files, drops those gone and keeps the rest. With `deadline`, whatever
+    /// there is no time to measure stays pending (left out) and is measured next time.
     public static func update(_ old: SampleIndex, sources: [SampleSource], workers: Int = 1, deadline: Date? = nil,
                               progress: ((Int, Int) -> Void)? = nil) -> (SampleIndex, UpdateReport) {
         let t0 = Date()
@@ -283,7 +297,7 @@ public struct SampleIndex: Codable, Sendable {
         for s in sources {
             guard let st = stat(s.path), isLocal(s.path) else { continue }
             if var e = previous[s.path], e.size == st.size, e.modified == st.modified {
-                // Sin leer el audio: el tipo puede cambiar si cambia el nombre de la pista.
+                // Without reading the audio: the type can change if the track name changes.
                 e.track = s.track
                 e.role = SampleRole.guess(track: s.track, path: s.path)
                 e.group = group(URL(fileURLWithPath: s.path), session: s.session)
@@ -300,7 +314,7 @@ public struct SampleIndex: Codable, Sendable {
         var computed: [String: SampleFeatures] = [:]
         var done = 0
         let n = max(1, workers)
-        // Reparto por turnos: cada hilo coge el siguiente que quede.
+        // Round-robin: each thread takes the next one left.
         var nextIndex = 0
         DispatchQueue.concurrentPerform(iterations: n) { _ in
             while true {
@@ -332,19 +346,19 @@ public struct SampleIndex: Codable, Sendable {
 
         var index = SampleIndex()
         index.updated = Date().timeIntervalSince1970
-        // En el orden de las fuentes: el índice sale igual en cada pasada.
+        // In source order: the index comes out the same on every pass.
         index.entries = sources.compactMap { keep[$0.path] ?? computed[$0.path] }
         report.seconds = Date().timeIntervalSince(t0)
-        trace("similar", "índice al día", ["total": report.total, "kept": report.kept, "computed": report.computed,
+        trace("similar", "index up to date", ["total": report.total, "kept": report.kept, "computed": report.computed,
                                            "removed": report.removed, "failed": report.failed, "pending": report.pending,
                                            "seconds": report.seconds])
         return (index, report)
     }
 }
 
-/// Mide un sample: el análisis de siempre (tempo, tonalidad, densidad) y el espectro medio.
+/// Measures a sample: the usual analysis (tempo, key, density) and the mean spectrum.
 public enum FeatureExtractor {
-    /// De ficheros largos basta con el principio.
+    /// For long files the beginning is enough.
     public static let maxSeconds = 45.0
     public static let bands = 13
 
@@ -366,7 +380,7 @@ public enum FeatureExtractor {
         return f
     }
 
-    /// Lo mismo desde audio en memoria (las pruebas y los clips ya cargados).
+    /// The same from audio in memory (the tests and already loaded clips).
     public static func features(_ buffer: StereoBuffer, name: String, path: String, track: String?) -> SampleFeatures {
         let analysis = Analyzer.analyze(buffer, name: name)
         let mono = buffer.mono
@@ -396,7 +410,7 @@ public enum FeatureExtractor {
     static func mel(_ hz: Double) -> Double { 2595 * log10(1 + hz / 700) }
     static func hz(_ mel: Double) -> Double { 700 * (pow(10, mel / 2595) - 1) }
 
-    /// Espectro medio en bandas mel, centroide, graves y nivel.
+    /// Mean spectrum in mel bands, centroid, low end and level.
     static func spectrum(_ mono: [Float], sampleRate sr: Double) -> (timbre: [Float], centroid: Double, bass: Double, rmsDb: Double, flatness: Double) {
         let size = sr > 30_000 ? 4096 : 2048
         let hop = size / 2
@@ -415,7 +429,7 @@ public enum FeatureExtractor {
                 power[i] += p
                 if i > 0 { logSum += log(p + 1e-12); linSum += p }
             }
-            // Planitud solo en tramos con algo de señal.
+            // Flatness only in segments with some signal.
             if linSum / Double(half) > 1e-8 {
                 flatSum += exp(logSum / Double(half - 1)) / (linSum / Double(half - 1))
                 flatFrames += 1
@@ -431,7 +445,7 @@ public enum FeatureExtractor {
             weighted += power[i] * f
             if f < 150 { low += power[i] }
         }
-        // 13 bandas triangulares en escala mel.
+        // 13 triangular bands on the mel scale.
         let top = min(16_000, sr / 2 * 0.95)
         let lo = mel(30), hi = mel(top)
         let edges = (0..<(bands + 2)).map { hz(lo + (hi - lo) * Double($0) / Double(bands + 1)) }
@@ -446,7 +460,7 @@ public enum FeatureExtractor {
                 if w > 0 { e += w * power[i] }
                 i += 1
             }
-            // Bandas bajas más estrechas que un bin: al menos el bin más cercano al centro.
+            // Low bands narrower than a bin: at least the bin nearest the center.
             if e == 0 { e = power[min(half - 1, max(1, Int((c / binHz).rounded())))] * 0.5 }
             energy[b] = e / Double(max(1, frames))
         }

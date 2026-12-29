@@ -1,15 +1,15 @@
 import Synchronization
 
-/// Cola de un productor y un consumidor sin bloqueos.
+/// Lock-free single-producer, single-consumer queue.
 ///
-/// Es la única vía entre el hilo principal y el hilo de audio: órdenes hacia el
-/// audio, eventos y clips retirados de vuelta. Ninguno de los dos lados espera
-/// nunca al otro; si la cola está llena, `push` devuelve false.
+/// It is the only path between the main thread and the audio thread: commands to the
+/// audio, events and retired clips back. Neither side ever waits
+/// for the other; if the queue is full, `push` returns false.
 public final class SPSCRing<T>: @unchecked Sendable {
     private let capacity: Int
     private let slots: UnsafeMutablePointer<T?>
-    private let head = Atomic<Int>(0) // siguiente posición a escribir (productor)
-    private let tail = Atomic<Int>(0) // siguiente posición a leer (consumidor)
+    private let head = Atomic<Int>(0) // next position to write (producer)
+    private let tail = Atomic<Int>(0) // next position to read (consumer)
 
     public init(capacity: Int) {
         self.capacity = capacity

@@ -3,8 +3,8 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// Barra del Mac: ARMAR (el siguiente clic en un clip lo arma; también ⌥clic) y TROCEAR ▸ PADS
-/// (la tecla de activación, ⌘T): los trozos del clip armado pasan a los pads y se abre PADS.
+/// Mac bar: ARM (the next click on a clip arms it; also ⌥click) and SLICE ▸ PADS
+/// (the trigger key, ⌘T): the armed clip's slices go to the pads and PADS opens.
 struct SliceArmBar: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -18,7 +18,7 @@ struct SliceArmBar: View {
         SliceArmControls(player: model.player, slices: session.drums.remoteSlices, height: barHeight, font: 11) {
             model.page = .pads
         }
-        // Ñ arma, ´ trocea (y ⌘T, como antes).
+        // Ñ arms, ´ slices (and ⌘T, as before).
         .barItem {
             KeyHint(.arm)
             if session.drums.remoteSlices?.armedName != nil { KeyHint(.slice) }

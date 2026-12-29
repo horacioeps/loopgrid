@@ -1,10 +1,10 @@
 import LoopGridRemote
 import SwiftUI
 
-/// AUTO en el iPad y el iPhone. La cabecera de la columna de escenas es el botón AUTO; con AUTO
-/// encendido, esa columna pasa a ser la de AUTO (las escenas las lanza él): estado de la frase,
-/// más y menos intensidad, quieto, cambia ya, drop, break y estrellas.
-/// Todo va por `param("auto/…")`, igual en Mando que en Autónomo.
+/// AUTO on iPad and iPhone. The header of the scenes column is the AUTO button; with AUTO
+/// on, that column becomes the AUTO one (it launches the scenes): phrase state,
+/// more and less intensity, stay, change now, drop, break and stars.
+/// Everything goes through `param("auto/…")`, the same in Remote as in Standalone.
 struct AutoHeader: View {
     @ObservedObject var model: PadModel
     let state: RemoteState
@@ -44,8 +44,8 @@ struct AutoColumn: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             cell(compact ? "+" : "+ intens.", lit: auto.bias > 0.01) { send("nudge", 1) }
             cell(compact ? "−" : "− intens.", lit: auto.bias < -0.01) { send("nudge", -1) }
-            cell("Quieto", lit: auto.hold) { send("hold", 1) }
-            cell(compact ? "Cambia" : "Cambia ya") { send("change", 1) }
+            cell("Hold still", lit: auto.hold) { send("hold", 1) }
+            cell(compact ? "Change" : "Change now") { send("change", 1) }
             cell("Drop") { send("drop", 1) }
             cell("Break") { send("break", 1) }
             stars
@@ -71,7 +71,7 @@ struct AutoColumn: View {
         }
     }
 
-    /// iPad: cinco estrellas tocables. iPhone (no caben): un menú con las cinco.
+    /// iPad: five tappable stars. iPhone (they don't fit): a menu with the five.
     @ViewBuilder private var stars: some View {
         if compact {
             Menu {
@@ -99,7 +99,7 @@ struct AutoColumn: View {
     }
 }
 
-/// Sección, compás dentro de la frase (de los medidores) e intensidad.
+/// Section, bar within the phrase (from the meters) and intensity.
 struct AutoStatusCell: View {
     let auto: RemoteAuto
     @ObservedObject var meters: MetersModel
@@ -123,7 +123,7 @@ struct AutoStatusCell: View {
             .frame(height: compact ? 3 : 5)
             .padding(.horizontal, compact ? 4 : 8)
             if !manual.isEmpty && !compact {
-                Text("a mano " + manual.joined(separator: " "))
+                Text("by hand " + manual.joined(separator: " "))
                     .font(.lg(size: 10)).foregroundColor(PadColor.queued).lgFit(min: 0.6)
             }
         }

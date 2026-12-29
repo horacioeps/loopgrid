@@ -2,12 +2,12 @@ import Combine
 import Foundation
 import LoopGridRemote
 
-/// La superficie de SCRATCH en la sesión: qué clip está elegido y las órdenes del dedo.
-/// El sonido lo hace `ScratchEngine`, en el hilo de audio.
+/// The SCRATCH surface in the session: which clip is chosen and the finger's commands.
+/// The sound is made by `ScratchEngine`, on the audio thread.
 public final class ScratchController: ObservableObject {
     unowned let session: SessionController
     @Published public private(set) var armed: SlotID?
-    /// Forma de onda fina del clip elegido (`ScratchWave.points` picos, 0...255).
+    /// Fine waveform of the chosen clip (`ScratchWave.points` peaks, 0...255).
     public private(set) var wave: [UInt8] = []
     private var waveBase64 = ""
     private var armedClip: ClipBuffer?
@@ -16,10 +16,10 @@ public final class ScratchController: ObservableObject {
         self.session = session
     }
 
-    /// Dónde va la cabeza, en fracción del clip (0...1). Se puede leer a ritmo de pantalla.
+    /// Where the head is, as a fraction of the clip (0...1). Can be read at screen rate.
     public var head: Double { session.mixer.scratch.head }
 
-    /// Elegir el clip de una casilla. Lo que suena no cambia hasta que se toca el disco.
+    /// Choose the clip of a cell. What is playing does not change until the record is touched.
     public func arm(_ id: SlotID) {
         guard let clip = session.clipBuffer(id) else { return }
         armedClip = clip
@@ -29,11 +29,11 @@ public final class ScratchController: ObservableObject {
         }
         session.objectWillChange.send()
         armed = id
-        trace("ui", "scratch: clip elegido", ["track": id.track, "scene": id.scene])
+        trace("ui", "scratch: clip chosen", ["track": id.track, "scene": id.scene])
         session.mixer.send(.scratch(.arm(track: id.track, clip: clip)))
     }
 
-    /// El clip que suena en la pista `t`.
+    /// The clip playing on track `t`.
     public func armPlaying(_ t: Int) {
         guard (0..<SessionController.tracks).contains(t), let s = session.playingSlot[t] else { return }
         arm(SlotID(track: t, scene: s))
@@ -51,7 +51,7 @@ public final class ScratchController: ObservableObject {
 
     public func grab(t: Double, fader: Double, delay: Double) {
         guard let id = armed else { return }
-        // Si el clip se re-estiró (tempo o tono nuevos), el disco pasa al render nuevo.
+        // If the clip was re-stretched (new tempo or pitch), the record moves to the new render.
         if let c = session.clipBuffer(id), c !== armedClip { arm(id) }
         session.mixer.send(.scratch(.grab(t: t, fader: Float(fader), delay: min(0.2, max(0, delay)))))
     }
@@ -83,7 +83,7 @@ public final class ScratchController: ObservableObject {
         }
     }
 
-    /// Para el iPad: el clip elegido y su forma de onda.
+    /// For the iPad: the chosen clip and its waveform.
     public func remoteState() -> RemoteScratch? {
         guard let id = armed, let clip = armedClip else { return nil }
         let seconds = clip.isLoop ? clip.beats * 60 / session.bpm : Double(clip.frames) / session.mixer.sampleRate
@@ -94,7 +94,7 @@ public final class ScratchController: ObservableObject {
 
     public func remoteHead() -> Double? { armed == nil ? nil : head }
 
-    /// Picos de `points` tramos, normalizados al más alto del clip.
+    /// Peaks of `points` segments, normalized to the clip's highest.
     static func waveform(_ clip: ClipBuffer, points: Int) -> [UInt8] {
         var peaks = [Float](repeating: 0, count: points)
         let n = clip.frames

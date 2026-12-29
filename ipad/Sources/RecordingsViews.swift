@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// ● REC de la barra de arriba (modo Autónomo). Ancho fijo: grabando o no, la barra no se mueve.
+/// ● REC in the top bar (Standalone mode). Fixed width: recording or not, the bar doesn't move.
 struct RecordButton: View {
     @ObservedObject var rec = Recorder.shared
     var width: CGFloat = 72
@@ -10,7 +10,7 @@ struct RecordButton: View {
     var body: some View {
         TouchButton { rec.toggle() } label: {
             if let t0 = rec.startedAt {
-                // Dos veces por segundo: el punto parpadea y el tiempo corre.
+                // Twice a second: the dot blinks and the time runs.
                 TimelineView(.periodic(from: t0, by: 0.5)) { ctx in
                     let elapsed = max(0, ctx.date.timeIntervalSince(t0))
                     HStack(spacing: 4) {
@@ -37,26 +37,26 @@ struct RecordButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
-        .accessibilityLabel(rec.isRecording ? "Parar la grabación" : "Grabar")
+        .accessibilityLabel(rec.isRecording ? "Stop recording" : "Record")
     }
 }
 
-/// Entradas del menú de la sesión: la lista y, en el iPhone (sin hueco en la barra), grabar.
+/// Session menu entries: the list and, on the iPhone (no room in the bar), record.
 struct RecordMenuItems: View {
     @ObservedObject var rec = Recorder.shared
     var withRecord = false
 
     var body: some View {
         if withRecord {
-            Button(rec.isRecording ? "Parar la grabación" : "Grabar lo que suena", systemImage: rec.isRecording ? "stop.circle" : "record.circle") {
+            Button(rec.isRecording ? "Stop recording" : "Record what is playing", systemImage: rec.isRecording ? "stop.circle" : "record.circle") {
                 rec.toggle()
             }
         }
-        Button("Grabaciones…", systemImage: "waveform") { rec.showList = true }
+        Button("Recordings…", systemImage: "waveform") { rec.showList = true }
     }
 }
 
-/// La lista cuelga de la raíz, como la hoja del hub; también el aviso al acabar de grabar.
+/// The list hangs from the root, like the hub sheet; so does the notice when recording ends.
 struct RecordingsSheetHost: ViewModifier {
     @ObservedObject var rec = Recorder.shared
 
@@ -80,7 +80,7 @@ struct RecordingsSheetHost: ViewModifier {
     }
 }
 
-/// Preescucha de una grabación (un AVAudioPlayer; suena encima de lo que haya).
+/// Preview of a recording (one AVAudioPlayer; it plays over whatever is on).
 final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var playing: String?
     private var player: AVAudioPlayer?
@@ -121,7 +121,7 @@ struct RecordingsSheet: View {
             List {
                 Section {
                     if items.isEmpty {
-                        Text("Aún no hay grabaciones. Toca ● REC en la barra de arriba (modo Autónomo) para grabar lo que suena; vuelve a tocarlo para parar.")
+                        Text("No recordings yet. Tap ● REC in the top bar (Standalone mode) to record what is playing; tap it again to stop.")
                             .foregroundColor(.secondary)
                     }
                     ForEach(items) { item in row(item) }
@@ -129,28 +129,28 @@ struct RecordingsSheet: View {
                     Text(footer)
                 }
             }
-            .navigationTitle("Grabaciones")
+            .navigationTitle("Recordings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
                 if hub.hasToken, items.contains(where: { $0.uploadedAs == nil }) {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(hub.running ? "Subiendo…" : "Subir ahora") { hub.start() }.disabled(hub.running)
+                        Button(hub.running ? "Uploading…" : "Upload now") { hub.start() }.disabled(hub.running)
                     }
                 }
             }
-            .confirmationDialog(toDelete.map { "¿Borrar «\($0.name)» del \(Device.name)?" } ?? "",
+            .confirmationDialog(toDelete.map { "Delete “\($0.name)” from the \(Device.name)?" } ?? "",
                                 isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
                                 titleVisibility: .visible, presenting: toDelete) { item in
-                Button("Borrar del \(Device.name)", role: .destructive) {
+                Button("Delete from the \(Device.name)", role: .destructive) {
                     if player.playing == item.name { player.stop() }
                     Recordings.delete(item.name)
                     reload()
                 }
             } message: { item in
-                Text(item.uploadedAs != nil ? "La copia del hub se queda (\(item.uploadedAs!))." : "Aún no ha subido al hub: se pierde.")
+                Text(item.uploadedAs != nil ? "The copy on the hub stays (\(item.uploadedAs!))." : "It has not been uploaded to the hub yet: it will be lost.")
             }
         }
         .onAppear(perform: reload)
@@ -159,9 +159,9 @@ struct RecordingsSheet: View {
     }
 
     private var footer: String {
-        let place = LocalStore.inCloud ? "iCloud Drive › LoopGrid › Autónomo › Grabaciones" : "Archivos › En mi \(Device.name) › \(Device.appName) › Autónomo › Grabaciones"
-        let hubText = hub.hasToken ? "Suben solas al hub (\(HubConfig.host)) a grabaciones/\(Device.name)/; ✓ ya subida, ↑ falta (sube en la siguiente sincronización)." : "Sin token del hub se quedan solo en el \(Device.name)."
-        return "WAV de 24 bits, tal como suena por el master. En \(place). " + hubText + " Borrar quita solo la copia del \(Device.name)."
+        let place = LocalStore.inCloud ? "iCloud Drive › LoopGrid › Autónomo › Grabaciones" : "Files › On My \(Device.name) › \(Device.appName) › Autónomo › Grabaciones"
+        let hubText = hub.hasToken ? "They upload by themselves to the hub (\(HubConfig.host)), in grabaciones/\(Device.name)/; ✓ uploaded, ↑ pending (uploads on the next sync)." : "Without a hub token they stay only on the \(Device.name)."
+        return "24-bit WAV, just as it sounds through the master. In \(place). " + hubText + " Delete removes only the copy on the \(Device.name)."
     }
 
     private func reload() { items = Recordings.list() }
@@ -180,9 +180,9 @@ struct RecordingsSheet: View {
             Spacer()
             Group {
                 if item.uploadedAs != nil {
-                    Label("En el hub", systemImage: "checkmark.circle.fill").foregroundColor(PadColor.playing)
+                    Label("On the hub", systemImage: "checkmark.circle.fill").foregroundColor(PadColor.playing)
                 } else {
-                    Label(hub.hasToken ? "Falta subir" : "Solo aquí", systemImage: "arrow.up.circle").foregroundColor(PadColor.queued)
+                    Label(hub.hasToken ? "Not uploaded yet" : "Only here", systemImage: "arrow.up.circle").foregroundColor(PadColor.queued)
                 }
             }
             .font(.footnote).labelStyle(.titleAndIcon)

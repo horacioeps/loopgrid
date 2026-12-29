@@ -1,32 +1,32 @@
 import Combine
 import SwiftUI
 
-/// El teclado del Mac en las vistas compartidas con el iPad (PADS, SCRATCH, PAISAJES). Cada
-/// control lleva un nombre («pads.rec») y el Mac dice qué tecla es (`label`); la vista la pinta
-/// encima con `.lgKey("pads.rec")`. En el iPad nadie rellena `label` y no se pinta nada.
+/// The Mac keyboard in the views shared with the iPad (PADS, SCRATCH, LANDSCAPES). Each
+/// control has a name (“pads.rec”) and the Mac says which key it is (`label`); the view draws it
+/// on top with `.lgKey("pads.rec")`. On the iPad nobody fills in `label` and nothing is drawn.
 public final class LGKeys: ObservableObject {
     public static let shared = LGKeys()
 
-    /// La letra de la tecla de un control («T», «⇧U», «⌥←»); nil si no tiene.
+    /// The letter of a control's key (“T”, “⇧U”, “⌥←”); nil if it has none.
     public var label: (String) -> String? = { _ in nil }
-    /// Tapada por un panel abierto: no se pinta.
+    /// Covered by an open panel: not drawn.
     public var hidden: (String) -> Bool = { _ in false }
-    /// Letras a la vista (º en el Mac).
+    /// Letters in view (º on the Mac).
     @Published public var show = false
-    /// La recién pulsada: se enciende un momento.
+    /// The one just pressed: lights up for a moment.
     @Published public var lit: String?
-    /// PADS: la casilla del patrón marcada con el teclado [pad, paso].
+    /// PADS: the pattern cell marked with the keyboard [pad, step].
     @Published public var stepCursor: [Int]?
-    /// Órdenes para lo que solo sabe la vista (el zoom de la Red…).
+    /// Commands for what only the view knows (the Net's zoom…).
     public let commands = PassthroughSubject<String, Never>()
 
     public init() {}
 
-    /// Algo cambió (un panel se abrió): que se vuelvan a pintar las letras.
+    /// Something changed (a panel opened): have the letters drawn again.
     public func changed() { objectWillChange.send() }
 }
 
-/// Una tecla dibujada: texto blanco sobre gris oscuro (verde si se acaba de pulsar).
+/// A drawn key: white text on dark grey (green if just pressed).
 public struct KeyCap: View {
     let text: String
     var lit = false
@@ -44,7 +44,7 @@ public struct KeyCap: View {
             .fixedSize()
             .padding(.horizontal, (3 * k).rounded())
             .frame(minWidth: (14 * k).rounded(), minHeight: (13 * k).rounded())
-            .fixedSize() // el recuadro, del ancho de su texto aunque el control sea más estrecho («espacio»)
+            .fixedSize() // the box, as wide as its text even if the control is narrower (“space”)
             .background(RoundedRectangle(cornerRadius: 3).fill(lit ? PadsColor.green : Color.black.opacity(0.62)))
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.25), lineWidth: 0.5))
             .foregroundColor(lit ? .black : .white)
@@ -52,7 +52,7 @@ public struct KeyCap: View {
     }
 }
 
-/// La tecla de un control compartido, si el Mac le ha dado una.
+/// The key of a shared control, if the Mac has given it one.
 public struct LGKeyHint: View {
     @ObservedObject private var keys = LGKeys.shared
     let id: String
@@ -70,7 +70,7 @@ public struct LGKeyHint: View {
     }
 }
 
-/// Dónde está cada control que abre un panel (para sacarlo pegado a él).
+/// Where each control that opens a panel is (to show the panel right next to it).
 public struct LGAnchorKey: PreferenceKey {
     public static let defaultValue: [String: Anchor<CGRect>] = [:]
     public static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
@@ -79,7 +79,7 @@ public struct LGAnchorKey: PreferenceKey {
 }
 
 public extension View {
-    /// La tecla del control en una esquina (o colgando debajo, `below`), sin moverlo.
+    /// The control's key in a corner (or hanging underneath, `below`), without moving it.
     func lgKey(_ id: String, _ alignment: Alignment = .bottomTrailing, suffix: String = "", below: Bool = false) -> some View {
         overlay(alignment: alignment) {
             LGKeyHint(id, suffix: suffix)
@@ -88,7 +88,7 @@ public extension View {
         }
     }
 
-    /// Varias teclas en fila colgando debajo (− y + de un mando).
+    /// Several keys in a row hanging underneath (− and + of a knob).
     func lgKeys(_ ids: [(String, String)], _ alignment: Alignment = .bottom) -> some View {
         overlay(alignment: alignment) {
             HStack(spacing: 2) { ForEach(ids, id: \.0) { LGKeyHint($0.0, suffix: $0.1) } }
@@ -96,7 +96,7 @@ public extension View {
         }
     }
 
-    /// La tecla al lado del control (en filas que fluyen, para no pisar la de debajo). En el iPad no ocupa nada.
+    /// The key beside the control (in flowing rows, so as not to cover the one below). On the iPad it takes no space.
     func lgKeyBeside(_ id: String, suffix: String = "") -> some View {
         HStack(spacing: 3) {
             self

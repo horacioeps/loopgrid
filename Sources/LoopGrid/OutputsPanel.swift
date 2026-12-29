@@ -1,7 +1,7 @@
 import LoopGridCore
 import SwiftUI
 
-/// AURICULARES (⌃Ñ): por dónde sale lo principal, por dónde los auriculares y qué se manda a ellos.
+/// HEADPHONES (⌃Ñ): where the main goes out, where the headphones and what is sent to them.
 struct PhonesButton: View {
     let model: AppModel
     @ObservedObject var session: SessionController
@@ -15,8 +15,8 @@ struct PhonesButton: View {
         .buttonStyle(BarButtonStyle(on: keys.panel == .outputs))
         .keyHintBelow(.ui("outputs"))
         .lgAnchor("outputs")
-        .accessibilityLabel("Auriculares")
-        .lgHelp("Auriculares: elige por dónde sale lo principal y por dónde lo que solo quieres oír tú. En azul, hay algo mandado a ellos.")
+        .accessibilityLabel("Headphones")
+        .lgHelp("Headphones: choose where the main sound comes out and where the sound only you want to hear does. Blue means something is being sent to them.")
     }
 }
 
@@ -24,7 +24,7 @@ enum PhonesMark {
     static let color = Color(hue: 0.55, saturation: 0.6, brightness: 1)
 }
 
-/// El de cada columna, junto a M, S y FX.
+/// Each column's one, next to M, S and FX.
 struct TrackPhonesButton: View {
     @ObservedObject var session: SessionController
     let track: Int
@@ -39,8 +39,8 @@ struct TrackPhonesButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Columna \(track + 1) a los auriculares")
-        .lgHelp("Esta columna, solo por los auriculares: deja de salir por los altavoces. Se elige el aparato en ⌃Ñ.")
+        .accessibilityLabel("Column \(track + 1) to the headphones")
+        .lgHelp("This column, only in the headphones: it stops coming out of the speakers. Choose the device in ⌃Ñ.")
         .lgManual("auriculares")
     }
 }
@@ -53,19 +53,19 @@ struct OutputsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PanelHeader(title: "Auriculares")
-            row("Altavoces: lo que oye todo el mundo") { picker("out.main", router.mainUID) { router.setMain($0) } }
-            row("Auriculares: lo que solo oyes tú") { picker("out.phones", router.phonesUID) { router.setPhones($0) } }
+            PanelHeader(title: "Headphones")
+            row("Speakers: what everyone hears") { picker("out.main", router.mainUID) { router.setMain($0) } }
+            row("Headphones: what only you hear") { picker("out.phones", router.phonesUID) { router.setPhones($0) } }
             Text(state).font(.lg(size: 11)).foregroundColor(router.problem != nil || sameByChoice ? Palette.queued : Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
             Group {
-                row("Volumen de los auriculares") {
+                row("Headphone volume") {
                     chip("out.vol-", "−")
-                    Text("\(Int((router.volume * 100).rounded())) %").font(.lg(size: 12).monospacedDigit()).frame(width: lgs(46))
+                    Text("\(Int((router.volume * 100).rounded()))%").font(.lg(size: 12).monospacedDigit()).frame(width: lgs(46))
                     chip("out.vol+", "+")
                 }
-                row("Que lleguen a la vez al oído") { chip("out.align", router.aligned ? "Sí" : "No", on: router.aligned) }
+                row("Reach your ears at the same time") { chip("out.align", router.aligned ? "Yes" : "No", on: router.aligned) }
                 row(wait) {
                     chip("out.trim-", "−")
                     Text("\(router.trimMs) ms").font(.lg(size: 12).monospacedDigit()).frame(width: lgs(56))
@@ -75,20 +75,20 @@ struct OutputsPanel: View {
             }
             .opacity(router.separate ? 1 : 0.5)
             Divider()
-            Text("Columnas que van a los auriculares").foregroundColor(Palette.secondary)
+            Text("Columns sent to the headphones").foregroundColor(Palette.secondary)
             ForEach(0..<2, id: \.self) { r in
                 HStack(spacing: 4) {
                     ForEach(r * 4..<r * 4 + 4, id: \.self) { t in
                         Button { keys.perform(.ui("out.track.\(t)"), model: model) } label: {
-                            HStack(spacing: 4) { Text(session.mix[t].name).lineLimit(1); Spacer(minLength: 0); KeyHint(.ui("out.track.\(t)")) }
+                            HStack(spacing: 4) { Text(session.mix[t].title).lineLimit(1); Spacer(minLength: 0); KeyHint(.ui("out.track.\(t)")) }
                                 .frame(maxWidth: .infinity).barChip(on: session.phonesTracks[t])
                         }
                         .buttonStyle(.plain).lgHelp(ControlHelp.text("out.track."))
                     }
                 }
             }
-            row("Clip suelto: " + (session.phonesSlot.map { SlotInfo.displayName(session.slot($0).name) } ?? "ninguno")) { chip("out.none", "Quitar todo") }
-            Text("Para oír un clip antes de lanzarlo: pasa el ratón por él y pulsa sus auriculares, o ↓, el clip y H.")
+            row("Single clip: " + (session.phonesSlot.map { SlotInfo.displayName(session.slot($0).name) } ?? "none")) { chip("out.none", "Remove all") }
+            Text("To hear a clip before launching it: hover over it and press its headphones, or ↓, the clip and H.")
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.lg(size: 12))
@@ -99,18 +99,18 @@ struct OutputsPanel: View {
         .lgManual("auriculares")
     }
 
-    /// Eligió unos auriculares, pero la salida del Mac ya es esa (pasa al conectar unos AirPods).
+    /// Chose some headphones, but the Mac output is already them (happens on connecting AirPods).
     private var sameByChoice: Bool { !router.phonesUID.isEmpty && router.phonesDevice != nil && router.phonesDevice == router.mainDevice }
 
     private var state: String {
         if let p = router.problem { return p }
-        if sameByChoice { return "Las dos salidas son ahora el mismo aparato, así que todo suena junto. En «Altavoces», elige los del MacBook." }
-        return router.separate ? "Van por separado." : "Las dos por el mismo aparato: todo suena junto, como siempre."
+        if sameByChoice { return "Both outputs are now the same device, so everything plays together. Under “Speakers”, choose the MacBook's." }
+        return router.separate ? "They are separate." : "Both on the same device: everything plays together, as always."
     }
 
     private var wait: String {
         let w = router.waitMs
-        return "Ajuste a oído" + (w.main > 0 ? " (los altavoces esperan \(w.main) ms)" : w.phones > 0 ? " (los auriculares esperan \(w.phones) ms)" : "")
+        return "Adjust by ear" + (w.main > 0 ? " (the speakers wait \(w.main) ms)" : w.phones > 0 ? " (the headphones wait \(w.phones) ms)" : "")
     }
 
     private func picker(_ id: String, _ uid: String, _ pick: @escaping (String) -> Void) -> some View {
@@ -141,7 +141,7 @@ struct OutputsPanel: View {
 }
 
 extension AppModel {
-    /// Un clip suelto a la vez, sea del plato que sea.
+    /// One single clip at a time, from whichever deck.
     func toggleListen(_ id: SlotID) {
         let mine = visibleSession, same = mine.phonesSlot == id
         eachDeck { $0.listen(nil) }

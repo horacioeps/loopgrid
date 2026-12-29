@@ -1,5 +1,5 @@
-# HUB de LoopGrid: /etc/systemd/system/loopgrid-hub.service
-# Los tokens van en /etc/loopgrid-hub.env (root, 600): LOOPGRID_HUB_TOKENS=ipad:…,mac:…
+# LoopGrid HUB: /etc/systemd/system/loopgrid-hub.service
+# Tokens go in /etc/loopgrid-hub.env (root, 600): LOOPGRID_HUB_TOKENS=ipad:…,mac:…
 [Unit]
 Description=LoopGrid HUB (almacén de loops y sesiones para el iPad)
 After=network.target
@@ -18,7 +18,7 @@ Restart=on-failure
 RestartSec=3
 UMask=0077
 
-# Solo escribe en su almacén.
+# Only writes to its own store.
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/home/loopgrid/hub

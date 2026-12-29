@@ -2,13 +2,13 @@ import LoopGridRemote
 import LoopGridPadsUI
 import SwiftUI
 
-/// ⓘ arriba a la derecha: versión de LoopGrid en este Mac y qué trae cada versión.
+/// ⓘ at the top right: LoopGrid version on this Mac and what each version brings.
 struct MacAboutButton: View {
-    /// Se abre con clic o con su tecla (<).
+    /// Opens by click or by its key (<).
     @ObservedObject private var keys = KeyboardMap.shared
 
     var body: some View {
-        // La versión y cuándo se compiló, siempre a la vista.
+        // The version and when it was built, always visible.
         Button { keys.aboutOpen = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "info.circle").font(.lg(size: 12))
@@ -21,16 +21,16 @@ struct MacAboutButton: View {
         }
         .buttonStyle(BarButtonStyle())
         .keyHintBelow(.about)
-        .accessibilityLabel("LoopGrid \(MacAboutView.version), compilada el \(AppInfo.built ?? "?")")
-        .lgHelp("LoopGrid \(MacAboutView.version), compilada el \(AppInfo.built ?? "?"). Clic: qué trae cada versión (<)")
+        .accessibilityLabel("LoopGrid \(MacAboutView.version), built on \(AppInfo.built ?? "?")")
+        .lgHelp("LoopGrid \(MacAboutView.version), built on \(AppInfo.built ?? "?"). Click: what each version brings (<)")
         .popover(isPresented: $keys.aboutOpen, arrowEdge: .bottom) { MacAboutView() }
     }
 }
 
 struct MacAboutView: View {
-    /// «v36» a partir de CFBundleVersion (lo pone `scripts/build-app.sh`); «sin empaquetar» desde `swift run`.
+    /// “v36” from CFBundleVersion (set by `scripts/build-app.sh`); “unpackaged” from `swift run`.
     static var version: String {
-        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).map { "v\($0)" } ?? "sin empaquetar"
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).map { "v\($0)" } ?? "unpackaged"
     }
 
     private struct Row: Identifiable {
@@ -51,7 +51,7 @@ struct MacAboutView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(Self.version).font(.lg(size: 15, weight: .semibold)).monospacedDigit()
-                    if let b = AppInfo.built { Text("compilada el \(b)").font(.lg(size: 11)).foregroundColor(.secondary).monospacedDigit() }
+                    if let b = AppInfo.built { Text("built on \(b)").font(.lg(size: 11)).foregroundColor(.secondary).monospacedDigit() }
                 }
             }
             ScrollView {

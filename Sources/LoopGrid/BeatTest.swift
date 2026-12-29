@@ -1,25 +1,25 @@
 import Foundation
 import LoopGridCore
 
-/// `LoopGrid beat-test [--out DIR] [--only NOMBRE] [--quick]`: SEGUIR en diferido, sin micro.
+/// `LoopGrid beat-test [--out DIR] [--only NOMBRE] [--quick]`: FOLLOW offline, no mic.
 ///
-/// Se simula la sala: la música de fuera (sintética o loops de batería de la librería, con
-/// cambios de tempo, rubato, silencio y ruido de bar), lo que sale de LoopGrid (el `Mixer` de
-/// verdad, con sus órdenes) llegando al micro con retraso, y las horas como las daría el iPad
-/// (latencia de salida 20 ms, de entrada 12 ms). El detector y el acople son los de la app.
+/// The room is simulated: the outside music (synthetic or drum loops from the library, with
+/// tempo changes, rubato, silence and bar noise), what comes out of LoopGrid (the real `Mixer`,
+/// with its commands) reaching the mic with delay, and the times as the iPad would give them
+/// (output latency 20 ms, input 12 ms). The detector and the lock are the app's.
 ///
-/// Mide: error de tempo (BPM), error de fase del detector (ms), tiempo hasta enganchar, acierto
-/// del «uno» y, con el acople, el error de fase de lo que suena frente a la música de fuera
-/// (lo que oiría alguien en la sala) y su deriva tras 2 minutos.
+/// Measures: tempo error (BPM), detector phase error (ms), time to lock, hit rate
+/// for the “one” and, with the lock, the phase error of what plays against the outside music
+/// (what someone in the room would hear) and its drift after 2 minutes.
 enum BeatTest {
     static let sr = 48000.0
     static let outLat = 0.020
     static let inLat = 0.012
     static var roundTrip: Double { outLat + inLat }
     static let block = 256
-    static let t0 = 1000.0 // hora de la máquina al empezar (s)
+    static let t0 = 1000.0 // machine time at start (s)
 
-    // MARK: - Ruido determinista
+    // MARK: - Deterministic noise
 
     struct RNG {
         var s: UInt64
@@ -34,7 +34,7 @@ enum BeatTest {
         mutating func bipolar() -> Float { Float(uniform() * 2 - 1) }
     }
 
-    /// Filtro paso banda (RBJ) de una muestra cada vez.
+    /// Band-pass filter (RBJ), one sample at a time.
     struct Biquad {
         var b0 = 0.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0
         var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
@@ -53,7 +53,7 @@ enum BeatTest {
         }
     }
 
-    /// Ruido de bar: rosa de fondo, seis voces hablando (ruido de banda con sílabas) y vasos.
+    /// Bar noise: pink background, six voices talking (band noise with syllables) and glasses.
     struct BarNoise {
         var rng = RNG(s: 77)
         var pink = [Double](repeating: 0, count: 7)
@@ -66,7 +66,7 @@ enum BeatTest {
                                 r.uniform() * 6.28, 0))
             }
         }
-        /// Nivel eficaz del ruido tal cual sale (medido una vez, 10 s).
+        /// RMS level of the noise as it comes out (measured once, 10 s).
         static let rms: Double = {
             var n = BarNoise(), s = 0.0
             let count = Int(10 * BeatTest.sr)
@@ -97,10 +97,10 @@ enum BeatTest {
         }
     }
 
-    // MARK: - Música de fuera
+    // MARK: - Outside music
 
-    /// Un loop que suena a velocidad variable (tempo = nativo · rate(t)), con su nivel, y que apunta
-    /// la hora (de la sala) de cada tiempo.
+    /// A loop playing at variable speed (tempo = native · rate(t)), with its level, noting down
+    /// the time (room time) of each beat.
     final class ExtSource {
         let loop: [Float]
         let loopBeats: Double
@@ -123,7 +123,7 @@ enum BeatTest {
         var spb: Double { Double(loop.count) / loopBeats }
         func bpm(at t: Double) -> Double { nativeBpm * rate(t) }
 
-        /// Suma en `out` lo que suena entre `t` y `t + n/sr` (horas de la sala).
+        /// Adds to `out` what plays between `t` and `t + n/sr` (room times).
         func add(_ out: inout [Float], _ n: Int, t: Double) {
             for i in 0..<n {
                 let ti = t + Double(i) / BeatTest.sr
@@ -146,7 +146,7 @@ enum BeatTest {
         }
     }
 
-    /// Un compás sintético: bombo en 1 y 3 (y en el «y» del 3), caja en 2 y 4, charles en corcheas.
+    /// A synthetic bar: kick on 1 and 3 (and on the “and” of 3), snare on 2 and 4, eighth-note hats.
     static func synthBar(bpm: Double) -> [Float] {
         let spb = Int(sr * 60 / bpm)
         var out = [Float](repeating: 0, count: spb * 4)
@@ -188,7 +188,7 @@ enum BeatTest {
 
     static let songs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Canciones")
 
-    /// Un loop de la librería (solo lectura): mono a 48 kHz y su número de tiempos (del «Nc» del nombre).
+    /// A loop from the library (read only): mono at 48 kHz and its beat count (from the “Nc” in the name).
     static func libraryLoop(_ folder: String, _ name: String) -> (mono: [Float], beats: Double)? {
         let url = songs.appendingPathComponent(folder).appendingPathComponent(name)
         guard let buf = try? AudioIO.load(url: url, targetRate: sr) else { return nil }
@@ -197,7 +197,7 @@ enum BeatTest {
         return (buf.mono, Double(bars * 4))
     }
 
-    // MARK: - Escenarios
+    // MARK: - Scenarios
 
     struct Scenario {
         var name: String
@@ -205,20 +205,20 @@ enum BeatTest {
         var duration: Double
         var ext: ExtSource
         var noiseDb: Double? = nil
-        /// LoopGrid: su loop, nivel en el micro, cuándo empieza, si arranca alineado y su tempo de sesión.
+        /// LoopGrid: its loop, level at the mic, when it starts, if it starts aligned and its session tempo.
         var selfLoop: (mono: [Float], beats: Double)? = nil
         var selfGain: Double = 0.7
         var selfStart: Double = 0
         var alignedStart = false
         var sessionBpm: Double = 120
         var follow: BeatFollower.Mode = .off
-        /// Cuándo calla la música de fuera (para medir si se da por perdido).
+        /// When the outside music goes quiet (to measure whether it is given up as lost).
         var extStops: Double? = nil
-        /// Cuándo cambia la música (para medir el reenganche).
+        /// When the music changes (to measure the re-lock).
         var changeAt: Double? = nil
-        /// Difícil: solo cuenta el tempo (la fase se da, pero no se exige).
+        /// Hard: only tempo counts (phase is given, but not required).
         var hard = false
-        /// Mal dato de latencia inicial (s), para ver si el eco lo corrige.
+        /// Wrong initial latency value (s), to see if the echo corrects it.
         var roundTripPrior: Double = BeatTest.roundTrip
     }
 
@@ -247,11 +247,11 @@ enum BeatTest {
         var firstBeatErrorMs: Double?
         var maxNudgePct: Double?
         var finalBpm: Double?
-        /// 1 = al tempo de fuera; 2 o 0,5 = al doble o a la mitad (lo más frecuente).
+        /// 1 = at the outside tempo; 2 or 0.5 = double or half (the most common).
         var octave: Double?
-        /// Error mediano de tempo (doble o mitad valen) en los últimos 15 s, sin mirar la fase.
+        /// Median tempo error (double or half count) in the last 15 s, ignoring phase.
         var tempoOnlyBpmError: Double?
-        /// Error mediano de fase en los últimos 15 s (con signo), enganche o no.
+        /// Median phase error in the last 15 s (signed), locked or not.
         var rawPhaseMs: Double?
     }
 
@@ -267,7 +267,7 @@ enum BeatTest {
         return s[min(s.count - 1, Int(Double(s.count) * 0.9))]
     }
 
-    // MARK: - Simulación
+    // MARK: - Simulation
 
     static var debug = false
 
@@ -296,12 +296,12 @@ enum BeatTest {
         defer { L.deallocate(); R.deallocate() }
         var mono = [Float](repeating: 0, count: block)
         var micBlock = [Float](repeating: 0, count: block)
-        let feedEvery = 4 // bloques de 256 → ~21 ms, como el hilo de análisis
+        let feedEvery = 4 // blocks of 256 → ~21 ms, like the analysis thread
 
         var pendingOut: [Float] = [], pendingMic: [Float] = []
         var pendingHost = 0.0
         var launched = false
-        var ourBeats: [Double] = [] // horas en la sala de nuestros tiempos
+        var ourBeats: [Double] = [] // room times of our beats
         var prevBeat: Double?
         var samples: [(t: Double, s: LiveBeatTracker.State, st: BeatFollower.Status)] = []
         var maxNudge = 0.0
@@ -314,7 +314,7 @@ enum BeatTest {
         var blockIndex = 0
         while k < total {
             let host = t0 + Double(k) / sr
-            // LoopGrid: lanzar (alineado con fuera si toca).
+            // LoopGrid: launch (aligned with outside if required).
             if let clip = selfClip, !launched, host - t0 >= sc.selfStart {
                 if sc.alignedStart {
                     if follower.startAligned(tracker.state, now: host) || host - t0 > sc.selfStart + 20 {
@@ -331,7 +331,7 @@ enum BeatTest {
             mixer.drainRetired()
             let c = mixer.clock.snapshot()
             if c.playing {
-                // Tiempos enteros que ha cruzado este bloque, en hora de la sala (sale + latencia de salida).
+                // Whole beats this block has crossed, in room time (out + output latency).
                 let endBeat = c.beat
                 if let pb = prevBeat, pb.rounded(.down) < endBeat.rounded(.down), endBeat - pb < 1 {
                     let b = endBeat.rounded(.down)
@@ -344,7 +344,7 @@ enum BeatTest {
                 mono[i] = 0.5 * (L[i] + R[i])
                 outHist[k + i] = mono[i]
             }
-            // El micro: fuera (en la sala, hora del micro − entrada) + LoopGrid con su retraso + ruido.
+            // The mic: outside (in the room, mic time − input) + LoopGrid with its delay + noise.
             for i in 0..<block { micBlock[i] = 0 }
             sc.ext.add(&micBlock, block, t: host - inLat - t0)
             for i in 0..<block {
@@ -373,7 +373,7 @@ enum BeatTest {
                     let room = s.beatTime - inLat - t0
                     let near = sc.ext.beats.min { abs($0.time - room) < abs($1.time - room) }
                     if sc.selfLoop != nil { print("    eco " + tracker.debugEcho) }
-                    print(String(format: "    fase det %.1f ms (golpe %d, db %d, dbconf %.2f)", ((room - (near?.time ?? 0)) * 1000), near?.index ?? -1, s.downbeat, s.downbeatConfidence))
+                    print(String(format: "    phase det %.1f ms (hit %d, db %d, dbconf %.2f)", ((room - (near?.time ?? 0)) * 1000), near?.index ?? -1, s.downbeat, s.downbeatConfidence))
                     print(String(format: "  t=%5.1f trk=%d bpm=%6.2f conf=%.2f tq=%.2f pq=%.2f sal=%.1f lvl=%5.1f share=%.2f self=%.2f rt=%.1f nudge=%.4f err=%.1f",
                                  now - t0, s.tracking ? 1 : 0, s.bpm, s.confidence, s.tempoConfidence, s.phaseConfidence, s.salience, s.levelDb,
                                  s.externalShare, s.selfCorrelation, s.roundTrip * 1000, st.nudge, st.phaseErrorMs))
@@ -386,8 +386,8 @@ enum BeatTest {
             try? AudioIO.writeWAV(StereoBuffer(left: micAll, right: micAll, sampleRate: sr), to: url)
         }
 
-        // MARK: Medidas
-        let extBeats = sc.ext.beats // horas de la sala, relativas a t0
+        // MARK: Measurements
+        let extBeats = sc.ext.beats // room times, relative to t0
         func extBeatsNear(_ t: Double) -> (time: Double, index: Int)? {
             var lo = 0, hi = extBeats.count - 1
             guard hi >= 0 else { return nil }
@@ -397,9 +397,9 @@ enum BeatTest {
         let audible: (Double) -> Bool = { t in t >= sc.ext.start + 0.5 && sc.ext.gain(t) > 0.01 && (sc.extStops.map { t < $0 } ?? true) }
         var res = Result(name: sc.name, detail: sc.detail, trueBpm: (sc.ext.bpm(at: sc.ext.start + 1) * 100).rounded() / 100)
 
-        // Detector: errores por instante.
+        // Detector: errors per instant.
         var octaves: [Double: Int] = [:]
-        /// Distancia a la rejilla de fuera (con medios tiempos si se va al doble).
+        /// Distance to the outside grid (with half beats if it goes at double).
         func gridError(_ t: Double, _ near: (time: Double, index: Int), _ oct: Double) -> Double {
             var e = t - near.time
             if oct > 1.5, extBeats.count > 1 {
@@ -412,29 +412,29 @@ enum BeatTest {
         var pts: [Point] = []
         for (t, s, _) in samples where audible(t) {
             guard s.tracking, s.bpm > 0 else { pts.append(Point(t: t, ok: false, bpmErr: .nan, phaseMs: .nan, db: false, dbHalf: false)); continue }
-            // Tempo de verdad: el de los 4 últimos tiempos de fuera (con rubato, el de cada instante
-            // va y viene más deprisa de lo que nadie lo sigue).
+            // Real tempo: that of the last 4 outside beats (with rubato, that of each instant
+            // wavers back and forth faster than anyone follows it).
             var tb = sc.ext.bpm(at: t)
             if let k = extBeats.lastIndex(where: { $0.time <= t - inLat }), k >= 4 {
                 tb = 240 / (extBeats[k].time - extBeats[k - 4].time)
             }
-            // Doble o mitad valen (se sigue en la octava de la sesión): se mide en la del detector.
+            // Double or half count (it follows in the session's octave): measured in the detector's.
             let oct = BeatFollower.octave(tb, toward: s.bpm)
             octaves[oct, default: 0] += 1
             let bpmErr = s.bpm - tb * oct
-            // El golpe del detector (hora del micro) en hora de la sala.
+            // The detector's hit (mic time) in room time.
             let room = s.beatTime - inLat - t0
             guard let near = extBeatsNear(room) else { continue }
             let ph = gridError(room, near, oct) * 1000
             let rel = ((s.beatIndex - s.downbeat) - near.index) % 4
-            // Enganchado: confianza para actuar, tempo a menos del 2 % (con rubato, el tempo de cada
-            // instante va y viene) y golpe a menos de 30 ms.
+            // Locked: enough confidence to act, tempo within 2 % (with rubato, the tempo of each
+            // instant wavers) and hit within 30 ms.
             let ok = s.confidence >= 0.5 && abs(bpmErr) / tb < 0.02 && abs(ph) < 30
             pts.append(Point(t: t, ok: ok, bpmErr: bpmErr, phaseMs: ph, db: oct == 1 && (rel + 4) % 4 == 0,
                              dbHalf: oct == 1 && (rel + 4) % 2 == 0))
         }
         func lockTime(from: Double, until: Double) -> Double? {
-            // Primer instante desde el que sigue bien al menos 5 s seguidos.
+            // First instant from which it follows well for at least 5 s in a row.
             var run: Double?
             for p in pts where p.t >= from && p.t < until {
                 if p.ok { if run == nil { run = p.t }; if p.t - run! >= 5 { return run! - from } } else { run = nil }
@@ -460,7 +460,7 @@ enum BeatTest {
             let firstLost = samples.first { $0.t >= stop && (!$0.s.tracking || $0.s.lost) }
             res.lostAfterStopSeconds = firstLost.map { $0.t - stop }
             res.bpmHeld = samples.last?.s.bpm
-            // ¿Se puso a seguir a LoopGrid? (tracking con confianza alta ≥ 2 s después de callar fuera)
+            // Did it start following LoopGrid? (tracking with high confidence ≥ 2 s after outside goes quiet)
             res.followedSelf = samples.contains { $0.t > stop + 6 && $0.s.tracking && $0.s.confidence >= 0.5 }
         }
         res.octave = octaves.max { $0.value < $1.value }?.key
@@ -469,7 +469,7 @@ enum BeatTest {
         res.maxNudgePct = sc.follow == .phase ? maxNudge * 100 : nil
         res.finalBpm = sessionBpm
 
-        // Acople: nuestros tiempos frente a los de fuera, en la sala.
+        // Lock: our beats against the outside ones, in the room.
         if sc.follow == .phase, !ourBeats.isEmpty {
             var errs: [(t: Double, ms: Double)] = []
             let oct = BeatFollower.octave(sc.ext.bpm(at: sc.duration / 2), toward: sessionBpm)
@@ -479,7 +479,7 @@ enum BeatTest {
                 errs.append((t, gridError(t, near, oct) * 1000))
             }
             if sc.alignedStart, let first = errs.first { res.firstBeatErrorMs = first.ms }
-            // Enganchado: 8 tiempos seguidos a menos de 20 ms.
+            // Locked: 8 beats in a row within 20 ms.
             var run = 0
             for (i, e) in errs.enumerated() {
                 run = abs(e.ms) < 20 ? run + 1 : 0
@@ -490,8 +490,8 @@ enum BeatTest {
                 res.loopErrorMeanMs = tail.map(\.ms).reduce(0, +) / Double(tail.count)
                 res.loopErrorAbsMeanMs = tail.map { abs($0.ms) }.reduce(0, +) / Double(tail.count)
                 res.loopErrorP90Ms = p90(tail.map { abs($0.ms) })
-                // Deriva tras 2 minutos: el error medio de los últimos 30 s menos el de los 30 s
-                // siguientes a enganchar.
+                // Drift after 2 minutes: mean error of the last 30 s minus that of the 30 s
+                // following the lock.
                 if let lock = res.loopLockSeconds {
                     let from = max(sc.ext.start, sc.selfStart) + lock
                     let early = errs.filter { $0.t >= from && $0.t < from + 30 }
@@ -504,74 +504,74 @@ enum BeatTest {
         return res
     }
 
-    // MARK: - Lista de pruebas
+    // MARK: - List of tests
 
     static func scenarios(quick: Bool) -> [Scenario] {
         var out: [Scenario] = []
         let one = { (_: Double) in 1.0 }
         let bar120 = normalize(synthBar(bpm: 120), rmsDb: -20)
-        out.append(Scenario(name: "sintetico-120", detail: "batería sintética a 120, sin ruido", duration: 40,
+        out.append(Scenario(name: "synthetic-120", detail: "synthetic drums at 120, no noise", duration: 40,
                             ext: ExtSource(loop: bar120, beats: 4, start: 0.37, rate: one, gain: { _ in 1 })))
-        out.append(Scenario(name: "sintetico-120-bar", detail: "lo mismo con ruido de bar a −26 dBFS (SNR ≈ 6 dB)", duration: 40,
+        out.append(Scenario(name: "synthetic-120-bar", detail: "the same with bar noise at −26 dBFS (SNR ≈ 6 dB)", duration: 40,
                             ext: ExtSource(loop: bar120, beats: 4, start: 0.37, rate: one, gain: { _ in 1 }), noiseDb: -26))
         let bar97 = normalize(synthBar(bpm: 97.3), rmsDb: -20)
-        out.append(Scenario(name: "rubato-97", detail: "97,3 BPM con rubato ±1 % (vaivén de 8 s) y ruido de bar", duration: 60,
+        out.append(Scenario(name: "rubato-97", detail: "97.3 BPM with ±1% rubato (8 s sway) and bar noise", duration: 60,
                             ext: ExtSource(loop: bar97, beats: 4, start: 0.2, rate: { 1 + 0.01 * sin(2 * .pi * $0 / 8) }, gain: { _ in 1 }),
                             noiseDb: -30))
         let bar124 = normalize(synthBar(bpm: 124), rmsDb: -20)
-        out.append(Scenario(name: "cambio-124-132", detail: "124 BPM y a los 40 s salta a 132 (otra canción)", duration: 80,
+        out.append(Scenario(name: "change-124-132", detail: "124 BPM and after 40 s it jumps to 132 (another song)", duration: 80,
                             ext: ExtSource(loop: bar124, beats: 4, start: 0.1, rate: { $0 < 40 ? 1 : 132.0 / 124 }, gain: { _ in 1 }),
                             noiseDb: -32, changeAt: 40))
-        out.append(Scenario(name: "silencio", detail: "120 BPM 30 s y luego silencio con ruido de bar", duration: 45,
+        out.append(Scenario(name: "silence", detail: "120 BPM for 30 s and then silence with bar noise", duration: 45,
                             ext: ExtSource(loop: bar120, beats: 4, start: 0.3, rate: one, gain: { $0 < 30 ? 1 : 0 }),
                             noiseDb: -34, extStops: 30))
 
-        // Loops reales + ruido de bar (SNR ≈ 6 dB). Los «difíciles» (batería sola muy sincopada o con
-        // tresillos) sacan bien el tempo pero enganchan la fase a contratiempo: solo se mide el tempo.
+        // Real loops + bar noise (SNR ≈ 6 dB). The “hard” ones (very syncopated solo drums or with
+        // triplets) get the tempo right but lock phase off the beat: only tempo is measured.
         let real: [(String, [String], String, Bool)] = [
-            ("song-a_v1", ["song-a Batería 1 127 bpm 4c.wav", "song-a Bajo 1 127 bpm B 4c.wav"], "batería y bajo de un tema, 127 BPM", false),
+            ("song-a_v1", ["song-a Batería 1 127 bpm 4c.wav", "song-a Bajo 1 127 bpm B 4c.wav"], "drums and bass from a song, 127 BPM", false),
             ("song-b_v1", ["song-b Batería 1 109 bpm 2c.wav"], "breakbeat 109 BPM", false),
-            ("night-drive_v1", ["night-drive Batería 1 77 bpm 1c.wav"], "77 BPM con la sesión a 120 (¿doble o mitad?)", false),
+            ("night-drive_v1", ["night-drive Batería 1 77 bpm 1c.wav"], "77 BPM with the session at 120 (double or half?)", false),
             ("song-c_v1", ["song-c Batería 1 132 bpm 4c.wav"], "132 BPM", false),
-            ("song-d_v1", ["song-d Batería 1 118 bpm 4c.wav"], "118 BPM con tresillos (difícil)", true),
-            ("song-e_v1", ["song-e Batería 1 127 bpm 2c.wav"], "127 BPM big beat (difícil)", true),
+            ("song-d_v1", ["song-d Batería 1 118 bpm 4c.wav"], "118 BPM with triplets (hard)", true),
+            ("song-e_v1", ["song-e Batería 1 127 bpm 2c.wav"], "127 BPM big beat (hard)", true),
         ]
         for (folder, files, detail, hard) in real {
             let parts = files.compactMap { libraryLoop(folder, $0) }
-            guard parts.count == files.count, let first = parts.first else { print("(falta \(folder): se salta)"); continue }
+            guard parts.count == files.count, let first = parts.first else { print("(\(folder) is missing: skipped)"); continue }
             var mix = first.mono
             for p in parts.dropFirst() where p.mono.count == mix.count { for i in mix.indices { mix[i] += p.mono[i] } }
-            var sc = Scenario(name: "real-" + folder.replacingOccurrences(of: "_v1", with: ""), detail: "loop real: \(detail) + ruido de bar",
+            var sc = Scenario(name: "real-" + folder.replacingOccurrences(of: "_v1", with: ""), detail: "real loop: \(detail) + bar noise",
                               duration: 40,
                               ext: ExtSource(loop: normalize(mix, rmsDb: -20), beats: first.beats, start: 0.41, rate: one, gain: { _ in 1 }),
                               noiseDb: -26)
             sc.hard = hard
             out.append(sc)
         }
-        // LoopGrid sonando fuerte a otro tempo mientras se escucha la música de fuera; luego fuera calla.
+        // LoopGrid playing loud at another tempo while listening to outside music; then outside stops.
         if let ext = libraryLoop("song-c_v1", "song-c Batería 1 132 bpm 4c.wav"),
            let mine = libraryLoop("night-drive-b_v1", "night-drive-b Batería 1 125 bpm 2c.wav") {
-            out.append(Scenario(name: "propia-salida", detail: "fuera 132; LoopGrid a 125 más fuerte que fuera en el micro (+6 dB); a los 45 s fuera calla",
+            out.append(Scenario(name: "own-output", detail: "outside 132; LoopGrid at 125, louder than outside in the mic (+6 dB); after 45 s the outside goes silent",
                                 duration: 70,
                                 ext: ExtSource(loop: normalize(ext.mono, rmsDb: -22), beats: ext.beats, start: 0.5, rate: one, gain: { $0 < 45 ? 1 : 0 }),
                                 noiseDb: -34, selfLoop: (normalize(mine.mono, rmsDb: -16), mine.beats), selfGain: 1.0, selfStart: 0,
                                 sessionBpm: 125, follow: .off, extStops: 45))
         }
-        // El acople de 2 minutos: LoopGrid ya sonando a 120 con fase cualquiera; fuera a 127.
+        // The 2-minute lock: LoopGrid already playing at 120 with any phase; outside at 127.
         if let ext = libraryLoop("song-a_v1", "song-a Batería 1 127 bpm 4c.wav"),
            let bass = libraryLoop("song-a_v1", "song-a Bajo 1 127 bpm B 4c.wav"),
            let mine = libraryLoop("song-d_v1", "song-d Bajo 1 118 bpm 4c.wav") ?? libraryLoop("song-d_v1", "song-d Batería 2 118 bpm 4c.wav") {
-            out.append(Scenario(name: "acople-2min", detail: "LoopGrid suena a 120 con fase cualquiera; fuera batería y bajo a 127 + ruido; SEGUIR tempo y fase 130 s; latencia supuesta 10 ms corta",
+            out.append(Scenario(name: "coupling-2min", detail: "LoopGrid plays at 120 with any phase; outside, drums and bass at 127 + noise; FOLLOW tempo and phase for 130 s; assumed latency 10 ms short",
                                 duration: quick ? 70 : 130,
                                 ext: ExtSource(loop: normalize(zip(ext.mono, bass.mono).map { $0 + $1 }, rmsDb: -20), beats: ext.beats, start: 1.7,
                                                rate: one, gain: { _ in 1 }),
                                 noiseDb: -30, selfLoop: (normalize(mine.mono, rmsDb: -20), mine.beats), selfGain: 0.8, selfStart: 0.9,
                                 sessionBpm: 120, follow: .phase, roundTripPrior: roundTrip - 0.010))
         }
-        // Arranque alineado: LoopGrid parado; se lanza a los 8 s y debe entrar en el «uno» de fuera.
+        // Aligned start: LoopGrid stopped; launched at 8 s, it must come in on the outside “one”.
         let bar126 = normalize(synthBar(bpm: 126.4), rmsDb: -20)
         if let mine = libraryLoop("night-drive-b_v1", "night-drive-b Batería 1 125 bpm 2c.wav") {
-            out.append(Scenario(name: "arranque-alineado", detail: "fuera 126,4 con rubato ±1 %; LoopGrid parado, se lanza a los 8 s (entra en el «uno»)",
+            out.append(Scenario(name: "aligned-start", detail: "outside 126.4 with ±1% rubato; LoopGrid stopped, launched after 8 s (comes in on the “one”)",
                                 duration: quick ? 60 : 125,
                                 ext: ExtSource(loop: bar126, beats: 4, start: 0.63, rate: { 1 + 0.01 * sin(2 * .pi * $0 / 11) }, gain: { _ in 1 }),
                                 noiseDb: -30, selfLoop: (normalize(mine.mono, rmsDb: -20), mine.beats), selfGain: 0.8, selfStart: 8,
@@ -580,7 +580,7 @@ enum BeatTest {
         return out
     }
 
-    /// `--survey`: todas las «Batería 1» de la librería, 30 s cada una con ruido de bar.
+    /// `--survey`: all the «Batería 1» of the library, 30 s each with bar noise.
     static func survey() -> Int32 {
         let fm = FileManager.default
         let folders = ((try? fm.contentsOfDirectory(atPath: songs.path)) ?? []).sorted()
@@ -594,7 +594,7 @@ enum BeatTest {
                               noiseDb: -26)
             let r = simulate(sc, wavOut: nil)
             rows.append((folder, sc.ext.nativeBpm, r))
-            print(String(format: "%-48@ %6.1f BPM  oct %@  engancha %@ s  tempo ±%@  fase %@ ms  tempo-solo ±%@  fase-cruda %@ ms",
+            print(String(format: "%-48@ %6.1f BPM  oct %@  locks %@ s  tempo ±%@  phase %@ ms  tempo-only ±%@  raw-phase %@ ms",
                          folder as NSString, sc.ext.nativeBpm, fmt(r.octave, 1) as NSString, fmt(r.lockSeconds, 1) as NSString,
                          fmt(r.bpmErrorMedian) as NSString, fmt(r.phaseErrorMedianMs, 1) as NSString,
                          fmt(r.tempoOnlyBpmError) as NSString, fmt(r.rawPhaseMs, 0) as NSString))
@@ -603,7 +603,7 @@ enum BeatTest {
         let locked = rows.filter { ($0.2.lockSeconds ?? 99) < 10 }.count
         let tempoOk = rows.filter { ($0.2.tempoOnlyBpmError ?? 99) < 0.5 }.count
         let half = rows.filter { r in r.2.rawPhaseMs.map { abs(abs($0) - 30000 / r.1) < 40 } ?? false }.count
-        print(String(format: "\n%d loops: tempo bien (±0,5 BPM, doble o mitad incluidos) %d (%.0f %%) · enganchado en fase en < 10 s %d (%.0f %%) · a contratiempo (medio tiempo) %d",
+        print(String(format: "\n%d loops: tempo right (±0.5 BPM, double or half included) %d (%.0f %%) · phase locked in < 10 s %d (%.0f %%) · on the offbeat (half a beat) %d",
                      rows.count, tempoOk, 100 * Double(tempoOk) / n, locked, 100 * Double(locked) / n, half))
         return 0
     }
@@ -625,23 +625,23 @@ enum BeatTest {
             let r = simulate(sc, wavOut: wav ? out.appendingPathComponent("\(sc.name)-micro.wav") : nil)
             results.append(r)
             print("""
-            ── \(r.name): \(r.detail)  [\(String(format: "%.1f", Date().timeIntervalSince(t))) s de cálculo]
-               tempo real \(fmt(r.trueBpm))\(r.octave.map { $0 == 1 ? "" : " (lo sigue al \($0 > 1 ? "doble" : "la mitad"))" } ?? "") · engancha en \(fmt(r.lockSeconds, 1)) s\(r.relockSeconds != nil || sc.changeAt != nil ? " · reengancha tras el cambio en \(fmt(r.relockSeconds, 1)) s" : "")
-               error de tempo |mediana| \(fmt(r.bpmErrorMedian)) BPM (p90 \(fmt(r.bpmErrorP90))) · error de fase |mediana| \(fmt(r.phaseErrorMedianMs, 1)) ms (p90 \(fmt(r.phaseErrorP90Ms, 1)))
-               «uno» acertado \(fmt(r.downbeatOk.map { $0 * 100 }, 0)) % (a medio compás \(fmt(r.downbeatHalfOk.map { $0 * 100 }, 0)) %) · ida y vuelta \(fmt(r.roundTripMs, 1)) ms (real \(fmt(roundTrip * 1000, 1)), medida: \(r.echoMeasured == true ? "sí" : "no"))
+            ── \(r.name): \(r.detail)  [\(String(format: "%.1f", Date().timeIntervalSince(t))) s of computing]
+               true tempo \(fmt(r.trueBpm))\(r.octave.map { $0 == 1 ? "" : " (followed at \($0 > 1 ? "double" : "half"))" } ?? "") · locks in \(fmt(r.lockSeconds, 1)) s\(r.relockSeconds != nil || sc.changeAt != nil ? " · locks again after the change in \(fmt(r.relockSeconds, 1)) s" : "")
+               tempo error |median| \(fmt(r.bpmErrorMedian)) BPM (p90 \(fmt(r.bpmErrorP90))) · phase error |median| \(fmt(r.phaseErrorMedianMs, 1)) ms (p90 \(fmt(r.phaseErrorP90Ms, 1)))
+               “one” right \(fmt(r.downbeatOk.map { $0 * 100 }, 0))% (half a bar off \(fmt(r.downbeatHalfOk.map { $0 * 100 }, 0))%) · round trip \(fmt(r.roundTripMs, 1)) ms (true \(fmt(roundTrip * 1000, 1)), measured: \(r.echoMeasured == true ? "yes" : "no"))
             """)
             if sc.extStops != nil {
-                print("   fuera calla: perdido en \(fmt(r.lostAfterStopSeconds, 1)) s · tempo mantenido \(fmt(r.bpmHeld)) · se siguió a sí mismo: \(r.followedSelf == true ? "SÍ" : "no")")
+                print("   outside goes silent: lost in \(fmt(r.lostAfterStopSeconds, 1)) s · tempo held \(fmt(r.bpmHeld)) · followed itself: \(r.followedSelf == true ? "YES" : "no")")
             }
             if sc.follow == .phase {
-                print("   acople: engancha en \(fmt(r.loopLockSeconds, 1)) s · últimos 30 s: error medio \(fmt(r.loopErrorMeanMs, 1)) ms, |medio| \(fmt(r.loopErrorAbsMeanMs, 1)) ms, p90 \(fmt(r.loopErrorP90Ms, 1)) ms · deriva \(fmt(r.loopDriftMs, 1)) ms · empujón máx. \(fmt(r.maxNudgePct, 2)) % · sesión \(fmt(r.finalBpm)) BPM\(r.firstBeatErrorMs != nil ? " · primer tiempo \(fmt(r.firstBeatErrorMs, 1)) ms" : "")")
+                print("   coupling: locks in \(fmt(r.loopLockSeconds, 1)) s · last 30 s: mean error \(fmt(r.loopErrorMeanMs, 1)) ms, |mean| \(fmt(r.loopErrorAbsMeanMs, 1)) ms, p90 \(fmt(r.loopErrorP90Ms, 1)) ms · drift \(fmt(r.loopDriftMs, 1)) ms · max. nudge \(fmt(r.maxNudgePct, 2))% · session \(fmt(r.finalBpm)) BPM\(r.firstBeatErrorMs != nil ? " · first beat \(fmt(r.firstBeatErrorMs, 1)) ms" : "")")
             }
             checks += verdict(sc, r)
         }
         CLI.write(results, to: out.appendingPathComponent("beat-test.json"))
         print("")
         CLI.printChecks(checks)
-        print("salida: \(out.path)")
+        print("output: \(out.path)")
         return checks.allSatisfy(\.pass) ? 0 : 1
     }
 
@@ -649,32 +649,32 @@ enum BeatTest {
         CheckResult(name, pass: v.map(ok) ?? false, value: v, limit: limit, detail)
     }
 
-    /// Umbrales: lo que haría falta para que un DJ no lo note (fase < 20 ms) y que enganche pronto.
+    /// Thresholds: what it would take for a DJ not to notice (phase < 20 ms) and to lock soon.
     static func verdict(_ sc: Scenario, _ r: Result) -> [CheckResult] {
         var c: [CheckResult] = []
         let n = sc.name
         if sc.hard {
-            c.append(check("\(n): tempo", r.tempoOnlyBpmError, { $0 < 0.5 }, "< 0,5 BPM", "error mediano de tempo (fase \(fmt(r.rawPhaseMs, 0)) ms, no cuenta)"))
+            c.append(check("\(n): tempo", r.tempoOnlyBpmError, { $0 < 0.5 }, "< 0.5 BPM", "median tempo error (phase \(fmt(r.rawPhaseMs, 0)) ms, does not count)"))
         } else if sc.follow != .phase || sc.alignedStart {
-            // Con LoopGrid más fuerte que la música de fuera en el micro, se da más margen.
+            // With LoopGrid louder than the outside music at the mic, more margin is given.
             let lockLimit = sc.selfLoop != nil && sc.follow == .off ? 15.0 : 10.0
-            c.append(check("\(n): engancha", r.lockSeconds, { $0 < lockLimit }, "< \(Int(lockLimit)) s", "tiempo hasta enganchar"))
-            c.append(check("\(n): tempo", r.bpmErrorMedian, { $0 < 0.5 }, "< 0,5 BPM", "error mediano de tempo"))
-            c.append(check("\(n): fase", r.phaseErrorMedianMs, { $0 < 20 }, "< 20 ms", "error mediano de fase del detector"))
+            c.append(check("\(n): locks", r.lockSeconds, { $0 < lockLimit }, "< \(Int(lockLimit)) s", "time until it locks"))
+            c.append(check("\(n): tempo", r.bpmErrorMedian, { $0 < 0.5 }, "< 0.5 BPM", "median tempo error"))
+            c.append(check("\(n): phase", r.phaseErrorMedianMs, { $0 < 20 }, "< 20 ms", "median phase error of the detector"))
         }
-        if sc.changeAt != nil { c.append(check("\(n): reengancha", r.relockSeconds, { $0 < 10 }, "< 10 s", "tras el cambio de canción")) }
+        if sc.changeAt != nil { c.append(check("\(n): locks again", r.relockSeconds, { $0 < 10 }, "< 10 s", "after the song change")) }
         if sc.extStops != nil {
-            c.append(check("\(n): se pierde al callar", r.lostAfterStopSeconds, { $0 < 5 }, "< 5 s", "y mantiene \(fmt(r.bpmHeld))"))
-            c.append(CheckResult("\(n): no se sigue a sí mismo", pass: r.followedSelf == false, "sin confianza alta tras callar fuera"))
+            c.append(check("\(n): gets lost when it goes silent", r.lostAfterStopSeconds, { $0 < 5 }, "< 5 s", "and holds \(fmt(r.bpmHeld))"))
+            c.append(CheckResult("\(n): does not follow itself", pass: r.followedSelf == false, "no high confidence after the outside goes silent"))
         }
         if sc.follow == .phase {
-            c.append(check("\(n): acople engancha", r.loopLockSeconds, { $0 < 20 }, "< 20 s", "8 tiempos seguidos a < 20 ms"))
-            let limit = sc.alignedStart ? 25.0 : 15.0 // el de arranque lleva rubato
-            c.append(check("\(n): acople |error|", r.loopErrorAbsMeanMs, { $0 < limit }, "< \(Int(limit)) ms", "media en los últimos 30 s"))
-            c.append(check("\(n): deriva", r.loopDriftMs.map(abs), { $0 < limit * 2 / 3 }, "< \(Int(limit * 2 / 3)) ms",
-                           "error medio de los últimos 30 s menos el de los 30 s tras enganchar"))
+            c.append(check("\(n): coupling locks", r.loopLockSeconds, { $0 < 20 }, "< 20 s", "8 beats in a row at < 20 ms"))
+            let limit = sc.alignedStart ? 25.0 : 15.0 // the starting one has rubato
+            c.append(check("\(n): coupling |error|", r.loopErrorAbsMeanMs, { $0 < limit }, "< \(Int(limit)) ms", "average over the last 30 s"))
+            c.append(check("\(n): drift", r.loopDriftMs.map(abs), { $0 < limit * 2 / 3 }, "< \(Int(limit * 2 / 3)) ms",
+                           "mean error of the last 30 s minus that of the 30 s after locking"))
             if sc.alignedStart {
-                c.append(check("\(n): primer tiempo", r.firstBeatErrorMs.map(abs), { $0 < 30 }, "< 30 ms", "lo lanzado entra a tiempo"))
+                c.append(check("\(n): first beat", r.firstBeatErrorMs.map(abs), { $0 < 30 }, "< 30 ms", "what is launched comes in on time"))
             }
         }
         return c

@@ -1,30 +1,30 @@
 import Foundation
 
-/// REAL ↔ IMITADO en la misma casilla: un loop puede llevar sus imitaciones (las hace
-/// `scripts/imitate_loops.py`) y se cambia de una a otra sin mover nada más. Si está sonando, la nueva
-/// entra fundida en 6 ms y en el mismo punto del loop: se comparan a tiempo.
+/// REAL ↔ CLONE in the same cell: a loop can carry its clones (made by
+/// `scripts/imitate_loops.py`) and you switch from one to another without moving anything else. If playing, the
+/// new one crossfades in over 6 ms at the same point of the loop: they are compared in time.
 extension SlotInfo {
-    /// Cuál de las versiones es la de ahora (0: el real); nil si solo hay una.
+    /// Which version is the current one (0: the real one); nil if there is only one.
     public var variantIndex: Int? {
         guard variants.count > 1, let path else { return nil }
         let p = path.precomposedStringWithCanonicalMapping
         return variants.firstIndex { $0.path.precomposedStringWithCanonicalMapping == p }
     }
 
-    /// El loop real de la casilla, suene la versión que suene: por él la conocen los paisajes, las
-    /// partes de la canción y los parecidos.
+    /// The real loop of the cell, whichever version is playing: landscapes, song
+    /// parts and similarity know it by that one.
     public var homePath: String? { variants.count > 1 ? variants[0].path : path }
 }
 
 extension SessionController {
-    /// Las versiones que hay en la sesión, por su nombre y en orden (vacío: ninguna casilla lleva imitaciones).
+    /// The versions in the session, by name and in order (empty: no cell has clones).
     public var variantLabels: [String] {
         var out: [String] = []
         for row in slots { for s in row { for v in s.variants where s.variants.count > 1 && !out.contains(v.label) { out.append(v.label) } } }
         return out
     }
 
-    /// La versión que llevan todas las casillas que tienen varias; nil si van mezcladas.
+    /// The version shared by all the cells that have several; nil if they are mixed.
     public var commonVariant: String? {
         var seen: String?
         for row in slots {
@@ -42,23 +42,23 @@ extension SessionController {
         guard info.variants.indices.contains(index), info.variantIndex != index else { return }
         let v = info.variants[index]
         guard FileManager.default.fileExists(atPath: v.path) else {
-            trace("error", "falta la versión del loop", ["slot": "\(id.track),\(id.scene)", "path": v.path])
+            trace("error", "the version of the loop is missing", ["slot": "\(id.track),\(id.scene)", "path": v.path])
             return
         }
-        trace("ui", "versión del loop", ["slot": "\(id.track),\(id.scene)", "label": v.label])
+        trace("ui", "version of the loop", ["slot": "\(id.track),\(id.scene)", "label": v.label])
         load(URL(fileURLWithPath: v.path), into: id, kindOverride: info.kindOverride, autoPitch: info.autoPitch,
              degree: info.degree, variants: info.variants, keeping: info.status == .ready)
         onChange?()
     }
 
-    /// La siguiente versión (después de la última, el real).
+    /// The next version (after the last one, the real one).
     public func cycleVariant(_ id: SlotID) {
         let info = slot(id)
         guard let i = info.variantIndex else { return }
         setVariant((i + 1) % info.variants.count, for: id)
     }
 
-    /// Todas las casillas que la tengan (o solo las de una pista), a esa versión. Lo que suena, primero.
+    /// All cells that have it (or just those of one track), to that version. What is playing, first.
     public func setVariants(_ label: String, track: Int? = nil) {
         var ids: [SlotID] = []
         for t in 0..<Self.tracks where track == nil || track == t {

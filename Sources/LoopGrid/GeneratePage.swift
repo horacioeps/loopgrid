@@ -3,29 +3,29 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// Lo de la pantalla de GENERAR: el marcado con el teclado (y si se ve en vez de lo tocado).
+/// The GENERATE screen's own: marking with the keyboard (and whether it shows instead of played).
 final class GenerateUI: ObservableObject {
     @Published var on = false
     @Published var marked: Int?
-    /// Mientras se inventan: con muchos clips tarda un momento.
+    /// While they are being invented: with many clips it takes a moment.
     @Published var working = false
 }
 
-/// PAISAJES › Listos | Generar.
+/// LANDSCAPES › Ready | Generate.
 struct ScapesSwitch: View {
     @ObservedObject var ui: GenerateUI
 
     var body: some View {
         HStack(spacing: 6) {
-            SegmentedLG(items: [("Listos", false), ("Generar", true)], selection: $ui.on,
-                        help: { $0 ? "Combinaciones nuevas hechas con los clips de tu sesión, con nota." : "Las que trae la canción y las que ya has tocado." })
+            SegmentedLG(items: [("Ready", false), ("Generate", true)], selection: $ui.on,
+                        help: { $0 ? "New combinations made with your session's clips, with a score." : "The ones the song brings and the ones you have already played." })
             KeyHint(.ui(ui.on ? "gen.close" : "gen.open"))
         }
     }
 }
 
-/// PAISAJES › Generar: combinaciones nuevas con los clips de la sesión, por tipo y con nota mínima, y
-/// los mejores caminos entre paisajes, que se tocan fundiendo cada uno con el siguiente.
+/// LANDSCAPES › Generate: new combinations with the session's clips, by type and minimum score, and
+/// the best paths between landscapes, played by fading each one into the next.
 struct GeneratePage: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionController
@@ -39,24 +39,24 @@ struct GeneratePage: View {
         VStack(alignment: .leading, spacing: lgs(10)) {
             HStack(spacing: 6) {
                 ForEach(Array(LandscapeGenerator.Kind.allCases.enumerated()), id: \.offset) { i, k in
-                    chip("gen.kind.\(i)", k.title, on: gen.kind == k && !gen.items.isEmpty).lgHelp("Genera combinaciones de este tipo. " + k.help + ".")
+                    chip("gen.kind.\(i)", k.title, on: gen.kind == k && !gen.items.isEmpty).lgHelp("Generates combinations of this kind. " + k.help + ".")
                 }
                 Spacer(minLength: 8)
                 chip("gen.min-", "−")
-                Text("Nota mínima \(gen.minScore)").font(.lg(size: 11).monospacedDigit())
-                    .lgHelp("Solo salen las combinaciones con esta nota o más, de 0 a 100.")
+                Text("Minimum score \(gen.minScore)").font(.lg(size: 11).monospacedDigit())
+                    .lgHelp("Only combinations with this score or higher are shown, from 0 to 100.")
                 chip("gen.min+", "+")
             }
             if gen.items.isEmpty {
-                Text(ui.working ? "Buscando combinaciones…" : "Elige un tipo: LoopGrid combina los clips de la sesión y puntúa lo bien que casan (escala, graves, densidad y tus estrellas).")
+                Text(ui.working ? "Looking for combinations…" : "Choose a kind: LoopGrid combines the session's clips and scores how well they match (scale, lows, density and your stars).")
                     .font(.lg(size: 13)).foregroundColor(Palette.secondary).padding(.vertical, lgs(20))
             } else {
                 HStack(spacing: 5) {
                     KeyHint(.ui("gen.mark-")); KeyHint(.ui("gen.mark+"))
-                    Text("marcar"); KeyHint(.ui("gen.launch")); Text("lanzar"); KeyHint(.ui("gen.save")); Text("guardar en PAISAJES")
+                    Text("mark"); KeyHint(.ui("gen.launch")); Text("launch"); KeyHint(.ui("gen.save")); Text("save to LANDSCAPES")
                     Spacer(minLength: 0)
-                    Text("\(list.count) de \(gen.items.count)").monospacedDigit()
-                        .lgHelp("Cuántas combinaciones llegan a la nota mínima, de todas las generadas.")
+                    Text("\(list.count) of \(gen.items.count)").monospacedDigit()
+                        .lgHelp("How many combinations reach the minimum score, out of all generated.")
                 }
                 .font(.lg(size: 11)).foregroundColor(Palette.secondary)
             }
@@ -65,7 +65,7 @@ struct GeneratePage: View {
                     LazyVStack(alignment: .leading, spacing: 3) {
                         ForEach(list) { item($0) }
                         if list.isEmpty, !gen.items.isEmpty {
-                            Text("Ninguno llega a \(gen.minScore): baja la nota mínima o genera otra vez").font(.lg(size: 12)).foregroundColor(Palette.secondary).padding(8)
+                            Text("None reaches \(gen.minScore): lower the minimum score or generate again").font(.lg(size: 12)).foregroundColor(Palette.secondary).padding(8)
                         }
                     }
                 }
@@ -82,47 +82,47 @@ struct GeneratePage: View {
         let travel = session.scapes.travel
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("Mejores caminos").font(.lg(size: 13, weight: .semibold))
-                    .lgHelp("Recorridos de varios paisajes seguidos, elegidos para que cada paso suene bien.")
-                chip("gen.routes", gen.routes.isEmpty ? "Buscar" : "Buscar otra vez")
-                chip("gen.bars", "\(gen.routeBars) compases por paso")
-                if travel.playing { chip("gen.stop", "Parar", on: true) }
+                Text("Best routes").font(.lg(size: 13, weight: .semibold))
+                    .lgHelp("Runs of several landscapes in a row, chosen so that each step sounds good.")
+                chip("gen.routes", gen.routes.isEmpty ? "Search" : "Search again")
+                chip("gen.bars", "\(gen.routeBars) bars per step")
+                if travel.playing { chip("gen.stop", "Stop", on: true) }
                 Spacer(minLength: 0)
-                Text("entre los generados que se ven y los guardados").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+                Text("among the generated ones in view and the saved ones").font(.lg(size: 11)).foregroundColor(Palette.secondary)
             }
             ForEach(Array(gen.routes.enumerated()), id: \.element.id) { i, r in
                 HStack(spacing: 8) {
-                    chip("gen.route.\(i)", "Tocar").frame(width: lgs(76), alignment: .leading)
-                    Text(r.title).font(.lg(size: 12, weight: .semibold)).frame(width: lgs(56), alignment: .leading)
+                    chip("gen.route.\(i)", "Play").frame(width: lgs(76), alignment: .leading)
+                    Text(r.title).font(.lg(size: 12, weight: .semibold)).frame(width: lgs(76), alignment: .leading)
                     ForEach(Array(r.path.enumerated()), id: \.offset) { j, s in
-                        if j > 0 { Text("→ \(r.scores[j - 1])").font(.lg(size: 11).monospacedDigit()).foregroundColor(Palette.secondary).lgHelp("Nota de este paso, de 0 a 100: lo bien que se pasa de un paisaje al otro.") }
+                        if j > 0 { Text("→ \(r.scores[j - 1])").font(.lg(size: 11).monospacedDigit()).foregroundColor(Palette.secondary).lgHelp("Score of this step, from 0 to 100: how well one landscape leads to the next.") }
                         Dots(scape: s).lgHelp(names(s))
                     }
                     Spacer(minLength: 0)
                 }
             }
             if gen.routes.isEmpty {
-                Text("Una subida, un arco y una bajada de energía, por las transiciones de mejor nota").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+                Text("An energy build, an arc and a breakdown, through the best-scoring transitions").font(.lg(size: 11)).foregroundColor(Palette.secondary)
             }
         }
     }
 
     private func names(_ s: Landscape) -> String {
-        s.parts.enumerated().compactMap { t, p in p.map { "\(session.mix[t].name): \($0.name)" } }.joined(separator: "\n")
+        s.parts.enumerated().compactMap { t, p in p.map { "\(session.mix[t].title): \($0.name)" } }.joined(separator: "\n")
     }
 
     private func item(_ i: LandscapeGenerator.Item) -> some View {
         HStack(spacing: 10) {
             Text("\(i.score)").font(.lg(size: 14, weight: .semibold).monospacedDigit()).frame(width: lgs(30), alignment: .trailing)
-                .lgHelp("Nota de 0 a 100: lo bien que casan estos clips entre sí.")
-            Dots(scape: i.scape).lgHelp("Qué pistas suenan: cada cuadrito es una pista; en gris, callada.")
+                .lgHelp("Score from 0 to 100: how well these clips match each other.")
+            Dots(scape: i.scape).lgHelp("Which tracks play: each little square is a track; gray means silent.")
             VStack(alignment: .leading, spacing: 1) {
                 Text(i.scape.parts.compactMap { $0?.name }.joined(separator: " · ")).font(.lg(size: 12)).lineLimit(1)
                 Text("\(i.kind.title) · \(i.why)").font(.lg(size: 10)).foregroundColor(Palette.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button { gen.launch(i) } label: { Text("Lanzar").barChip() }.buttonStyle(.plain).lgHelp("Lanza a la vez los clips de esta combinación.")
-            Button { gen.save(i) } label: { Text("Guardar").barChip() }.buttonStyle(.plain).lgHelp("Guarda esta combinación en PAISAJES, para volver a ella.")
+            Button { gen.launch(i) } label: { Text("Launch").barChip() }.buttonStyle(.plain).lgHelp("Launches this combination's clips at the same time.")
+            Button { gen.save(i) } label: { Text("Save").barChip() }.buttonStyle(.plain).lgHelp("Saves this combination in LANDSCAPES, to come back to it.")
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 4).fill(ui.marked == i.id ? Palette.clip : Palette.panel))
@@ -144,7 +144,7 @@ struct GeneratePage: View {
         .lgHelp(ControlHelp.text(id))
     }
 
-    /// Qué pistas suenan, con su color de siempre.
+    /// Which tracks are playing, in their usual color.
     struct Dots: View {
         let scape: Landscape
 

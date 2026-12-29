@@ -3,17 +3,17 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-// MARK: - Dos platos (modo Autónomo)
+// MARK: - Two decks (Standalone mode)
 //
-// A la izquierda la parrilla del plato A; deslizando hacia la izquierda (desde la barra A/B, las
-// cabeceras de las pistas o los huecos entre pads), la del B. El resto de la pantalla (barra de
-// arriba, mezclador, PADS, PAISAJES…) es del plato a la vista. Abajo, el crossfader.
+// On the left the grid of deck A; swiping left (from the A/B bar, the track
+// headers or the gaps between pads), that of B. The rest of the screen (top bar,
+// mixer, PADS, LANDSCAPES…) belongs to the visible deck. At the bottom, the crossfader.
 
 extension PadModel {
-    /// El estado de un plato: el de la vista o el otro.
+    /// The state of a deck: the visible one or the other.
     func deckState(_ d: Int) -> RemoteState? { d == decks.visible ? state : otherState }
 
-    /// Pasa a la página `p` (0 = A, 1 = B). Si el B tiene tema, también pasa a manejar el B.
+    /// Go to page `p` (0 = A, 1 = B). If B has a song, it also switches to driving B.
     func showPage(_ p: Int) {
         guard p != page else { return }
         page = p
@@ -40,26 +40,27 @@ extension PadModel {
     func setCrossfader(_ x: Double) { localEngine?.setCrossfader(x) }
     func setCurve(_ c: DeckPair.Curve) { localEngine?.setCurve(c) }
     func setKeyChoice(_ c: DeckPair.KeyChoice) { localEngine?.setKeyChoice(c) }
+    var autoFader: AutoFader? { localEngine?.pair.auto }
 
-    /// Guarda la combinación de los dos platos en el hub (`mashups/<nombre>.json`, _vN si existe).
+    /// Saves the combination of the two decks to the hub (`mashups/<nombre>.json`, _vN if it exists).
     func savePlatos(name: String? = nil) {
         guard let e = localEngine else { return }
-        platosMessage = "Guardando en el hub…"
+        platosMessage = "Saving to the hub…"
         Task { @MainActor in
             do {
                 let n = try await e.savePlatos(name: name)
-                platosMessage = "Guardado en el hub: mashups/\(n).json"
+                platosMessage = "Saved to the hub: mashups/\(n).json"
             } catch {
-                platosMessage = "No se pudo guardar: \(error.localizedDescription)"
+                platosMessage = "Could not save: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Abre un mashup de dos platos a partir de su JSON (`mashups/<nombre>.json` con
-    /// `"kind": "platos"`). Para la lista de MASHUPS de la pantalla de inicio: carga el A y el B
-    /// (sus samples bajan al vuelo), su mezcla, tempo, tonalidad y crossfader, y relanza lo que
-    /// sonaba. Si no hay nada abierto, pasa a Autónomo y abre primero el tema del A.
-    /// Devuelve false si el JSON no es un mashup de platos.
+    /// Opens a two-deck mashup from its JSON (`mashups/<nombre>.json` with
+    /// `"kind": "platos"`). For the MASHUPS list on the start screen: loads A and B
+    /// (their samples download on the fly), their mix, tempo, key and crossfader, and relaunches what
+    /// was playing. If nothing is open, it switches to Standalone and opens A's song first.
+    /// Returns false if the JSON is not a deck mashup.
     @discardableResult
     func openPlatos(json: Data) -> Bool {
         guard PlatosMashup.isPlatos(json), let m = try? JSONDecoder().decode(PlatosMashup.self, from: json) else { return false }
@@ -67,29 +68,29 @@ extension PadModel {
         return true
     }
 
-    /// Para la lista de MASHUPS: lee su JSON de Hub/ (o lo baja del hub si aún no está) y lo abre.
+    /// For the MASHUPS list: reads its JSON from Hub/ (or downloads it from the hub) and opens it.
     static func openPlatos(info: SessionInfo, model: PadModel) {
         let ui = StartUI.shared
         guard let rel = info.hubRel else {
-            ui.notice = "«\(info.name)» es de dos platos pero no se sabe dónde está en el hub."
+            ui.notice = "“\(info.name)” is a two-deck mashup, but its place on the hub is unknown."
             return
         }
         ui.notice = nil
         if let d = try? Data(contentsOf: HubLocal.hubDir.appendingPathComponent(rel)), model.openPlatos(json: d) { return }
         Task { @MainActor in
-            guard let api = HubConfig.api() else { ui.notice = "Falta el token del hub para bajar «\(info.name)»."; return }
+            guard let api = HubConfig.api() else { ui.notice = "The hub token is needed to download “\(info.name)”."; return }
             do {
                 let d = try await api.data(rel)
                 PlatosHub.cache(rel, d)
-                if !model.openPlatos(json: d) { ui.notice = "«\(info.name)» no es un mashup de dos platos válido." }
+                if !model.openPlatos(json: d) { ui.notice = "“\(info.name)” is not a valid two-deck mashup." }
             } catch {
-                ui.notice = "No se pudo bajar «\(info.name)»: \(error.localizedDescription)"
+                ui.notice = "Could not download “\(info.name)”: \(error.localizedDescription)"
             }
         }
     }
 
     func openPlatos(_ m: PlatosMashup) {
-        platosMessage = "Abriendo «\(m.name)»…"
+        platosMessage = "Opening “\(m.name)”…"
         Task { @MainActor in
             if localEngine == nil {
                 if mode != .standalone { mode = .standalone }
@@ -97,21 +98,21 @@ extension PadModel {
                 let end = Date().addingTimeInterval(60)
                 while !connected, Date() < end { try? await Task.sleep(nanoseconds: 100_000_000) }
             }
-            guard let e = localEngine else { platosMessage = "No se pudo abrir: no hay motor"; return }
+            guard let e = localEngine else { platosMessage = "Could not open: there is no engine"; return }
             do {
                 try await e.openPlatos(m)
-                platosMessage = "«\(m.name)»: A «\(m.a.session.name)» · B «\(m.b.session.name)»"
+                platosMessage = "“\(m.name)”: A “\(m.a.session.name)” · B “\(m.b.session.name)”"
             } catch {
-                platosMessage = "No se pudo abrir «\(m.name)»: \(error.localizedDescription)"
+                platosMessage = "Could not open “\(m.name)”: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Lo de dos platos solo existe en Autónomo (el Mac en modo Mando tiene un solo plato).
+    /// The two-deck stuff only exists in Standalone (the Mac in Remote mode has a single deck).
     var decksEnabled: Bool { localEngine != nil && !Device.isPhone }
 }
 
-/// Arriba: «A: <tema>  ·  B: <tema>». Tocar uno pasa a su parrilla; deslizar también.
+/// At the top: “A: <tema>  ·  B: <tema>”. Tapping one goes to its grid; swiping too.
 struct DeckStrip: View {
     @ObservedObject var model: PadModel
 
@@ -120,10 +121,10 @@ struct DeckStrip: View {
         HStack(spacing: 10) {
             deck(0, title: d.titleA, key: d.keyA)
             Text("·").foregroundColor(PadColor.secondary)
-            deck(1, title: d.titleB ?? d.loadingB.map { "abriendo «\($0)»…" } ?? "vacío — desliza para cargar otro tema", key: d.keyB)
+            deck(1, title: d.titleB ?? d.loadingB.map { "opening “\($0)”…" } ?? "empty — swipe to load another song", key: d.keyB)
             Spacer(minLength: 0)
             if d.hasB {
-                Text("\(Int(d.bpm.rounded())) BPM los dos · \(d.keyChoice.title)")
+                Text("\(Int(d.bpm.rounded())) BPM both · \(d.keyChoice.title)")
                     .foregroundColor(PadColor.secondary)
             }
             StripCPU(meters: model.metersModel)
@@ -163,8 +164,8 @@ struct DeckStrip: View {
     }
 }
 
-/// Las dos parrillas una al lado de la otra; se ve la de `model.page`. El dedo que empieza en un
-/// pad toca el pad (como siempre); el que empieza fuera de los pads desliza de parrilla.
+/// The two grids side by side; the one for `model.page` is shown. A finger starting on a
+/// pad plays the pad (as usual); one starting outside the pads swipes between grids.
 struct DeckPager<Page: View>: View {
     @ObservedObject var model: PadModel
     let width: CGFloat
@@ -188,7 +189,7 @@ struct DeckPager<Page: View>: View {
                 .updating($drag) { v, s, _ in
                     guard abs(v.translation.width) > abs(v.translation.height) else { return }
                     var t = v.translation.width
-                    // Tope elástico a los lados.
+                    // Elastic stop at the sides.
                     if (model.page == 0 && t > 0) || (model.page == 1 && t < 0) { t /= 4 }
                     s = t
                 }
@@ -216,7 +217,7 @@ struct DeckPager<Page: View>: View {
     }
 }
 
-/// El plato B vacío: «Cargar tema en B» con la lista de temas y sesiones.
+/// Deck B empty: “Load song in B” with the list of songs and sessions.
 struct LoadDeckPanel: View {
     @ObservedObject var model: PadModel
     @ObservedObject var hub = HubSync.shared
@@ -224,12 +225,12 @@ struct LoadDeckPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Plato B").font(.system(size: 26, weight: .bold))
-                Text("otro tema a la vez que «\(model.decks.titleA)», a su tempo y en su compás")
+                Text("Deck B").font(.system(size: 26, weight: .bold))
+                Text("another song at the same time as “\(model.decks.titleA)”, at its tempo and in its bar")
                     .font(.system(size: 15)).foregroundColor(PadColor.secondary)
                 Spacer()
                 Button { model.showPlatos = true } label: {
-                    Label("Mashups de dos platos…", systemImage: "square.stack.3d.up")
+                    Label("Two-deck mashups…", systemImage: "square.stack.3d.up")
                         .font(.system(size: 15, weight: .semibold))
                         .padding(.horizontal, 12).frame(height: 38)
                         .background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -239,7 +240,7 @@ struct LoadDeckPanel: View {
             if let l = model.decks.loadingB {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Abriendo «\(l)» en el plato B\(model.decks.message.map { " — \($0)" } ?? "")…")
+                    Text("Opening “\(l)” in deck B\(model.decks.message.map { " — \($0)" } ?? "")…")
                 }
                 .font(.system(size: 15))
             } else if let m = model.decks.message {
@@ -250,14 +251,14 @@ struct LoadDeckPanel: View {
                     Button(name) { model.loadInB(name) }
                 }
             } label: {
-                Label("Cargar tema en B", systemImage: "plus.rectangle.on.rectangle")
+                Label("Load song in B", systemImage: "plus.rectangle.on.rectangle")
                     .font(.system(size: 18, weight: .semibold))
                     .padding(.horizontal, 18).frame(height: 48)
                     .background(PadColor.playing).foregroundColor(.black)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
             .accessibilityIdentifier("cargar-B")
-            Text("Temas y sesiones").font(.headline).foregroundColor(PadColor.secondary)
+            Text("Songs and sessions").font(.headline).foregroundColor(PadColor.secondary)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                     ForEach(model.localSessions.filter { $0 != model.decks.titleA }, id: \.self) { name in
@@ -283,10 +284,10 @@ struct LoadDeckPanel: View {
     }
 }
 
-/// Abajo, con un tema en cada plato: crossfader A↔B, curva, tonalidad y la vista Mezcla.
+/// At the bottom, with a song on each deck: A↔B crossfader, curve, key and the Mix view.
 struct CrossfaderBar: View {
     @ObservedObject var model: PadModel
-    /// Dentro de la vista Mezcla no hace falta el botón para abrirla.
+    /// Inside the Mix view the button to open it isn't needed.
     var mixButton = true
 
     var body: some View {
@@ -302,14 +303,15 @@ struct CrossfaderBar: View {
                         if c == d.curve { Label(curveTitle(c), systemImage: "checkmark") } else { Text(curveTitle(c)) }
                     }
                 }
-            } label: { chip("Curva: \(d.curve.title)") }
+            } label: { chip("Curve: \(d.curve.title)") }
             KeyChoiceMenu(model: model) { chip("\($0)") }
+            AutoFaderMenu(model: model) { chip(d.autoOn ? "Auto: \(d.autoMode.title)" : "Auto: off", icon: "arrow.left.arrow.right", on: d.autoOn) }
             if mixButton {
-                Button { model.showDeckMix = true } label: { chip("Mezcla A·B", icon: "slider.vertical.3") }
+                Button { model.showDeckMix = true } label: { chip("Mix A·B", icon: "slider.vertical.3") }
                     .accessibilityIdentifier("mezcla")
             }
             Spacer(minLength: 0)
-            if let m = model.platosMessage {
+            if let m = d.autoOn ? d.autoWhy : model.platosMessage {
                 Text(m).font(.system(size: 12)).foregroundColor(PadColor.secondary).lineLimit(1)
             }
         }
@@ -317,21 +319,52 @@ struct CrossfaderBar: View {
     }
 
     private func curveTitle(_ c: DeckPair.Curve) -> String {
-        c == .power ? "Suave (potencia constante, −3 dB en el centro)" : "Corte (los dos enteros hasta el borde)"
+        c == .power ? "Soft (constant power, −3 dB in the center)" : "Cut (both at full level up to the edge)"
     }
 
-    private func chip(_ t: String, icon: String? = nil) -> some View {
+    private func chip(_ t: String, icon: String? = nil, on: Bool = false) -> some View {
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon) }
             Text(t)
         }
         .font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
         .padding(.horizontal, 10).frame(height: 32)
-        .background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 6))
+        .background(on ? PadColor.queued : PadColor.panel).foregroundColor(on ? .black : PadColor.text)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
-/// «Tono de A / de B / intermedio», con la tonalidad que sale en cada caso.
+/// The automatic crossfader: on or off, how it moves and every how many bars.
+struct AutoFaderMenu<Label: View>: View {
+    @ObservedObject var model: PadModel
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        let d = model.decks
+        Menu {
+            Toggle("Automatic crossfader", isOn: Binding(get: { d.autoOn }, set: { model.autoFader?.setOn($0) }))
+            Section("How it moves") {
+                ForEach(AutoFader.Mode.allCases, id: \.self) { m in
+                    Button { model.autoFader?.setMode(m) } label: {
+                        if m == d.autoMode { SwiftUI.Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
+                        Text(m.help)
+                    }
+                }
+            }
+            Section("Decides every") {
+                ForEach(AutoFader.barChoices, id: \.self) { b in
+                    Button { model.autoFader?.setBars(b) } label: {
+                        let t = b == 1 ? "1 bar" : "\(b) bars"
+                        if b == d.autoBars { SwiftUI.Label(t, systemImage: "checkmark") } else { Text(t) }
+                    }
+                }
+            }
+        } label: { label() }
+        .accessibilityIdentifier("crossfader-solo")
+    }
+}
+
+/// “Key of A / of B / in between”, with the resulting key in each case.
 struct KeyChoiceMenu<Label: View>: View {
     @ObservedObject var model: PadModel
     @ViewBuilder let label: (String) -> Label
@@ -345,20 +378,20 @@ struct KeyChoiceMenu<Label: View>: View {
                     if c == d.keyChoice { SwiftUI.Label(t, systemImage: "checkmark") } else { Text(t) }
                 }
             }
-        } label: { label("Tono: \(d.keyChoice.title.replacingOccurrences(of: "Tono de ", with: "")) (\(d.keyA))") }
+        } label: { label("Key: \(d.keyChoice.title.replacingOccurrences(of: "Key of ", with: "")) (\(d.keyA))") }
     }
 
     private func detail(_ c: DeckPair.KeyChoice) -> String {
         let d = model.decks
         switch c {
-        case .a: return " (\(d.homeKeyA): el B se transpone)"
-        case .b: return d.homeKeyB.map { " (\($0): el A se transpone)" } ?? ""
-        case .middle: return " (los dos se mueven hacia el otro)"
+        case .a: return " (\(d.homeKeyA): B is transposed)"
+        case .b: return d.homeKeyB.map { " (\($0): A is transposed)" } ?? ""
+        case .middle: return " (both move toward each other)"
         }
     }
 }
 
-/// Crossfader horizontal: arrastrar mueve, doble toque lo deja en el centro (con imán en el centro).
+/// Horizontal crossfader: drag moves it, double tap leaves it centered (with a center magnet).
 struct Crossfader: View {
     let value: Double
     let change: (Double) -> Void
@@ -394,8 +427,8 @@ struct Crossfader: View {
     }
 }
 
-/// Vista «Mezcla»: los dos mezcladores pequeños (volumen, mute y solo de cada pista de A y B) y
-/// el crossfader. Para, por ejemplo, quitar la voz del A y dejar la del B.
+/// “Mix” view: the two small mixers (volume, mute and solo of each track of A and B) and
+/// the crossfader. For example, to remove A's vocals and keep B's.
 struct DeckMixView: View {
     @ObservedObject var model: PadModel
     @Environment(\.dismiss) private var dismiss
@@ -404,9 +437,9 @@ struct DeckMixView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Mezcla de los dos platos").font(.system(size: 24, weight: .bold))
+                Text("Mix of the two decks").font(.system(size: 24, weight: .bold))
                 Spacer()
-                Button("Cerrar") { model.showDeckMix = false; dismiss() }.font(.system(size: 18, weight: .semibold))
+                Button("Close") { model.showDeckMix = false; dismiss() }.font(.system(size: 18, weight: .semibold))
             }
             deckRow(0)
             deckRow(1)
@@ -422,14 +455,14 @@ struct DeckMixView: View {
     }
 
     @ViewBuilder private func deckRow(_ d: Int) -> some View {
-        let title = d == 0 ? model.decks.titleA : model.decks.titleB ?? "vacío"
+        let title = d == 0 ? model.decks.titleA : model.decks.titleB ?? "empty"
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(d == 0 ? "A" : "B").font(.system(size: 18, weight: .heavy))
                     .frame(width: 30, height: 30).background(Color.lgShade(0.3)).clipShape(RoundedRectangle(cornerRadius: 6))
                 Text(title).font(.system(size: 17, weight: .semibold))
                 if let st = model.deckState(d) {
-                    Text("\(st.playing ? "suena" : "parado") · \(st.tracks.filter { $0.playingSlot != nil }.count) pistas con clip")
+                    Text("\(st.playing ? "playing" : "stopped") · \(st.tracks.filter { $0.playingSlot != nil }.count) tracks with a clip")
                         .font(.system(size: 13)).foregroundColor(PadColor.secondary)
                 }
             }
@@ -439,7 +472,7 @@ struct DeckMixView: View {
                 }
                 .frame(height: 230)
             } else {
-                Text("Sin tema en el plato B: desliza la parrilla a la izquierda y carga uno.")
+                Text("No song in deck B: swipe the grid to the left and load one.")
                     .foregroundColor(PadColor.secondary).frame(height: 60)
             }
         }
@@ -466,7 +499,7 @@ struct DeckMixView: View {
     }
 }
 
-/// Menú de la sesión: lo de los dos platos.
+/// Session menu: the two-deck entries and the headphones.
 struct DeckMenuItems: View {
     @ObservedObject var model: PadModel
 
@@ -474,18 +507,22 @@ struct DeckMenuItems: View {
         if model.decksEnabled {
             Divider()
             if model.decks.hasB {
-                Button("Guardar mashup de dos platos en el hub") { model.savePlatos() }
-                Button("Mezcla de los dos platos…") { model.showDeckMix = true }
-                Button("Quitar el tema del plato B", role: .destructive) { model.removeB() }
+                Button("Save two-deck mashup to the hub") { model.savePlatos() }
+                Button("Mix of the two decks…") { model.showDeckMix = true }
+                Button("Remove the song from deck B", role: .destructive) { model.removeB() }
             } else {
-                Button("Cargar otro tema en el plato B…") { model.showPage(1) }
+                Button("Load another song in deck B…") { model.showPage(1) }
             }
-            Button("Mashups de dos platos…") { model.showPlatos = true }
+            Button("Two-deck mashups…") { model.showPlatos = true }
+        }
+        // An older Mac has no headphones to offer.
+        if model.deckState(0)?.phones != nil {
+            Button(PhonesSheet.menuTitle(model), systemImage: "headphones") { model.showPhones = true }
         }
     }
 }
 
-/// Hoja de los mashups de dos platos: guardar el de ahora y abrir uno del hub.
+/// Sheet for two-deck mashups: save the current one and open one from the hub.
 struct PlatosSheet: View {
     @ObservedObject var model: PadModel
     @Environment(\.dismiss) private var dismiss
@@ -499,21 +536,21 @@ struct PlatosSheet: View {
             Form {
                 Section {
                     if model.decks.hasB {
-                        TextField("Nombre", text: $name)
-                        Button("Guardar en el hub") {
+                        TextField("Name", text: $name)
+                        Button("Save to the hub") {
                             model.savePlatos(name: name.isEmpty ? nil : name)
                             dismiss()
                         }
                     } else {
-                        Text("Carga un tema en el plato B para guardar la combinación.").foregroundColor(.secondary)
+                        Text("Load a song in deck B to save the combination.").foregroundColor(.secondary)
                     }
-                } header: { Text("Guardar «A + B»") } footer: {
-                    Text("Se guarda en el hub (mashups/<nombre>.json): los dos temas, el tempo, la tonalidad, el crossfader, la mezcla de cada plato y lo que suena. Nunca pisa: si el nombre existe, sale _v2, _v3…")
+                } header: { Text("Save “A + B”") } footer: {
+                    Text("It is saved on the hub (mashups/<name>.json): both songs, the tempo, the key, the crossfader, the mix of each deck and what is playing. It never overwrites: if the name exists, you get _v2, _v3…")
                 }
                 Section {
                     if loading { ProgressView() }
                     if let error { Text(error).foregroundColor(.orange) }
-                    if !loading && list.isEmpty && error == nil { Text("Todavía no hay ninguno en el hub.").foregroundColor(.secondary) }
+                    if !loading && list.isEmpty && error == nil { Text("There are none on the hub yet.").foregroundColor(.secondary) }
                     ForEach(list) { item in
                         Button {
                             model.openPlatos(item.mashup)
@@ -526,25 +563,25 @@ struct PlatosSheet: View {
                             }
                         }
                     }
-                } header: { Text("En el hub") }
+                } header: { Text("On the hub") }
             }
-            .navigationTitle("Mashups de dos platos")
+            .navigationTitle("Two-deck mashups")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
         .task { await reload() }
         .onAppear { if name.isEmpty, let b = model.decks.titleB { name = "\(model.decks.titleA) + \(b)" } }
     }
 
     private func reload() async {
-        guard let api = HubConfig.api() else { error = "Falta el token del hub."; return }
+        guard let api = HubConfig.api() else { error = "The hub token is missing."; return }
         loading = true
         defer { loading = false }
         do { list = try await PlatosHub.list(api: api); error = nil } catch { self.error = error.localizedDescription }
     }
 }
 
-/// Hojas de los dos platos: van una vez en la pantalla principal.
+/// Sheets for the two decks: they go once on the main screen.
 struct DeckSheets: ViewModifier {
     @ObservedObject var model: PadModel
 
@@ -552,5 +589,6 @@ struct DeckSheets: ViewModifier {
         content
             .fullScreenCover(isPresented: $model.showDeckMix) { DeckMixView(model: model) }
             .sheet(isPresented: $model.showPlatos) { PlatosSheet(model: model) }
+            .sheet(isPresented: $model.showPhones) { PhonesSheet(model: model) }
     }
 }

@@ -1,16 +1,16 @@
 import LoopGridRemote
 import SwiftUI
 
-// MARK: - Datos
+// MARK: - Data
 
-/// Un nodo de la red (en PAISAJES, un paisaje).
+/// A node of the net (in LANDSCAPES, a landscape).
 public struct GraphNode: Identifiable, Equatable, Sendable {
     public var id: Int
-    /// Orden de aparición (0 el primero): da el color, de azul a rojo.
+    /// Order of appearance (0 the first): gives the colour, from blue to red.
     public var order: Int
-    /// Texto corto para cuando el nodo se ve como un punto («12»).
+    /// Short text for when the node is seen as a dot (“12”).
     public var label: String
-    /// El que suena (o está lanzado): lleva un aro verde.
+    /// The one playing (or launched): has a green ring.
     public var current: Bool
 
     public init(id: Int, order: Int, label: String, current: Bool = false) {
@@ -21,7 +21,7 @@ public struct GraphNode: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Una arista sin sentido: entre `a` y `b`, con su nota 0-100. Llena si se vivió; a rayas si es posible.
+/// An undirected edge: between `a` and `b`, with its score 0-100. Solid if lived; dashed if possible.
 public struct GraphEdge: Identifiable, Equatable, Sendable {
     public var a: Int
     public var b: Int
@@ -37,15 +37,15 @@ public struct GraphEdge: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Cómo se ve un nodo ahora mismo: lo recibe quien lo pinta.
+/// How a node looks right now: received by whoever draws it.
 public struct GraphNodeLook {
-    /// Ancho en pantalla (el alto, en proporción): crece con el zoom.
+    /// On-screen width (height, in proportion): grows with the zoom.
     public var width: CGFloat
     public var color: Color
 }
 
 enum GraphColors {
-    /// Color de orden (azul el primero, rojo el último): más vivo en oscuro, más hondo en claro.
+    /// Order colour (first one blue, last one red): brighter in dark mode, deeper in light.
     static func order(_ order: Int, of count: Int, dark: Bool) -> Color {
         let h = GraphLayout.spectrumHue(order: order, count: count)
         return dark ? Color(hue: h, saturation: 0.72, brightness: 0.97) : Color(hue: h, saturation: 0.92, brightness: 0.74)
@@ -57,7 +57,7 @@ enum GraphColors {
     }
 }
 
-/// Lo ya calculado, para no repetirlo al volver a la página (solo se toca desde el hilo principal).
+/// What is already computed, so as not to repeat it on returning to the page (main thread only).
 enum GraphLayoutCache {
     nonisolated(unsafe) static var map: [String: [Int: CGPoint]] = [:]
     static func put(_ key: String, _ value: [Int: CGPoint]) {
@@ -66,28 +66,28 @@ enum GraphLayoutCache {
     }
 }
 
-// MARK: - La vista
+// MARK: - The view
 
-/// Red por fuerzas, como el grafo de Obsidian: zoom con dos dedos (o los botones), arrastre para
-/// moverse, doble toque en el fondo para verlo todo. Tocar un nodo lo enfoca: solo él y sus vecinos
-/// quedan encendidos, con la nota en cada línea; tocar el fondo lo suelta. Los nodos no se pisan
-/// (la disposición los separa). De cerca, cada nodo es su miniatura; de lejos, un punto con su
-/// número. Las líneas van en un `Canvas`; la disposición se calcula fuera del hilo principal.
+/// Force-directed net, like Obsidian's graph: two-finger zoom (or the buttons), drag to
+/// move around, double tap on the background to see it all. Tapping a node focuses it: only it and its neighbours
+/// stay lit, with the score on each line; tapping the background releases it. Nodes don't overlap
+/// (the layout keeps them apart). Up close, each node is its thumbnail; from afar, a dot with its
+/// number. The lines go in a `Canvas`; the layout is computed off the main thread.
 public struct NetworkGraphView<Content: View, Menu: View>: View {
     let nodes: [GraphNode]
     let edges: [GraphEdge]
-    /// Tamaño del nodo con zoom 1.
+    /// Node size at zoom 1.
     let nodeSize: CGSize
-    /// Total de nodos para el color de orden.
+    /// Total nodes for the order colour.
     let orderCount: Int
     let font: CGFloat
     @Binding var focus: Int?
     let content: (GraphNode, GraphNodeLook) -> Content
-    /// Lo de mantener pulsado un nodo.
+    /// What holding a node does.
     let menu: (GraphNode) -> Menu
-    /// Tocar un nodo: lo enfoca y, si hay, hace esto (en PAISAJES, lanzarlo).
+    /// Tapping a node: focuses it and, if set, does this (in LANDSCAPES, launch it).
     let onSelect: ((Int) -> Void)?
-    /// Lo que dice el globo de ayuda de un nodo y de una línea (Mac).
+    /// What the help bubble of a node and of a line says (Mac).
     let nodeHelp: (GraphNode) -> LGHelpText?
     let edgeHelp: (GraphEdge) -> LGHelpText?
 
@@ -119,9 +119,9 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
     }
 
     private var dark: Bool { scheme == .dark }
-    /// De lejos, los nodos son puntos.
+    /// From afar, nodes are dots.
     private var dots: Bool { nodeSize.width * scale < 60 }
-    /// Diámetro del punto: cabe en el hueco del nodo (así tampoco se pisan), entre 8 y 30.
+    /// Dot diameter: fits in the node's space (so they don't overlap either), between 8 and 30.
     private var dotSize: CGFloat { max(8, min(30, nodeSize.height * scale * 0.95)) }
 
     private var layoutKey: String {
@@ -152,7 +152,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                     .contentShape(Rectangle())
                     .gesture(tapGestures)
                     .lgHelpAt { p in
-                        edge(at: p).flatMap(edgeHelp) ?? LGHelpText("El mapa. Arrastra para moverte, pellizca con dos dedos para acercarte y haz doble clic en el fondo para verlo todo.")
+                        edge(at: p).flatMap(edgeHelp) ?? LGHelpText("The map. Drag to move around, pinch with two fingers to zoom in and double-click the background to see everything.")
                     }
                 nodeLayer(size: geo.size)
                 if computing && world.isEmpty {
@@ -160,12 +160,12 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                 }
             }
             .contentShape(Rectangle())
-            // Arrastrar o pellizcar en cualquier sitio (también encima de un nodo) mueve la red.
+            // Dragging or pinching anywhere (also on a node) moves the net.
             .simultaneousGesture(panGesture.simultaneously(with: zoomGesture))
             .clipped()
             .overlay(alignment: .bottomLeading) { legend.padding(8) }
             .overlay(alignment: .topTrailing) {
-                // Debajo de los botones, sus teclas en el Mac (alejar, acercar, verlo todo).
+                // Under the buttons, their keys on the Mac (zoom out, zoom in, see all).
                 VStack(alignment: .trailing, spacing: 3) {
                     zoomButtons
                     HStack(spacing: 2) { LGKeyHint("scapes.zoomOut"); LGKeyHint("scapes.zoomIn"); LGKeyHint("scapes.all") }
@@ -179,7 +179,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
             }
             .task(id: layoutKey) { await relayout() }
             .onChange(of: focus) { _, _ in withAnimation(.easeInOut(duration: 0.3)) { fit() } }
-            // El teclado del Mac: acercar, alejar y verlo todo (`LGKeys.commands`).
+            // The Mac keyboard: zoom in, zoom out and see all (`LGKeys.commands`).
             .onReceive(LGKeys.shared.commands) { c in
                 let mid = CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)
                 switch c {
@@ -192,7 +192,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         }
     }
 
-    // MARK: - Disposición
+    // MARK: - Layout
 
     private func relayout() async {
         let key = layoutKey
@@ -227,7 +227,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         }
     }
 
-    /// Todo a la vista; con un foco, solo él y sus vecinos (de cerca, sin pasar de tamaño real).
+    /// Everything in view; with a focus, only it and its neighbours (up close, not past actual size).
     private func fit() {
         let ids = neighbours
         let pts = ids.map { $0.compactMap { world[$0] } } ?? Array(world.values)
@@ -237,7 +237,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         let minY = ys.min()! - nodeSize.height * 0.6, maxY = ys.max()! + nodeSize.height * 0.6
         let s = min(viewSize.width / max(1, maxX - minX), viewSize.height / max(1, maxY - minY))
         scale = max(0.03, min(ids == nil ? 1.6 : 1, s))
-        // Con foco: ese paisaje en el centro del mapa (los vecinos alrededor, a la escala que quepan).
+        // With focus: that landscape in the centre of the map (neighbours around, at whatever scale fits).
         let c = focus.flatMap { world[$0] } ?? CGPoint(x: (minX + maxX) / 2, y: (minY + maxY) / 2)
         if focus != nil, let p = focus.flatMap({ world[$0] }) {
             let half = max(abs(p.x - minX), abs(maxX - p.x)) * 2, halfY = max(abs(p.y - minY), abs(maxY - p.y)) * 2
@@ -253,7 +253,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         scale = s
     }
 
-    // MARK: - Gestos
+    // MARK: - Gestures
 
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 4)
@@ -288,9 +288,9 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
             .exclusively(before: TapGesture().onEnded { if focus != nil { focus = nil } })
     }
 
-    // MARK: - Líneas
+    // MARK: - Lines
 
-    /// Radio que tapa el nodo en pantalla (para que la línea empiece en su borde).
+    /// Radius the node covers on screen (so the line starts at its edge).
     private var nodeRadius: CGFloat { dots ? dotSize / 2 + 1 : min(nodeSize.width, nodeSize.height) * scale * 0.5 }
 
     private func drawEdges(_ ctx: inout GraphicsContext, size: CGSize) {
@@ -299,7 +299,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         let order = orderOf
         let lineScale = max(0.6, min(1.6, scale.squareRoot()))
         var labels: [(CGPoint, GraphEdge)] = []
-        // Primero las apagadas, encima las del foco.
+        // First the dimmed ones, the focus ones on top.
         let sorted = edges.sorted { e1, e2 in
             let i1 = focus.map { e1.a == $0 || e1.b == $0 } ?? false, i2 = focus.map { e2.a == $0 || e2.b == $0 } ?? false
             return i1 != i2 ? !i1 : e1.score < e2.score
@@ -325,7 +325,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                          style: StrokeStyle(lineWidth: width, lineCap: .round, dash: e.solid ? [] : [6 * lineScale, 5 * lineScale]))
             if incident || (near == nil && scale >= 0.7) { labels.append((CGPoint(x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2), e)) }
         }
-        // Las notas encima.
+        // The scores on top.
         for (p, e) in labels {
             let text = "\(e.score)"
             let w = font * 0.62 * CGFloat(text.count) + 10, h = font * 1.25
@@ -338,7 +338,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         }
     }
 
-    /// La línea que pasa por ese punto (o la nota que lleva encima), si se ve.
+    /// The line passing through that point (or the score it carries), if visible.
     private func edge(at p: CGPoint) -> GraphEdge? {
         var best: (GraphEdge, CGFloat)?
         for e in edges {
@@ -354,14 +354,14 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         return best?.0
     }
 
-    // MARK: - Nodos
+    // MARK: - Nodes
 
     @ViewBuilder private func nodeLayer(size: CGSize) -> some View {
         let near = neighbours
         let order = orderOf
         let view = CGRect(origin: .zero, size: size).insetBy(dx: -nodeSize.width * scale, dy: -nodeSize.height * scale)
         let w = nodeSize.width * scale
-        // Los del foco, encima.
+        // The focus ones, on top.
         let list = near.map { n in nodes.filter { !n.contains($0.id) } + nodes.filter { n.contains($0.id) } } ?? nodes
         ForEach(list) { n in
             if let wp = world[n.id] {
@@ -410,21 +410,21 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
         }
     }
 
-    // MARK: - Leyenda y zoom
+    // MARK: - Legend and zoom
 
     private var legend: some View {
         HStack(spacing: 6) {
-            Text("1.º").font(.lg(size: font - 3, weight: .semibold))
-                .lgHelp("Azul: el primero que sonó.")
+            Text("1st").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Blue: the first one that played.")
             LinearGradient(colors: (0..<7).map { GraphColors.order($0, of: 7, dark: dark) }, startPoint: .leading, endPoint: .trailing)
                 .frame(width: 80, height: 8).clipShape(Capsule())
-                .lgHelp("El color de cada marco dice cuándo salió: del azul, el primero, al rojo, el último.")
-            Text("último").font(.lg(size: font - 3, weight: .semibold))
-                .lgHelp("Rojo: el último que salió.")
-            Text("· grosor = nota").font(.lg(size: font - 3, weight: .semibold))
-                .lgHelp("Cuanto más gruesa es la línea, mejor suena el paso de un paisaje al otro.")
-            Text("· llena = vivida").font(.lg(size: font - 3, weight: .semibold))
-                .lgHelp("Línea llena: ya has pasado de uno a otro. Línea a rayas: aún no, pero encajarían.")
+                .lgHelp("The color of each frame says when it played: from blue, the first, to red, the last.")
+            Text("last").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Red: the last one that played.")
+            Text("· thickness = score").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("The thicker the line, the better it sounds to go from one landscape to the other.")
+            Text("· solid = played").font(.lg(size: font - 3, weight: .semibold))
+                .lgHelp("Solid line: you have already gone from one to the other. Dashed line: not yet, but they would fit.")
         }
         .foregroundColor(PadsColor.secondary)
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -440,14 +440,14 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .lgHelp(f < 1 ? "Aleja el mapa." : "Acerca el mapa.")
+                .lgHelp(f < 1 ? "Zooms the map out." : "Zooms the map in.")
             }
             Button { if focus != nil { focus = nil } else { withAnimation(.easeOut(duration: 0.25)) { fit() } } } label: {
                 Image(systemName: "arrow.up.left.and.down.right.magnifyingglass").font(.lgIcon(size: font, weight: .semibold))
                     .frame(width: font * 2.4, height: font * 2.2).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .lgHelp("Verlo todo (o doble toque en el fondo)")
+            .lgHelp("See everything (or double tap the background)")
         }
         .foregroundColor(PadsColor.text)
         .padding(2)
@@ -457,7 +457,7 @@ public struct NetworkGraphView<Content: View, Menu: View>: View {
 }
 
 
-/// Borde que parpadea: el paisaje que está sonando.
+/// Blinking border: the landscape that is playing.
 struct BlinkRing: View {
     let circle: Bool
     @State private var on = false

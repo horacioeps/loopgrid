@@ -1,10 +1,10 @@
 import Foundation
 import LoopGridCore
 
-/// Subcomandos de depuración. Todo sale por stdout en texto legible y, además,
-/// en JSON dentro de la carpeta de salida, para comparar entre ejecuciones.
+/// Debug subcommands. Everything goes to stdout as readable text and also
+/// as JSON inside the output folder, to compare between runs.
 enum CLI {
-    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "search", "search-test", "column-map", "dupes", "dupes-test", "prepare-scapes", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "phones-test", "keys-test", "help-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
+    static let commands = ["selftest", "analyze", "corpus", "render", "warp", "check", "library", "play-session", "session-diff", "export-als", "serve", "remote-test", "ui-snapshot", "lcxl3-test", "fx-test", "drums-test", "impro", "index", "similar", "similar-test", "clone-test", "search", "search-test", "column-map", "dupes", "dupes-test", "prepare-scapes", "scapes-test", "morph-test", "play-test", "voice-test", "share-link", "mcp", "beat-test", "fp", "fp-test", "decks-test", "phones-test", "keys-test", "help-test", "lag-test", "link-test", "link-pad", "tablet-test", "tablet-serve", "help"]
 
     static var cacheDir: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/LoopGrid", isDirectory: true)
@@ -47,7 +47,7 @@ enum CLI {
             print("\(c.pass ? "PASS" : "FAIL")  \(c.name)  \(v)\(c.limit.map { "  [\($0)]" } ?? "")  — \(c.detail)")
         }
         let failed = checks.filter { !$0.pass }.count
-        print("\n\(checks.count - failed)/\(checks.count) comprobaciones bien\(failed > 0 ? ", \(failed) FALLAN" : "")")
+        print("\n\(checks.count - failed)/\(checks.count) checks passed\(failed > 0 ? ", \(failed) FAILED" : "")")
     }
 
     static func stamp() -> String {
@@ -63,7 +63,7 @@ enum CLI {
         Trace.shared.echoToStderr = rest.contains("--verbose")
         trace("app", "cli", ["args": args])
         defer { Trace.shared.flush() }
-        // Variantes del detector de tonalidad, para comparar contra el corpus.
+        // Variants of the key detector, to compare against the corpus.
         if let v = option(rest, "--fifth").flatMap(Double.init) { KeyDetector.defaultParams.fifthWeight = v }
         if let v = option(rest, "--third").flatMap(Double.init) { KeyDetector.defaultParams.thirdWeight = v }
         if let v = option(rest, "--fmin").flatMap(Double.init) { KeyDetector.defaultParams.fMin = v }
@@ -77,7 +77,7 @@ enum CLI {
                 let checks = try SelfTest.run(outDir: out)
                 write(checks, to: out.appendingPathComponent("report.json"))
                 printChecks(checks)
-                print("salida: \(out.path)\ntrazas: \(Trace.shared.fileURL?.path ?? "-")")
+                print("output: \(out.path)\ntraces: \(Trace.shared.fileURL?.path ?? "-")")
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "analyze":
@@ -113,16 +113,16 @@ enum CLI {
                 rows.sort { $0.file < $1.file }
                 if rest.contains("--show-wrong") {
                     for r in rows where r.tempoResult != "exact" && r.tempoResult != "n/a" {
-                        print("TEMPO \(r.tempoResult)  esperado \(r.truth.bpm ?? 0)  sale \(String(format: "%.2f", r.bpm ?? 0)) (libre \(String(format: "%.2f", r.freeBpm ?? 0)), \(r.method ?? ""), \(r.beats ?? 0) t, \(String(format: "%.2f", r.duration)) s)  \((r.file as NSString).lastPathComponent)")
+                        print("TEMPO \(r.tempoResult)  expected \(r.truth.bpm ?? 0)  got \(String(format: "%.2f", r.bpm ?? 0)) (free \(String(format: "%.2f", r.freeBpm ?? 0)), \(r.method ?? ""), \(r.beats ?? 0) t, \(String(format: "%.2f", r.duration)) s)  \((r.file as NSString).lastPathComponent)")
                     }
                     for r in rows where ["wrong", "fifth", "parallel"].contains(r.keyResult) {
-                        print("KEY \(r.keyResult)  esperado \(r.truth.tonic.map { NoteName.pitchClass($0) } ?? "?")\(r.truth.mode == .minor ? "m" : r.truth.mode == .major ? "" : "?")  sale \(r.key ?? "-") (\(r.keyConfidence ?? ""))  \((r.file as NSString).lastPathComponent)")
+                        print("KEY \(r.keyResult)  expected \(r.truth.tonic.map { NoteName.pitchClass($0) } ?? "?")\(r.truth.mode == .minor ? "m" : r.truth.mode == .major ? "" : "?")  got \(r.key ?? "-") (\(r.keyConfidence ?? ""))  \((r.file as NSString).lastPathComponent)")
                     }
                 }
                 let summary = Corpus.summary(rows)
                 let data = try JSONSerialization.data(withJSONObject: summary, options: [.prettyPrinted, .sortedKeys])
                 print(String(data: data, encoding: .utf8)!)
-                print("detalle: \(outURL.path)")
+                print("detail: \(outURL.path)")
                 return 0
 
             case "render":
@@ -133,8 +133,8 @@ enum CLI {
                 let report = try ScenarioRunner.runOffline(sc, outDir: out, dumpClips: rest.contains("--dump-clips"))
                 write(report, to: out.appendingPathComponent("report.json"))
                 printChecks(report.checks)
-                print("render: \(String(format: "%.0f", report.renderMs)) ms para \(sc.seconds) s de audio")
-                print("wav: \(report.wav ?? "-")\nsalida: \(out.path)\ntrazas: \(Trace.shared.fileURL?.path ?? "-")")
+                print("render: \(String(format: "%.0f", report.renderMs)) ms for \(sc.seconds) s of audio")
+                print("wav: \(report.wav ?? "-")\noutput: \(out.path)\ntraces: \(Trace.shared.fileURL?.path ?? "-")")
                 return report.pass ? 0 : 1
 
             case "warp":
@@ -166,8 +166,8 @@ enum CLI {
                     let n = file.frames
                     let first = Checks.gridOffsetMs(file, bpm: bpm, range: 0..<(n / 2))
                     let second = Checks.gridOffsetMs(file, bpm: bpm, range: (n / 2)..<n)
-                    checks.append(CheckResult("deriva entre mitades", pass: abs(second - first) < 3, value: second - first,
-                                              limit: "< 3 ms", "rejilla: primera mitad \(String(format: "%.1f", first)) ms, segunda \(String(format: "%.1f", second)) ms"))
+                    checks.append(CheckResult("drift between halves", pass: abs(second - first) < 3, value: second - first,
+                                              limit: "< 3 ms", "grid: first half \(String(format: "%.1f", first)) ms, second \(String(format: "%.1f", second)) ms"))
                 }
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
@@ -175,7 +175,7 @@ enum CLI {
             case "library":
                 let dirs = positional(rest).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
                 let files = Corpus.files(in: dirs).filter { LibraryPicker.category(for: $0) != nil }
-                print("\(files.count) ficheros con categoría; analizando…")
+                print("\(files.count) files with a category; analyzing…")
                 var cands: [LibraryPicker.Candidate] = []
                 let lock = NSLock()
                 DispatchQueue.concurrentPerform(iterations: files.count) { i in
@@ -189,10 +189,10 @@ enum CLI {
                 let pick = LibraryPicker.pick(cands, bpm: option(rest, "--bpm").flatMap(Double.init),
                                               key: option(rest, "--key").flatMap(MusicalKey.parse))
                 write(pick, to: out.appendingPathComponent("eleccion.json"))
-                print("\(cands.count) loops cuadrados. Proyecto: \(pick.bpm) BPM, \(pick.key)")
+                print("\(cands.count) square loops. Project: \(pick.bpm) BPM, \(pick.key)")
                 for (i, col) in pick.columns.enumerated() {
                     let cat = LibraryPicker.Category(rawValue: i)!
-                    print("\n[\(i + 1)] \(cat.title) — \(pick.counts[cat.title] ?? 0) candidatos")
+                    print("\n[\(i + 1)] \(cat.title) — \(pick.counts[cat.title] ?? 0) candidates")
                     for c in col {
                         print(String(format: "  %5.2f  %6.2f bpm %2d t  %@  — %@", c.score, c.bpm, c.beats,
                                      (c.path as NSString).lastPathComponent, c.notes.joined(separator: ", ")))
@@ -201,11 +201,11 @@ enum CLI {
                 let session = LibraryPicker.sessionFile(pick)
                 let sessionURL = option(rest, "--session").map { URL(fileURLWithPath: $0) } ?? out.appendingPathComponent("sesion.json")
                 write(session, to: sessionURL)
-                print("\nsesión: \(sessionURL.path)")
+                print("\nsession: \(sessionURL.path)")
                 return 0
 
             case "play-session":
-                // Recorre las escenas de una sesión guardada en diferido y comprueba cada clip y la mezcla.
+                // Goes through a saved session's scenes offline and checks each clip and the mix.
                 guard let path = positional(rest).first else { throw usage }
                 let file = try JSONDecoder().decode(SessionController.File.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
                 let sc = Scenario.walkthrough(of: file, secondsPerScene: Double(option(rest, "--seconds") ?? "8") ?? 8)
@@ -217,7 +217,7 @@ enum CLI {
                 return report.pass ? 0 : 1
 
             case "impro":
-                // Auto impro en diferido: un .m4a largo para escuchar, con informe.
+                // Auto improv offline: a long .m4a to listen to, with a report.
                 guard let path = positional(rest).first else { throw usage }
                 let url = URL(fileURLWithPath: path)
                 let file = try JSONDecoder().decode(SessionController.File.self, from: Data(contentsOf: url))
@@ -227,11 +227,11 @@ enum CLI {
                 let dir = option(rest, "--out").map { URL(fileURLWithPath: $0) }
                     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Impro")
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                // Nunca se pisa una anterior: _vN.
+                // A previous one is never overwritten: _vN.
                 let base = "\(name) · semilla \(seed)"
                 let v = (1...999).first { !FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(base)_v\($0).m4a").path) } ?? 999
                 let audio = dir.appendingPathComponent("\(base)_v\(v).m4a")
-                // --aprendido: con las estrellas guardadas (o las de un fichero); --sin-graves: sin la regla de graves.
+                // --aprendido: with the saved stars (or those in a file); --sin-graves: without the low-end rule.
                 let memory = rest.contains("--aprendido") ? (option(rest, "--aprendido").flatMap { $0.hasPrefix("--") ? nil : $0 }
                     .flatMap { try? JSONDecoder().decode(ImproMemory.self, from: Data(contentsOf: URL(fileURLWithPath: $0))) } ?? ImproMemory.load())
                     : ImproMemory()
@@ -241,13 +241,13 @@ enum CLI {
                     if let v = option(rest, "--graves-mezcla").flatMap(Double.init) { impro.maxMixLow = v }
                     guard rest.contains("--graves") else { return }
                     for c in impro.allCandidates.flatMap({ $0 }) {
-                        print(String(format: "graves %3.0f %%  energía %6.1f dB  %@ · %@", c.low * 100, 10 * log10(c.energy + 1e-12),
+                        print(String(format: "lows %3.0f %%  energy %6.1f dB  %@ · %@", c.low * 100, 10 * log10(c.energy + 1e-12),
                                      file.tracks[c.track].name, c.name))
                     }
                 }
                 write(report, to: dir.appendingPathComponent("\(base)_v\(v).json"))
                 try ImproRender.markdown(report).write(to: dir.appendingPathComponent("\(base)_v\(v).md"), atomically: true, encoding: .utf8)
-                print("nota \(report.score)/100 · \(report.phrases.count) frases · \(report.renderSeconds) s")
+                print("score \(report.score)/100 · \(report.phrases.count) phrases · \(report.renderSeconds) s")
                 print("audio: \(audio.path)")
                 return 0
 
@@ -257,19 +257,19 @@ enum CLI {
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "phones-test":
-                // Altavoces y auriculares por separado. --devices: con los aparatos de este Mac, en silencio.
+                // Speakers and headphones separately. --devices: with this Mac's devices, silently.
                 let checks = args.contains("--devices") ? PhonesTest.devices(seconds: option(args, "--seconds").flatMap(Double.init) ?? 5) : PhonesTest.run()
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "decks-test":
-                // Dos platos (mashup): reloj común, tempo y tono del A, crossfader, sin clics.
+                // Two decks (mashup): shared clock, A's tempo and key, crossfader, no clicks.
                 let checks = DecksTest.run()
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "drums-test":
-                // Pads: el motor medido y, con los bancos de Ableton, un WAV por lección para oírlo.
+                // Pads: the engine measured and, with Ableton's kits, one WAV per lesson to hear it.
                 let out = option(args, "--out").map { URL(fileURLWithPath: $0) }
                     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Pads-prueba")
                 let checks = DrumsTest.run(outDir: out)
@@ -279,6 +279,11 @@ enum CLI {
             case "index": return try SimilarCLI.index(rest)
             case "similar": return try SimilarCLI.similar(rest)
             case "similar-test": return try SimilarCLI.test(rest)
+            case "clone-test":
+                // “Clone this clip” with real clips: clone-test DRUMS_FILE BASS_FILE [another one…]
+                let checks = CloneTest.run(files: positional(rest))
+                printChecks(checks)
+                return checks.allSatisfy(\.pass) ? 0 : 1
             case "fp": return try FingerprintCLI.show(rest)
             case "fp-test": return try FingerprintCLI.test(rest)
             case "search": return try SearchCLI.search(rest)
@@ -290,7 +295,7 @@ enum CLI {
             case "prepare-scapes": return try PrepareCLI.run(rest)
 
             case "scapes-test":
-                // PAISAJES solos (también van en el selftest), en una carpeta temporal.
+                // LANDSCAPES alone (they also go in the selftest), in a temporary folder.
                 let out = option(rest, "--out").map { URL(fileURLWithPath: $0) } ?? cacheDir.appendingPathComponent("paisajes-\(stamp())")
                 let checks = LandscapeTest.run(outDir: out)
                 printChecks(checks)
@@ -302,28 +307,28 @@ enum CLI {
             case "tablet-test": return TabletTest.run(rest)
             case "tablet-serve": return TabletTest.serve(rest)
             case "share-link":
-                // share-link FICHERO.mp4 [--title T] | share-link --remove ID. Servidor: LOOPGRID_HUB_URL y LOOPGRID_HUB_TOKEN.
-                guard let config = HubShare.Config.load() else { print("falta LOOPGRID_HUB_TOKEN"); return 1 }
+                // share-link FICHERO.mp4 [--title T] | share-link --remove ID. Server: LOOPGRID_HUB_URL and LOOPGRID_HUB_TOKEN.
+                guard let config = HubShare.Config.load() else { print("LOOPGRID_HUB_TOKEN is missing"); return 1 }
                 let wait = DispatchSemaphore(value: 0)
                 let remove = option(rest, "--remove"), title = option(rest, "--title") ?? ""
                 var file = rest.first ?? ""
-                // Con --video, un audio cualquiera: se hace antes su vídeo, como en ⌥P. --from y --seconds, el trozo.
+                // With --video, any audio: its video is made first, as in ⌥P. --from and --seconds, the slice.
                 if remove == nil, rest.contains("--video") {
                     do {
                         let b = try AudioIO.load(url: URL(fileURLWithPath: file), targetRate: 48000)
                         let from = Int((option(rest, "--from").flatMap(Double.init) ?? 0) * 48000), n = Int((option(rest, "--seconds").flatMap(Double.init) ?? 30) * 48000)
-                        guard from < b.frames, let piece = b.slice(max(0, from)..<min(b.frames, from + n)).readyToShare() else { print("ese trozo no suena"); return 1 }
+                        guard from < b.frames, let piece = b.slice(max(0, from)..<min(b.frames, from + n)).readyToShare() else { print("that section has no sound"); return 1 }
                         let out = FileManager.default.temporaryDirectory.appendingPathComponent("loopgrid-enlace-\(UUID().uuidString).mp4")
                         try ShareClip.writeVideo(piece, title: title, subtitle: option(rest, "--sub") ?? "", shape: rest.contains("--vertical") ? .vertical : .square, to: out)
                         file = out.path
-                        print("vídeo: \(file)")
+                        print("video: \(file)")
                     } catch { print("error: \(error)"); return 1 }
                 }
                 let upload = file
                 nonisolated(unsafe) var code: Int32 = 0
                 Task.detached {
                     do {
-                        if let remove { try await HubShare.remove(remove, config: config); print("retirado") } else {
+                        if let remove { try await HubShare.remove(remove, config: config); print("removed") } else {
                             print(try await HubShare.upload(URL(fileURLWithPath: upload), title: title, config: config).url.absoluteString)
                         }
                     } catch { print("error: \(error)"); code = 1 }
@@ -338,17 +343,17 @@ enum CLI {
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "play-test":
-                // Grados de escala, secuencias, fundido entre clips, generador, partes de canción y AUTO despacio.
+                // Scale degrees, sequences, fade between clips, generator, song parts and slow AUTO.
                 let checks = PlayTest.run(outDir: cacheDir.appendingPathComponent("tocar-\(stamp())"))
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "morph-test":
-                // MORPHING: el fundido cruzado del mezclador (rápido) y, con --sesion, también desde la
-                // Red y por el protocolo (pasa por TRAVESÍA entera).
+                // MORPHING: the mixer's crossfade (fast) and, with --sesion, also from the
+                // Net and through the protocol (goes through the whole JOURNEY).
                 var checks = MorphTest.engine()
                 if rest.contains("--sesion") {
-                    // TRAVESÍA ya incluye las del mezclador.
+                    // JOURNEY already includes the mixer ones.
                     let out = cacheDir.appendingPathComponent("morphing-\(stamp())")
                     checks = TravelTest.run(outDir: out).filter { $0.name.contains("orphing") || $0.name.contains("rossfade") }
                 }
@@ -356,7 +361,7 @@ enum CLI {
                 return checks.allSatisfy(\.pass) ? 0 : 1
 
             case "link-test":
-                // Mac y iPad simulados: a quién maneja el Launch Control, y JUNTOS.
+                // Simulated Mac and iPad: whom the Launch Control controls, and TOGETHER.
                 let checks = LinkTest.run()
                 printChecks(checks)
                 return checks.allSatisfy(\.pass) ? 0 : 1
@@ -368,7 +373,7 @@ enum CLI {
                 return LaunchControlTest.run()
 
             case "beat-test":
-                // SEGUIR en diferido: detector de tempo y fase y acople, con la sala simulada.
+                // FOLLOW offline: tempo and phase detector and lock, with the room simulated.
                 return BeatTest.run(rest)
 
             case "ui-snapshot":
@@ -377,6 +382,7 @@ enum CLI {
             case "keys-test":
                 return KeysTest.run(rest)
 
+            case "lag-test": exit(LagTest.run(rest))
             case "help-test":
                 return HelpTest.run(rest)
 
@@ -387,7 +393,7 @@ enum CLI {
                 return try RemoteCLI.test(rest)
 
             case "export-als":
-                // Sesión → Live Set, analizando los samples sin estirar nada.
+                // Session → Live Set, analyzing the samples without stretching anything.
                 guard let path = positional(rest).first else { throw usage }
                 let url = URL(fileURLWithPath: path)
                 let file = try JSONDecoder().decode(SessionController.File.self, from: Data(contentsOf: url))
@@ -401,7 +407,7 @@ enum CLI {
                 return 0
 
             case "session-diff":
-                // Abre una sesión en diferido y dice qué cambia al volver a guardarla.
+                // Opens a session offline and says what changes on saving it again.
                 guard let path = positional(rest).first else { throw usage }
                 let file = try JSONDecoder().decode(SessionController.File.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
                 let a = file.normalized(), b = SessionController.roundTrip(file).normalized()
@@ -410,13 +416,13 @@ enum CLI {
                 if a.key != b.key { diffs.append("key \(a.key) → \(b.key)") }
                 if a.quantum != b.quantum { diffs.append("quantum \(a.quantum) → \(b.quantum)") }
                 if a.masterDb != b.masterDb { diffs.append("master \(a.masterDb) → \(b.masterDb)") }
-                for (x, y) in zip(a.tracks, b.tracks) where x != y { diffs.append("pista \(x) → \(y)") }
-                if a.tracks.count != b.tracks.count { diffs.append("pistas \(a.tracks.count) → \(b.tracks.count)") }
+                for (x, y) in zip(a.tracks, b.tracks) where x != y { diffs.append("track \(x) → \(y)") }
+                if a.tracks.count != b.tracks.count { diffs.append("tracks \(a.tracks.count) → \(b.tracks.count)") }
                 let sa = Set(a.slots.map { "\($0.track),\($0.scene) \($0.kind?.rawValue ?? "auto") \($0.autoPitch ?? true) \($0.path)" })
                 let sb = Set(b.slots.map { "\($0.track),\($0.scene) \($0.kind?.rawValue ?? "auto") \($0.autoPitch ?? true) \($0.path)" })
-                for x in sa.subtracting(sb).sorted() { diffs.append("solo en el fichero: \(x)") }
-                for x in sb.subtracting(sa).sorted() { diffs.append("solo tras abrir: \(x)") }
-                print(diffs.isEmpty ? "igual" : diffs.joined(separator: "\n"))
+                for x in sa.subtracting(sb).sorted() { diffs.append("only in the file: \(x)") }
+                for x in sb.subtracting(sa).sorted() { diffs.append("only after opening: \(x)") }
+                print(diffs.isEmpty ? "same" : diffs.joined(separator: "\n"))
                 return diffs.isEmpty ? 0 : 1
 
             default:
@@ -430,47 +436,48 @@ enum CLI {
         }
     }
 
-    static var usage: Error { NSError(domain: "cli", code: 2, userInfo: [NSLocalizedDescriptionKey: "argumentos incompletos\n\(helpText)"]) }
+    static var usage: Error { NSError(domain: "cli", code: 2, userInfo: [NSLocalizedDescriptionKey: "incomplete arguments\n\(helpText)"]) }
 
     static let helpText = """
-    LoopGrid — sin argumentos abre la app.
+    LoopGrid — with no arguments it opens the app.
 
-      selftest [--out DIR]                       pruebas con respuesta conocida; código 1 si algo falla
-      analyze FICHERO... [--kind loop|oneShot]   tempo, tonalidad y altura en JSON
-      corpus DIR... [--limit N] [--show-wrong]   aciertos contra el BPM y la tonalidad del nombre
-      render ESCENARIO.json [--dump-clips]       sesión en diferido + WAV + comprobaciones
-      warp FICHERO --bpm N --key K [--out WAV]   warpea un fichero y lo comprueba
-      check WAV [--bpm N]                        mide una grabación (NaN, saturación, chasquidos, deriva)
-      library DIR... [--bpm N] [--key K]         elige los mejores loops cuadrados por columna y escribe una sesión
-      play-session SESION.json [--seconds N]     recorre las escenas en diferido y lo comprueba todo
-      impro SESION.json [--minutos 20] [--semilla 1] [--out DIR] [--aprendido [FICHERO]] [--sin-graves] [--graves]
-                                                        auto impro en diferido → .m4a + informe en ~/Music/LoopGrid/Impro
-      export-als SESION.json [--out DIR]          sesión → Live Set (.als) con los samples originales
-      session-diff SESION.json                   qué cambia al abrir y volver a guardar
-      index [--max-seconds 600] [--index F]      índice de parecidos de Sesiones y Canciones (solo lo nuevo)
-      similar FICHERO | SESION PISTA ESCENA [-n 8] [--tipo bajo] [--audio]   samples parecidos y por qué
-      similar ... --por ritmo=0.7,timbre=-0.3 | --solo armonia   por huellas (ritmo timbre armonia dinamica exacto; negativo = distinto)
-      fp FICHERO | SESION PISTA ESCENA [--json]  las cinco huellas del sample, tamaño y tiempo
-      fp-test [--reales 30]                      huellas: transpuesto, volumen, EQ, kits, copias; tiempos y tamaños
-      similar-test [--index F]                  precisión del índice por tipo, variantes y sugerencias
-      search "FRASE" [-n 8] [--suena RUTA]… [--esto RUTA] [--bpm N] [--tono Am]   buscar en la librería con una frase normal
-      search-test [--index F] [--quiet]          frases de prueba contra el índice: aciertos por tipo de frase y tiempos
-      column-map SESION.json PISTA [--index F]   mapa de una columna: sus clips, candidatos de la librería y notas de transición
-      dupes SESION.json… | --todas [--umbral 0.8] [--pares F.json]   clips casi iguales por columna
-      dupes-test [SESION]   detector de casi iguales y «cambiar por uno distinto» con una sesión v1
-      keys-test [SESION.json]                    teclado del Mac: una tecla por control, sin repetir, letras en español y pulsaciones de verdad
-      help-test [SESION.json] [--png GLOBO.png]  globo de ayuda: 3 s con el ratón encima de los controles (sin mover el de verdad)
-      scapes-test                                PAISAJES: guardar, no duplicar, lanzar, nota, empalme, disco, protocolo, TRAVESÍA, Siguientes y Red
-      morph-test [--sesion]                      MORPHING: fundido cruzado sin clics, potencia, crossfader a mano, caminos (y en la sesión)
-      beat-test [--out DIR] [--only X] [--quick] [--wav]  SEGUIR: tempo y fase de la música de fuera y acople, en una sala simulada
-      serve SESION.json [--port N] [--seconds S] [--silent] [--advertise] [--scapes-port N] [--scapes-dir DIR] [--advertise-scapes]
-                                                     LoopGrid sin ventana, para el iPad (y el mando de paisajes del iPad 2)
-      remote-test [--port N]                     un iPad falso que pulsa de todo y comprueba las respuestas
+      selftest [--out DIR]                       tests with a known answer; exit code 1 if anything fails
+      analyze FILE... [--kind loop|oneShot]      tempo, key and pitch as JSON
+      corpus DIR... [--limit N] [--show-wrong]   accuracy against the BPM and key in the file name
+      render SCENARIO.json [--dump-clips]        offline session + WAV + checks
+      warp FILE --bpm N --key K [--out WAV]      warps a file and checks it
+      check WAV [--bpm N]                        measures a recording (NaN, clipping, clicks, drift)
+      library DIR... [--bpm N] [--key K]         picks the best square loops per column and writes a session
+      play-session SESSION.json [--seconds N]    goes through the scenes offline and checks everything
+      impro SESSION.json [--minutos 20] [--semilla 1] [--out DIR] [--aprendido [FILE]] [--sin-graves] [--graves]
+                                                        offline auto impro → .m4a + report in ~/Music/LoopGrid/Impro
+      export-als SESSION.json [--out DIR]         session → Live Set (.als) with the original samples
+      session-diff SESSION.json                  what changes when opening and saving again
+      index [--max-seconds 600] [--index F]      similarity index of Sesiones and Canciones (only what's new)
+      similar FILE | SESSION TRACK SCENE [-n 8] [--tipo bajo] [--audio]   similar samples and why
+      similar ... --por ritmo=0.7,timbre=-0.3 | --solo armonia   by fingerprints (ritmo timbre armonia dinamica exacto; negative = different)
+      fp FILE | SESSION TRACK SCENE [--json]     the sample's five fingerprints, size and time
+      fp-test [--reales 30]                      fingerprints: transposed, volume, EQ, kits, copies; times and sizes
+      similar-test [--index F]                  index precision by kind, variants and suggestions
+      search "PHRASE" [-n 8] [--suena PATH]… [--esto PATH] [--bpm N] [--tono Am]   search the library with a plain phrase
+      clone-test DRUMS BASS [FILE…]             “Clone this clip” with real files, in a temporary folder
+      search-test [--index F] [--quiet]          test phrases against the index: accuracy by kind of phrase and times
+      column-map SESSION.json TRACK [--index F]  map of a column: its clips, library candidates and transition scores
+      dupes SESSION.json… | --todas [--umbral 0.8] [--pares F.json]   near-duplicate clips by column
+      dupes-test [SESSION]   near-duplicate detector and “swap for a different one” with a v1 session
+      keys-test [SESSION.json]                   Mac keyboard: one key per control, no repeats, letters on a Spanish keyboard and real key presses
+      help-test [SESSION.json] [--png BUBBLE.png]  help bubble: 3 s with the mouse over the controls (without moving the real one)
+      scapes-test                                LANDSCAPES: save, no duplicates, launch, score, splice, disk, protocol, JOURNEY, Next up and Net
+      morph-test [--sesion]                      MORPHING: crossfade without clicks, power, crossfader by hand, routes (and in the session)
+      beat-test [--out DIR] [--only X] [--quick] [--wav]  FOLLOW: tempo and phase of outside music and feedback, in a simulated room
+      serve SESSION.json [--port N] [--seconds S] [--silent] [--advertise] [--scapes-port N] [--scapes-dir DIR] [--advertise-scapes]
+                                                     LoopGrid without a window, for the iPad (and the iPad 2 landscapes controller)
+      remote-test [--port N]                     a fake iPad that presses everything and checks the replies
 
-    App con guion (prueba de la app real, sin manos):
-      LoopGrid --scenario ESCENARIO.json [--record SALIDA.wav] [--snapshot VENTANA.png] [--report R.json] [--silent] [--quit]
+    Scripted app (tests the real app, hands-free):
+      LoopGrid --scenario SCENARIO.json [--record OUTPUT.wav] [--snapshot WINDOW.png] [--report R.json] [--silent] [--quit]
 
-    Opciones comunes: --verbose repite las trazas por stderr.
-    Trazas: ~/Library/Logs/LoopGrid/*.jsonl (latest-<tag>.jsonl apunta a la última).
+    Common options: --verbose repeats the traces on stderr.
+    Traces: ~/Library/Logs/LoopGrid/*.jsonl (latest-<tag>.jsonl points to the last one).
     """
 }

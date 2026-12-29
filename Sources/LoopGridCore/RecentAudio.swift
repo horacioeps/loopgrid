@@ -1,20 +1,20 @@
 import Foundation
 
-/// Los últimos 60 segundos de lo que sale por los altavoces, siempre a mano para compartir un trozo que
-/// ya ha sonado. El hilo de audio solo copia muestras a memoria reservada de antemano: ni bloquea ni
-/// reserva. Quien lee copia el tramo y luego comprueba que no se haya pisado mientras tanto.
+/// The last 60 seconds of what comes out of the speakers, always at hand to share a slice that
+/// has already played. The audio thread only copies samples into preallocated memory: it neither locks nor
+/// allocates. The reader copies the span and then checks it was not overwritten meanwhile.
 public final class RecentAudio: @unchecked Sendable {
     public static let seconds = 60.0
     public let sampleRate: Double
     private let capacity: Int
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
-    /// Muestras escritas desde el principio. Solo escribe el hilo de audio.
+    /// Samples written since the start. Only the audio thread writes it.
     private let written: UnsafeMutablePointer<Int64>
 
     public init(sampleRate: Double, seconds: Double = RecentAudio.seconds) {
         self.sampleRate = sampleRate
-        // Dos segundos de colchón: lo más viejo que se pide no se pisa mientras se copia.
+        // Two seconds of cushion: the oldest data requested is not overwritten while being copied.
         capacity = Int((seconds + 2) * sampleRate)
         left = .allocate(capacity: capacity)
         right = .allocate(capacity: capacity)
@@ -38,7 +38,7 @@ public final class RecentAudio: @unchecked Sendable {
         written.pointee += Int64(frames)
     }
 
-    /// Lo último, hasta `seconds`; menos si aún no ha sonado tanto. nil: nada, o no se pudo leer entero.
+    /// The latest, up to `seconds`; less if not that much has played yet. nil: nothing, or not read whole.
     public func last(_ seconds: Double) -> StereoBuffer? {
         let end = written.pointee
         OSMemoryBarrier()
@@ -63,7 +63,7 @@ public final class RecentAudio: @unchecked Sendable {
 }
 
 extension StereoBuffer {
-    /// Sin el silencio de delante y de detrás, con 10 ms de entrada y 300 de salida: listo para mandar.
+    /// Without leading and trailing silence, with 10 ms fade in and 300 fade out: ready to send.
     public func readyToShare() -> StereoBuffer? {
         let floor: Float = 0.001
         guard let a = (0..<frames).first(where: { abs(left[$0]) > floor || abs(right[$0]) > floor }),

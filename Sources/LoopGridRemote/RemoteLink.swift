@@ -1,30 +1,30 @@
 import Foundation
 import Network
 
-/// Puerto en el que la app del iPad espera la conexión por el cable USB.
+/// Port on which the iPad app waits for the connection over the USB cable.
 public extension RemoteProtocol {
     static let usbPort: UInt16 = 47_821
 }
 
-/// Una conexión: mensajes de una línea de JSON en cada sentido. Todo en la cola principal.
+/// A connection: one-line JSON messages in each direction. All on the main queue.
 ///
-/// Va sobre la red (NWConnection) o sobre un socket ya abierto: el canal por el cable USB
-/// que da `usbmuxd` en el Mac es un descriptor de fichero, no algo que Network sepa adoptar.
+/// It runs over the network (NWConnection) or over an already open socket: the USB cable channel
+/// that `usbmuxd` provides on the Mac is a file descriptor, not something Network can adopt.
 public final class RemoteLink: @unchecked Sendable {
     public let connection: NWConnection?
     public var onMessage: ((RemoteMessage) -> Void)?
     public var onState: ((NWConnection.State) -> Void)?
-    /// "wifi", "cable" (red sobre USB-C o Ethernet), "usb" (canal de usbmuxd) o "red".
-    /// En las conexiones de red se decide al conectar, mirando la interfaz que usa.
+    /// "wifi", "cable" (network over USB-C or Ethernet), "usb" (usbmuxd channel) or "red".
+    /// For network connections it's decided on connecting, by looking at the interface used.
     public private(set) var transport: String
     public var peerDescription: String
-    /// Un iPad en Autónomo: no quiere el estado ni los medidores del Mac (suena él).
+    /// An iPad in Standalone: it wants neither the Mac's state nor its meters (it plays itself).
     public var standalone = false
-    /// Cómo se presentó, y las últimas idas y vueltas en ms (CONEXIONES).
+    /// How it introduced itself, and the last round trips in ms (CONNECTIONS).
     public internal(set) var hello: RemoteHello?
     public private(set) var rtts: [Double] = []
     public func measured(_ ms: Double) { rtts = rtts.suffix(29) + [ms] }
-    /// Desde este mismo aparato (Claude, las pruebas).
+    /// From this same device (Claude, the tests).
     public var isLocal: Bool {
         guard case .hostPort(let h, _)? = connection?.currentPath?.remoteEndpoint ?? connection?.endpoint else { return false }
         let s = "\(h)"
@@ -42,7 +42,7 @@ public final class RemoteLink: @unchecked Sendable {
         peerDescription = "\(connection.endpoint)"
     }
 
-    /// Sobre un socket ya conectado (el cable USB). La conexión se queda con el descriptor.
+    /// Over an already connected socket (the USB cable). The connection keeps the descriptor.
     public init(socket fd: Int32, description: String) {
         connection = nil
         self.fd = fd
@@ -50,9 +50,9 @@ public final class RemoteLink: @unchecked Sendable {
         peerDescription = description
     }
 
-    /// TCP sin Nagle: una pulsación no puede esperar a juntarse con otras. Sin conexión
-    /// directa entre aparatos (AWDL): hace que el chip wifi salte de canal y la latencia
-    /// pasaba de 27 ms de media a 83, con picos de 300.
+    /// TCP without Nagle: a key press can't wait to be bundled with others. No direct
+    /// connection between devices (AWDL): it makes the wifi chip hop channels and latency
+    /// went from 27 ms on average to 83, with peaks of 300.
     public static var parameters: NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
@@ -168,30 +168,30 @@ public final class RemoteLink: @unchecked Sendable {
     }
 }
 
-/// El lado del Mac: escucha, se anuncia por Bonjour y reparte mensajes a los iPads conectados.
+/// The Mac side: listens, advertises over Bonjour and hands out messages to connected iPads.
 public final class RemoteServer: @unchecked Sendable {
     public private(set) var links: [RemoteLink] = []
     public var onCommand: ((RemoteCommand, RemoteLink) -> Void)?
-    /// Un iPad nuevo: hay que mandarle el estado completo.
+    /// A new iPad: the full state has to be sent to it.
     public var onConnect: ((RemoteLink) -> Void)?
-    /// Se fue (se desenchufó, cerró la app, perdió la wifi).
+    /// It left (unplugged, closed the app, lost wifi).
     public var onDisconnect: ((RemoteLink) -> Void)?
-    /// Saludó: ya se sabe si está en Mando o en Autónomo (`link.standalone`).
+    /// It said hello: now it's known whether it's in Remote or Standalone (`link.standalone`).
     public var onHello: ((RemoteHello, RemoteLink) -> Void)?
-    /// Launch Control y JUNTOS (`LinkProtocol.swift`).
+    /// Launch Control and TOGETHER (`LinkProtocol.swift`).
     public var onPeerMessage: ((RemoteMessage, RemoteLink) -> Void)?
     public var onLog: ((String, [String: Any]) -> Void)?
-    /// Ida y vuelta medida desde el Mac, en ms, por enlace.
+    /// Round trip measured from the Mac, in ms, per link.
     public var onLatency: ((RemoteLink, Double) -> Void)?
     private var listener: NWListener?
     public private(set) var port: UInt16 = 0
-    /// Ya escucha, en este puerto.
+    /// Now listening, on this port.
     public var onPort: ((UInt16) -> Void)?
 
     public init() {}
 
-    /// port 0: cualquiera libre. `advertise`: anunciarse por Bonjour con este nombre. `type`: el
-    /// servicio Bonjour (el del mando de paisajes del iPad 2 es otro, `ScapeRemote.serviceType`).
+    /// port 0: any free one. `advertise`: advertise over Bonjour with this name. `type`: the
+    /// Bonjour service (that of the iPad 2 landscape remote is another, `ScapeRemote.serviceType`).
     public func start(port: UInt16 = RemoteProtocol.defaultPort, advertise name: String?,
                       type: String = RemoteProtocol.serviceType) throws {
         let listener = try NWListener(using: RemoteLink.parameters, on: port == 0 ? .any : NWEndpoint.Port(rawValue: port)!)
@@ -202,7 +202,7 @@ public final class RemoteServer: @unchecked Sendable {
                 self.port = listener.port?.rawValue ?? 0
                 self.onPort?(self.port)
             }
-            self.onLog?("servidor", ["state": "\(state)", "port": Int(listener.port?.rawValue ?? 0)])
+            self.onLog?("server", ["state": "\(state)", "port": Int(listener.port?.rawValue ?? 0)])
         }
         listener.newConnectionHandler = { [weak self] conn in
             DispatchQueue.main.async { self?.adopt(RemoteLink(connection: conn)) }
@@ -217,7 +217,7 @@ public final class RemoteServer: @unchecked Sendable {
         links.removeAll()
     }
 
-    /// Mete un enlace ya creado (de la red o del cable) en la lista de iPads conectados.
+    /// Adds an already created link (network or cable) to the list of connected iPads.
     public func adopt(_ link: RemoteLink) {
         link.onMessage = { [weak self, weak link] msg in
             guard let self, let link else { return }
@@ -227,7 +227,7 @@ public final class RemoteServer: @unchecked Sendable {
             case .hello(let h):
                 link.standalone = h.mode == "standalone"
                 link.hello = h
-                onLog?("hola", ["name": h.name, "mode": h.mode, "version": h.version, "transport": link.transport])
+                onLog?("hello", ["name": h.name, "mode": h.mode, "version": h.version, "transport": link.transport])
                 onHello?(h, link)
             case .launchControl, .mirror: onPeerMessage?(msg, link)
             case .pong(let t):
@@ -241,13 +241,13 @@ public final class RemoteServer: @unchecked Sendable {
             guard let self, let link else { return }
             switch state {
             case .ready:
-                onLog?("conectado", ["peer": link.peerDescription, "transport": link.transport])
+                onLog?("connected", ["peer": link.peerDescription, "transport": link.transport])
                 onConnect?(link)
             case .failed, .cancelled:
                 let known = links.contains { $0 === link }
                 links.removeAll { $0 === link }
                 if known { onDisconnect?(link) }
-                onLog?("desconectado", ["peer": link.peerDescription, "transport": link.transport, "clients": links.count])
+                onLog?("disconnected", ["peer": link.peerDescription, "transport": link.transport, "clients": links.count])
             default: break
             }
         }
@@ -262,7 +262,7 @@ public final class RemoteServer: @unchecked Sendable {
     }
 }
 
-/// El lado del iPad: busca Macs con LoopGrid en la red local.
+/// The iPad side: looks for Macs running LoopGrid on the local network.
 public final class RemoteBrowser: @unchecked Sendable {
     public struct Found: Identifiable, Hashable, Sendable {
         public var id: String { name }

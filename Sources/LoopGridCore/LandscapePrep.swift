@@ -1,23 +1,24 @@
 import Foundation
+import LoopGridRemote
 
-/// PAISAJES ya hechos la primera vez que se abre una canción: por cada parte (estrofa, estribillo…) uno
-/// lleno y otro suave con los mismos clips, enlazados en el orden de la canción, y alguno más por tipo
-/// (calma, groove…) unido al que mejor le va. Sin partes medidas, solo por tipos, de menos a más energía.
+/// Ready-made LANDSCAPES the first time a song is opened: for each part (verse, chorus…) a
+/// full one and a soft one with the same clips, linked in song order, and a few more by type
+/// (calm, groove…) joined to the one that fits best. With no measured parts, by type only, low to high energy.
 extension LandscapeGenerator {
     public struct Prepared: Sendable {
-        /// Con números provisionales, 1…n, en el orden en que se enseñan.
+        /// With provisional numbers, 1…n, in the order they are shown.
         public var scapes: [Landscape] = []
-        /// Pasos preparados, por esos números.
+        /// Prepared steps, by those numbers.
         public var steps: [(from: Int, to: Int)] = []
     }
 
-    /// Cuántos clips listos y pistas hacen falta para prepararlos.
+    /// How many ready clips and tracks are needed to prepare them.
     static let prepClips = 8, prepTracks = 3
-    /// Pistas de cada parte, contando como mucho.
+    /// Tracks of each part, counting at most.
     private static let sizes = ["intro": 3, "estrofa": 4, "estribillo": 6, "puente": 4, "parte": 4, "final": 3]
 
     public func prepared(seed: UInt64 = 0x9E37_79B9) -> Prepared {
-        // «Instrumental» es la mezcla entera sin voz: encima de sus propias pistas, todo sonaría doble.
+        // "Instrumental" is the whole mix without vocals: on top of its own tracks, all would sound doubled.
         let everything = clips()
         let own = everything.map { $0.filter { SampleRole.guess(track: session.mix[$0.track].name, path: $0.part.path) != .instrumental } }
         let all = own.filter { !$0.isEmpty }.count >= Self.prepTracks ? own : everything
@@ -39,7 +40,7 @@ extension LandscapeGenerator {
             return s.id
         }
 
-        // Las partes de la canción, en orden.
+        // The song's parts, in order.
         for name in session.songSections {
             let pool = all.map { $0.filter { SongStructure.section(path: $0.part.path) == name } }
             let tracks = pool.indices.filter { !pool[$0].isEmpty }
@@ -51,7 +52,7 @@ extension LandscapeGenerator {
                 while set.count < size, !from.isEmpty {
                     let t = from.remove(at: min(from.count - 1, Int(random() * Double(from.count))))
                     let c = pool[t][min(pool[t].count - 1, Int(random() * Double(pool[t].count)))]
-                    // Una sola voz a la vez.
+                    // Only one voice at a time.
                     if c.role == .voice { voices += 1; if voices > 1 { continue } }
                     set.append(c)
                 }
@@ -60,23 +61,23 @@ extension LandscapeGenerator {
                 let sig = set.map(\.part.path).joined(separator: "|")
                 if found[sig] == nil { found[sig] = (set, Self.rate(set, kind: name == "estribillo" ? .full : .groove, memory: memory).score) }
             }
-            // De los que mejor casan, el que mejor sigue al anterior.
+            // Of the best matching ones, the one that best follows the previous.
             let before = out.scapes.last
             func value(_ f: (set: [Clip], score: Int)) -> Double {
                 Double(f.score) + Double(f.set.count) * 2 + (before.map { Double(score($0, scape(0, f.set, nil))) * 0.6 } ?? 0)
             }
             let top = found.sorted { ($1.value.score, $0.key) < ($0.value.score, $1.key) }.prefix(30).map { ($0.value.set, value($0.value)) }
             guard let best = top.max(by: { $0.1 < $1.1 })?.0 else { continue }
-            let title = name.prefix(1).uppercased() + name.dropFirst()
-            // La versión suave: los mismos clips sin la batería (y sin el más denso si aún son muchos).
+            let title = EnglishNames.part(name).prefix(1).uppercased() + EnglishNames.part(name).dropFirst()
+            // The soft version: the same clips without the drums (and without the densest if still many).
             var soft = best.filter { $0.role != .drums }
             if soft.count == best.count || soft.count > 3 { soft = Array(soft.sorted { $0.density < $1.density }.prefix(max(2, soft.count - 1))).sorted { $0.track < $1.track } }
-            if best.count >= 3, let id = add(soft, title + " suave") { chain.append(id) }
+            if best.count >= 3, let id = add(soft, title + " soft") { chain.append(id) }
             if let id = add(best, title) { chain.append(id) }
         }
         out.steps = zip(chain, chain.dropFirst()).map { ($0, $1) }
 
-        // Por tipos: uno de cada con partes; sin ellas, dos.
+        // By type: one of each when there are parts; without them, two.
         let bySections = chain.count >= 3
         var byKind: [Int] = []
         for kind in Kind.allCases where kind != .all && !(bySections && kind == .full) {
@@ -97,7 +98,7 @@ extension LandscapeGenerator {
         }
         let byID = Dictionary(uniqueKeysWithValues: out.scapes.map { ($0.id, $0) })
         if bySections {
-            // Cada uno, con la entrada y la salida que mejor le van en la canción.
+            // Each one, with the entry and exit that suit it best in the song.
             for id in byKind {
                 guard let me = byID[id] else { continue }
                 if let a = chain.max(by: { score(byID[$0]!, me) < score(byID[$1]!, me) }) { out.steps.append((a, id)) }

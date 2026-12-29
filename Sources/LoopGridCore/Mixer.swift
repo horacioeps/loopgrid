@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import Synchronization
 
-/// Audio de un clip ya warpeado, listo para el hilo de audio. Inmutable.
+/// Audio of an already warped clip, ready for the audio thread. Immutable.
 public final class ClipBuffer: @unchecked Sendable {
     private static let counter = Atomic<Int>(0)
 
@@ -11,9 +11,9 @@ public final class ClipBuffer: @unchecked Sendable {
     public let right: UnsafeMutablePointer<Float>
     public let frames: Int
     public let isLoop: Bool
-    /// Longitud en tiempos (solo loops).
+    /// Length in beats (loops only).
     public let beats: Double
-    /// Tempo al que se renderizó: si el proyecto va a otro, el mezclador hace varispeed.
+    /// Tempo it was rendered at: if the project runs at another, the mixer does varispeed.
     public let renderedBpm: Double
     public let label: String
 
@@ -45,12 +45,12 @@ public final class ClipBuffer: @unchecked Sendable {
     var framesPerBeat: Double { beats > 0 ? Double(frames) / beats : 1 }
 }
 
-/// Lanzamiento de una escena: va en una sola orden para que todos los clips caigan en el mismo compás.
+/// Scene launch: goes in a single command so all clips land on the same bar.
 public final class SceneBatch: @unchecked Sendable {
     public struct Entry: Sendable {
         public var track: Int
         public var slot: Int
-        /// nil: parar la pista (casilla vacía en la escena).
+        /// nil: stop the track (empty cell in the scene).
         public var clip: ClipBuffer?
         public init(track: Int, slot: Int, clip: ClipBuffer?) {
             self.track = track
@@ -61,9 +61,9 @@ public final class SceneBatch: @unchecked Sendable {
 
     public let scene: Int
     public let entries: [Entry]
-    /// Cuantización mínima en tiempos (4 = al compás siguiente aunque la sesión cuantice menos).
+    /// Minimum quantization in beats (4 = next bar even if the session quantizes less).
     public let minQuantum: Double
-    /// Tiempo exacto en que entra (las secuencias por columna); nil: donde diga la cuantización.
+    /// Exact beat where it enters (per-column sequences); nil: wherever quantization says.
     public let at: Double?
     public init(scene: Int, entries: [Entry], minQuantum: Double = 0, at: Double? = nil) {
         self.at = at
@@ -73,17 +73,17 @@ public final class SceneBatch: @unchecked Sendable {
     }
 }
 
-/// MORPHING: unas pistas pasan por una serie de clips (los pasos de una TRAVESÍA, o solo dos: un
-/// fundido cruzado) con el clip que sale y el que entra sonando a la vez, como el crossfader de un DJ.
-/// La posición va de 0 (lo que suena al empezar) a `steps − 1` (el último paso): entre el paso k y el
-/// k+1, el de k baja con cos y el de k+1 sube con sin (potencia constante). Sola, avanza un paso cada
-/// `stepBeats` tiempos desde el compás siguiente; a mano (`morphPosition`), sigue al dedo al momento.
-/// Todo en fase: cada clip se lee en la posición que le toca por el tiempo musical.
+/// MORPHING: some tracks go through a series of clips (the steps of a JOURNEY, or just two: a
+/// crossfade) with the outgoing and incoming clips playing at once, like a DJ's crossfader.
+/// The position runs from 0 (what plays at the start) to `steps − 1` (the last step): between step k and
+/// k+1, k's goes down with cos and k+1's goes up with sin (constant power). Alone, it advances one step every
+/// `stepBeats` beats from the next bar; by hand (`morphPosition`), it follows the finger at once.
+/// All in phase: each clip is read at the position given by musical time.
 public final class MorphBatch: @unchecked Sendable {
     public struct Lane: Sendable {
         public var track: Int
-        /// Casilla y clip de cada paso (-1 / nil: callada). El paso 0 es solo informativo: el
-        /// mezclador parte de lo que suena de verdad en la pista.
+        /// Cell and clip of each step (-1 / nil: silent). Step 0 is informational only: the
+        /// mixer starts from what really plays on the track.
         public var slots: [Int]
         public var clips: [ClipBuffer?]
         public init(track: Int, slots: [Int], clips: [ClipBuffer?]) {
@@ -93,12 +93,12 @@ public final class MorphBatch: @unchecked Sendable {
         }
     }
 
-    /// Para casar los eventos con el morphing que los causó (uno nuevo sustituye al anterior).
+    /// To match events with the morph that caused them (a new one replaces the previous).
     public let id: Int
     public let lanes: [Lane]
     public let steps: Int
     public let stepBeats: Double
-    /// Cuantización mínima del arranque (4 = en el compás siguiente).
+    /// Minimum quantization of the start (4 = on the next bar).
     public let minQuantum: Double
 
     public init(id: Int, lanes: [Lane], steps: Int, stepBeats: Double, minQuantum: Double = 4) {
@@ -113,15 +113,15 @@ public final class MorphBatch: @unchecked Sendable {
         self.minQuantum = minQuantum
     }
 
-    /// Fundido cruzado de `beats` tiempos de lo que suena a `entries` (como una escena: clip nil = callar).
+    /// Crossfade of `beats` beats from what plays to `entries` (like a scene: clip nil = silence).
     public convenience init(id: Int, crossfade entries: [SceneBatch.Entry], beats: Double, minQuantum: Double = 4) {
         self.init(id: id, lanes: entries.map { Lane(track: $0.track, slots: [-1, $0.clip == nil ? -1 : $0.slot], clips: [nil, $0.clip]) },
                   steps: 2, stepBeats: beats, minQuantum: minQuantum)
     }
 }
 
-/// Nuevo sitio de cada casilla de una pista al reordenarla: `map[vieja] = nueva`.
-/// Tamaño fijo para cruzar al hilo de audio sin reservar ni liberar memoria allí.
+/// New place of each cell of a track when reordering it: `map[vieja] = nueva`.
+/// Fixed size to cross to the audio thread without allocating or freeing memory there.
 public struct SlotMap: Sendable, Equatable {
     var values: (Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8) = (0, 1, 2, 3, 4, 5, 6, 7)
 
@@ -146,90 +146,90 @@ public enum MixerCommand: @unchecked Sendable {
     case setMute(track: Int, on: Bool)
     case setSolo(track: Int, on: Bool)
     case setMaster(gain: Float)
-    /// En tiempos. 0 = sin cuantizar.
+    /// In beats. 0 = unquantized.
     case setQuantum(Double)
-    /// Clip re-renderizado (tempo o tonalidad nuevos): si suena, se cambia en caliente con fundido cruzado.
+    /// Re-rendered clip (new tempo or key): if playing, it is hot-swapped with a crossfade.
     case replaceClip(track: Int, slot: Int, clip: ClipBuffer)
-    /// Efecto del hueco `slot` (0...2) de la pista, y su mando (0...1).
+    /// Effect of slot `slot` (0...2) of the track, and its knob (0...1).
     case setEffect(track: Int, slot: Int, kind: EffectKind)
     case setEffectAmount(track: Int, slot: Int, amount: Float)
-    /// Las casillas de la pista cambian de sitio: lo que suena sigue sonando con su número nuevo.
+    /// The track's cells change place: what plays carries on with its new number.
     case remapSlots(track: Int, map: SlotMap)
-    /// Pad mantenido con STUTTER encendido: la pista lee `clip` según el modo (`PerformMode`).
+    /// Pad held with STUTTER on: the track reads `clip` per the mode (`PerformMode`).
     case perform(track: Int, clip: ClipBuffer)
     case performOff(track: Int)
-    /// Tamaño del trozo, en tiempos (0.25 = semicorchea). Se aplica también a lo que ya suena.
+    /// Slice size, in beats (0.25 = sixteenth). Also applies to what's already playing.
     case setPerformDivision(Double)
     case setPerformMode(PerformMode)
-    /// Página PADS: banco, patrón, golpe del dedo (`early`: tiempos que se adelanta al grabarlo,
-    /// lo que tardó en llegar por la red), pad mantenido con REPEAT y ajustes.
+    /// PADS page: kit, pattern, finger hit (`early`: beats to advance it when recording,
+    /// the time it took to arrive over the network), pad held with REPEAT and settings.
     case drumKit(DrumKitBuffer)
     case drumPattern(DrumPatternBuffer?)
     case drumHit(pad: Int, velocity: Float, semis: Int, early: Double)
-    /// El teclado: sus sonidos y una nota (`Tones`).
+    /// The keyboard: its sounds and a note (`Tones`).
     case drumTones(DrumKitBuffer)
     case drumTone(index: Int, velocity: Float, semis: Int)
     case drumHold(pad: Int, velocity: Float, semis: Int, on: Bool)
-    /// Pad mantenido con LOOP: suena de principio a fin una y otra vez.
+    /// Pad held with LOOP: plays from start to end over and over.
     case drumLoop(pad: Int, velocity: Float, semis: Int, on: Bool)
     case drumVolume(Float)
     case metronome(Bool)
     case drumRepeatDivision(Double)
-    /// SELEC: la variación en varias pistas a la vez (clip nil = soltar). En una sola orden:
-    /// todas empiezan, o se sueltan, en la misma muestra.
+    /// SELECT: the variation on several tracks at once (clip nil = release). In a single command:
+    /// all start, or release, on the same sample.
     case performBatch(PerformBatch)
-    /// Superficie de SCRATCH (`Scratch.swift`).
+    /// SCRATCH surface (`Scratch.swift`).
     case scratch(ScratchInput)
-    /// SEGUIR (`BeatFollower.swift`): el tempo efectivo es el de la sesión por este factor. Es el
-    /// «nudge» de un DJ: acelera o frena un poco para cuadrar la fase, sin re-warpear nada.
+    /// FOLLOW (`BeatFollower.swift`): the effective tempo is the session's times this factor. It's a
+    /// DJ's "nudge": speeds up or slows down a bit to match phase, without re-warping anything.
     case setNudge(Double)
-    /// SEGUIR con el transporte parado: arranca de forma que en la hora `hostTime` (de la máquina,
-    /// en la salida de audio) el transporte vaya por `beat`. Con `beat` negativo, lo que se lance
-    /// justo después cae en el tiempo 0, que es el «uno» de la música de fuera.
+    /// FOLLOW with the transport stopped: starts so that at time `hostTime` (machine,
+    /// at the audio output) the transport is at `beat`. With `beat` negative, what's launched
+    /// right after lands on beat 0, which is the "one" of the outside music.
     case startAligned(beat: Double, hostTime: UInt64)
-    /// Desplaza la rejilla de cuantización (en tiempos): los compases de LoopGrid caen en los de fuera.
+    /// Shifts the quantization grid (in beats): LoopGrid's bars fall on the outside ones.
     case setQuantumOffset(Double)
-    /// JUNTOS: el transporte salta a ese tiempo (el del otro aparato), arrancando si hacía falta.
+    /// TOGETHER: the transport jumps to that beat (the other device's), starting if needed.
     case seek(beat: Double, hostTime: UInt64)
-    /// JUNTOS: lo que suena en la pista entró en ese tiempo (mismo punto del loop en los dos).
+    /// TOGETHER: what plays on the track entered at that beat (same loop point on both).
     case setStart(track: Int, beat: Double)
-    /// MORPHING (`MorphBatch`): sustituye al que hubiera (lo que suena en ese momento es su paso 0).
+    /// MORPHING (`MorphBatch`): replaces the existing one (what plays at that moment is its step 0).
     case morph(MorphBatch)
-    /// El crossfader a mano: posición 0...1 del camino entero. Se sigue al momento (suavizado 25 ms).
+    /// The crossfader by hand: position 0...1 of the whole path. Followed at once (25 ms smoothing).
     case morphPosition(Double)
-    /// Se suelta el crossfader: en el extremo A vuelve a A; si no, sigue solo hacia B.
+    /// The crossfader is released: at end A it returns to A; otherwise, continues alone to B.
     case morphRelease
-    /// Se acaba el morphing donde esté: cada pista se queda con lo que más suena (fundido de 120 ms).
+    /// The morph ends where it is: each track keeps what sounds loudest (120 ms fade).
     case morphCancel
-    /// AURICULARES (`PhonesRing.swift`): la pista entera sale por ellos y no por los altavoces.
+    /// HEADPHONES (`PhonesRing.swift`): the whole track goes to them and not to the speakers.
     case setPhones(track: Int, on: Bool)
-    /// Un clip solo por los auriculares, a compás, sin tocar lo que suena en su pista. nil: parar.
+    /// A clip only in the headphones, in time, without touching what plays on its track. nil: stop.
     case phonesClip(track: Int, slot: Int, clip: ClipBuffer?)
 }
 
-/// Qué hace un pad mantenido con STUTTER encendido. Mismos números que `PerformCatalog`.
+/// What a held pad does with STUTTER on. Same numbers as `PerformCatalog`.
 public enum PerformMode: Int, Codable, CaseIterable, Sendable {
-    /// Repite el trozo en curso.
+    /// Repeats the current slice.
     case stutter
-    /// Suena hacia atrás desde donde iba.
+    /// Plays backwards from where it was.
     case reverse
-    /// Se frena hasta pararse en 4 trozos (con 1/16, un tiempo).
+    /// Slows to a stop over 4 slices (at 1/16, one beat).
     case tapeStop
-    /// A media velocidad (una octava más grave).
+    /// At half speed (an octave lower).
     case halfTime
-    /// Corta a ritmo: un trozo suena, el siguiente no.
+    /// Rhythmic chopping: one slice plays, the next doesn't.
     case gate
-    /// Reordenar: los trozos de cada compás, del último al primero.
+    /// Reorder: each bar's slices, from last to first.
     case backwards
-    /// Reordenar: un orden al azar, nuevo en cada compás.
+    /// Reorder: a random order, new on each bar.
     case shuffle
-    /// Reordenar: el compás en cuartos, tocados 1-1-3-4.
+    /// Reorder: the bar in quarters, played 1-1-3-4.
     case pattern1134
-    /// Reordenar: cada trozo al revés, en su sitio.
+    /// Reorder: each slice reversed, in place.
     case sliceReverse
 }
 
-/// Orden de hasta 16 trozos, de tamaño fijo para el hilo de audio.
+/// Order of up to 16 slices, fixed size for the audio thread.
 struct Perm16 {
     var values: (Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8, Int8) =
         (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
@@ -239,7 +239,7 @@ struct Perm16 {
         set { withUnsafeMutableBytes(of: &values) { $0.storeBytes(of: Int8(newValue), toByteOffset: i, as: Int8.self) } }
     }
 
-    /// Barajado (Fisher-Yates) de los `n` primeros, con un azar fijado por `seed`.
+    /// Shuffle (Fisher-Yates) of the first `n`, with randomness set by `seed`.
     static func shuffled(_ n: Int, seed: UInt64) -> Perm16 {
         var p = Perm16()
         var x = seed | 1
@@ -269,12 +269,12 @@ public struct Peaks8: Sendable {
 
 public struct MixerStats: Sendable {
     public var renders: Int
-    /// Tiempo de cálculo / tiempo del bloque. Por encima de ~0.7 hay riesgo de cortes.
+    /// Compute time / block time. Above ~0.7 there is a risk of dropouts.
     public var maxLoad: Double
     public var avgLoad: Double
     public var eventDrops: Int
     public var retireDrops: Int
-    /// Muestras en las que actuó el limitador suave del master.
+    /// Samples where the master's soft limiter acted.
     public var clippedSamples: Int
     public var maxBlock: Int
 }
@@ -289,34 +289,34 @@ public enum MixerEvent: Sendable {
     case clipSwapped(track: Int, slot: Int, beat: Double, frame: Int64)
     case loopWrapped(track: Int, slot: Int, beat: Double, frame: Int64)
     case tempoChanged(bpm: Double, beat: Double, frame: Int64)
-    /// Hasta aquí, los eventos de la pista llevan los números de casilla de antes de reordenarla.
+    /// Up to here, the track's events carry the cell numbers from before reordering it.
     case slotsRemapped(track: Int)
     case meters(beat: Double, frame: Int64, peaks: Peaks8, master: Float)
     case stats(MixerStats)
-    /// Sonó un pad. `beat`: tiempo del transporte (`DrumEngine.stopped` si está parado; justo al
-    /// arrancar puede ser algo negativo: un golpe adelantado al primer tiempo). `live`: lo tocó un dedo
-    /// (o REPEAT), no el patrón grabado.
+    /// A pad sounded. `beat`: transport beat (`DrumEngine.stopped` if stopped; right at
+    /// start it can be slightly negative: a hit ahead of the first beat). `live`: played by a finger
+    /// (or REPEAT), not the recorded pattern.
     case drumHit(pad: Int, velocity: Float, semis: Int, beat: Double, live: Bool)
-    /// Un lanzamiento o parada en cola que ya no va a ocurrir (lo ha sustituido un morphing).
+    /// A queued launch or stop that will no longer happen (a morph replaced it).
     case queueCleared(track: Int)
-    /// MORPHING `id`: dónde va (0...`steps` − 1) y si va a mano. Con los medidores.
+    /// MORPHING `id`: where it is (0...`steps` − 1) and whether by hand. With the meters.
     case morphMoved(id: Int, x: Double, steps: Int, manual: Bool)
-    /// Acabó en el paso `step` (0: volvió a A; `steps` − 1: llegó a B; -1: cortado o sustituido).
+    /// Ended at step `step` (0: back to A; `steps` − 1: reached B; -1: cut or replaced).
     case morphEnded(id: Int, step: Int)
-    /// AURICULARES: el clip suelto (un golpe) se acabó solo.
+    /// HEADPHONES: the lone clip (a hit) ended by itself.
     case phonesEnded
 }
 
-/// El mezclador: 8 pistas, un clip sonando por pista, lanzamiento cuantizado.
+/// The mixer: 8 tracks, one clip playing per track, quantized launch.
 ///
-/// Todo lo que pasa aquí ocurre en el hilo de audio. Sin bloqueos y sin reservar
-/// memoria: las órdenes llegan por `commands`, los eventos salen por `events` y los
-/// clips que dejan de usarse se devuelven por `retired` para liberarse en el hilo
-/// principal. El mismo código se ejecuta en tiempo real (AVAudioSourceNode) y en
-/// diferido (pruebas y `render`), así que lo que se prueba es lo que suena.
+/// Everything here happens on the audio thread. Without locks and without allocating
+/// memory: commands arrive via `commands`, events leave via `events` and the
+/// clips no longer used are returned via `retired` to be freed on the main
+/// thread. The same code runs in real time (AVAudioSourceNode) and
+/// offline (tests and `render`), so what is tested is what sounds.
 ///
-/// La posición de cada loop se deriva del tiempo musical en cada bloque, no se
-/// acumula: no hay deriva por muchas vueltas que dé.
+/// Each loop's position is derived from musical time in every block, not
+/// accumulated: no drift however many times it goes round.
 public final class Mixer: @unchecked Sendable {
     public static let trackCount = 8
     public let sampleRate: Double
@@ -347,16 +347,16 @@ public final class Mixer: @unchecked Sendable {
         }
     }
 
-    /// Cómo se lee el clip mientras el dedo sigue en el pad.
+    /// How the clip is read while the finger stays on the pad.
     struct Reader {
         var mode: PerformMode
-        /// Tiempo en que empezaría el clip (el de la voz que suena, o 0): de ahí sale la rejilla.
+        /// Beat where the clip would start (the sounding voice's, or 0): the grid comes from it.
         var anchor: Double
         var div: Double
-        /// Cuándo se pulsó y por dónde iba el clip (en tiempos).
+        /// When it was pressed and where the clip was (in beats).
         var t0: Double
         var from: Double
-        /// Stutter: el trozo fijo, en fotogramas del clip.
+        /// Stutter: the fixed slice, in clip frames.
         var start: Double = 0
         var len: Double = 64
         var pos: Double = 0
@@ -366,11 +366,11 @@ public final class Mixer: @unchecked Sendable {
         var gate: Float = 1
     }
 
-    /// Lo que hace un pad mantenido, encima de lo que suena.
+    /// What a held pad does, on top of what plays.
     struct Perform {
         var clip: ClipBuffer
         var reader: Reader
-        /// Lectura anterior, fundiéndose con la nueva al cambiar modo o tamaño (3 ms).
+        /// Previous read, crossfading into the new one on mode or size change (3 ms).
         var old: Reader?
         var oldGain: Float = 0
         var mix: Float = 0
@@ -395,7 +395,7 @@ public final class Mixer: @unchecked Sendable {
         return r
     }
 
-    /// Un clip del morphing, ya resuelto: qué clip, su casilla y desde qué tiempo se lee.
+    /// A morph clip, already resolved: which clip, its cell and from which beat it's read.
     struct MorphSrc {
         var clip: ClipBuffer?
         var slot: Int
@@ -412,10 +412,10 @@ public final class Mixer: @unchecked Sendable {
 
         init(_ v: Voice) { self.init(clip: v.clip, slot: v.slot, start: v.startBeat, startFrame: v.startFrame) }
 
-        /// Lo mismo sonando (mismo clip en la misma fase).
+        /// The same thing playing (same clip in the same phase).
         func same(_ o: MorphSrc) -> Bool { clip === o.clip && (clip == nil || (start == o.start && startFrame == o.startFrame)) }
 
-        /// Lo que lee el bucle de audio, sin referencias (sin retener ni soltar en cada muestra).
+        /// What the audio loop reads, without references (no retain or release per sample).
         var tap: MorphTap {
             guard let c = clip else { return MorphTap() }
             return MorphTap(left: c.left, right: c.right, frames: c.frames, loop: c.isLoop, beats: c.beats,
@@ -434,30 +434,30 @@ public final class Mixer: @unchecked Sendable {
         var startFrame: Int64 = 0
     }
 
-    /// Una pista dentro del morphing.
+    /// A track inside the morph.
     struct MorphTrack {
-        /// Carril del lote; -1: implícito (pista del morphing anterior que sigue hacia su destino).
+        /// Batch lane; -1: implicit (a previous morph's track still heading to its destination).
         var lane: Int
-        /// Lo que sonaba al empezar (el paso 0): hasta dos clips (si se cortó otro morphing a medias), con su nivel.
+        /// What played at the start (step 0): up to two clips (if another morph was cut midway), with their level.
         var headA: MorphSrc = .silent
         var levelA: Float = 1
         var headB: MorphSrc = .silent
         var levelB: Float = 0
-        /// Carril implícito: lo que suena del paso 1 en adelante.
+        /// Implicit lane: what plays from step 1 onwards.
         var target: MorphSrc = .silent
-        /// Desde qué tiempo (y fotograma, los one-shots) se leen los clips que entran.
+        /// From which beat (and frame, for one-shots) the incoming clips are read.
         var anchor: Double = 0
         var anchorFrame: Int64 = 0
-        /// Casilla que se ha anunciado como la que suena (-1 ninguna).
+        /// Cell announced as the playing one (-1 none).
         var reported: Int = -1
-        /// Reordenaciones de la pista durante el morphing (las casillas del lote son las de antes).
+        /// Track reorderings during the morph (the batch's cells are the old ones).
         var slotMap = SlotMap()
     }
 
     struct Track {
         var main: Voice?
         var fading: Voice?
-        /// Una segunda voz que se apaga: la anterior, si llega otro fundido antes de acabar.
+        /// A second voice fading out: the previous one, if another fade arrives before it ends.
         var fading2: Voice?
         var morph: MorphTrack?
         var pending: Pending?
@@ -466,30 +466,30 @@ public final class Mixer: @unchecked Sendable {
         var gain: Float = 0.8
         var mute = false
         var solo = false
-        /// Por los auriculares: 0 no, 1 sí (`route` va de uno a otro en 10 ms).
+        /// To headphones: 0 no, 1 yes (`route` goes from one to the other in 10 ms).
         var phones = false
         var route: Float = 0
     }
 
-    // Estado del hilo de audio.
+    // Audio thread state.
     private var playing = false
     private var frame: Int64 = 0
     private var anchorFrame: Int64 = 0
     private var anchorBeat: Double = 0
     private var bpm: Double
     private var quantum: Double = 4
-    /// SEGUIR: `bpm` = `baseBpm` · `nudge`; la rejilla de lanzar, corrida `quantumOffset` tiempos.
+    /// FOLLOW: `bpm` = `baseBpm` · `nudge`; the launch grid, shifted `quantumOffset` beats.
     private var baseBpm: Double
     private var nudge = 1.0
     private var quantumOffset = 0.0
-    /// Hora de la máquina (s) del primer fotograma del bloque que se está calculando.
+    /// Machine time (s) of the first frame of the block being computed.
     private var chunkHost = 0.0
-    /// Dónde va el transporte, para SEGUIR (se lee desde otro hilo sin bloqueos).
+    /// Where the transport is, for FOLLOW (read from another thread without locks).
     public let clock = TransportClock()
-    /// Copia mono de lo que sale, para que SEGUIR no se siga a sí mismo. Apagada no cuesta nada.
+    /// Mono copy of the output, so FOLLOW doesn't follow itself. Costs nothing when off.
     public let monitor: SampleRing
     private var tracks = [Track](repeating: Track(), count: Mixer.trackCount)
-    /// Tres efectos por pista, en serie, antes del volumen. Toda su memoria se reserva aquí.
+    /// Three effects per track, in series, before volume. All their memory is allocated here.
     public static let effectSlots = 3
     private let effects: [[EffectUnit]]
     private var idleBeat: Double = 0
@@ -518,12 +518,12 @@ public final class Mixer: @unchecked Sendable {
     private var clipped = 0
     private var biggestBlock = 0
     private let ticksToSeconds: Double
-    /// Los pads de batería (página PADS): van al master como una pista más, después de las 8.
+    /// The drum pads (PADS page): they go to the master as one more track, after the 8.
     private var drums: DrumEngine!
-    /// El disco de la superficie de SCRATCH: va encima de lo que suena en su pista.
+    /// The SCRATCH surface's disc: goes on top of what plays on its track.
     private(set) var scratch: ScratchEngine!
 
-    // AURICULARES: el clip que se escucha suelto, el que se va fundiendo y dónde está el reloj al que sigue.
+    // HEADPHONES: the clip heard on its own, the one fading out and where the clock it follows is.
     private var phonesVoice: Voice?
     private var phonesFading: Voice?
     private var phonesTrack = -1
@@ -540,7 +540,7 @@ public final class Mixer: @unchecked Sendable {
     private var morphManual = false
     private var morphTarget = 0.0
     private var morphX = 0.0
-    /// La posición en cada muestra del bloque (la misma para todas las pistas).
+    /// The position at each sample of the block (the same for all tracks).
     private let morphXBuf: UnsafeMutablePointer<Double>
     private let morphSmoothing: Double
 
@@ -549,7 +549,7 @@ public final class Mixer: @unchecked Sendable {
         self.bpm = bpm
         baseBpm = bpm
         monitor = SampleRing(seconds: 3, sampleRate: sampleRate)
-        _ = HostTime.now // la escala del reloj, calculada aquí y no en el hilo de audio
+        _ = HostTime.now // the clock's scale, computed here and not on the audio thread
         trackL = .allocate(capacity: maxBlock)
         trackR = .allocate(capacity: maxBlock)
         morphXBuf = .allocate(capacity: maxBlock)
@@ -575,23 +575,23 @@ public final class Mixer: @unchecked Sendable {
         morphXBuf.deallocate()
     }
 
-    // MARK: - Lado del hilo principal
+    // MARK: - Main thread side
 
     public func send(_ command: MixerCommand) {
         if !commands.push(command) {
-            trace("error", "cola de órdenes llena; orden descartada", ["command": "\(command)"])
+            trace("error", "command queue full; command dropped", ["command": "\(command)"])
         }
     }
 
-    /// Suelta en el hilo principal los clips que el audio ya no usa.
+    /// Releases on the main thread the clips audio no longer uses.
     public func drainRetired() {
         while retired.pop() != nil {}
     }
 
-    // MARK: - Hilo de audio
+    // MARK: - Audio thread
 
-    /// `hostTime`: hora de la máquina (ticks) en que sale la primera muestra; 0 = ahora.
-    /// `phones`: ahí se SUMA lo de los auriculares, antes del volumen general. nil: sale con lo demás.
+    /// `hostTime`: machine time (ticks) when the first sample goes out; 0 = now.
+    /// `phones`: the headphone signal is ADDED there, before the master volume. nil: goes with the rest.
     public func render(frames n: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>,
                        phones: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>)? = nil, hostTime: UInt64 = 0) {
         let host0 = HostTime.seconds(hostTime != 0 ? hostTime : mach_absolute_time())
@@ -629,8 +629,8 @@ public final class Mixer: @unchecked Sendable {
     }
 
     private func startTransport() {
-        // Plato B: el transporte es el del A. Se le pide que arranque (`DeckBus`) y lo lanzado
-        // aquí, en cola para el tiempo 0, entra con él.
+        // Deck B: the transport is A's. It's asked to start (`DeckBus`) and what's launched
+        // here, queued for beat 0, enters with it.
         guard leader == nil else { wantsStart = true; return }
         playing = true
         anchorFrame = frame
@@ -654,7 +654,7 @@ public final class Mixer: @unchecked Sendable {
         emit(.stopQueued(track: t, atBeat: beat, nowBeat: now))
     }
 
-    /// La voz principal pasa a fundirse.
+    /// The main voice moves to fading.
     private func fadeMain(_ t: Int) {
         guard var v = tracks[t].main else { return }
         v.gainStep = -fadeOut
@@ -662,8 +662,8 @@ public final class Mixer: @unchecked Sendable {
         tracks[t].main = nil
     }
 
-    /// Una voz más que se apaga: la que se estaba apagando sigue en la segunda (solo se corta una
-    /// tercera, que ya casi no suena).
+    /// One more voice fading out: the one already fading stays in the second (only a
+    /// third one is cut, which is barely audible by then).
     private func pushFade(_ t: Int, _ v: Voice) {
         if let old = tracks[t].fading2 { retire(old.clip) }
         tracks[t].fading2 = tracks[t].fading
@@ -700,7 +700,7 @@ public final class Mixer: @unchecked Sendable {
                 let beat = playing ? beatAt(frame) : 0
                 endMorph(step: -1, x: morphX, at: 0, ramp: 0)
                 stopVoices()
-                // Plato B: para sus clips, pero el transporte sigue siendo el del A.
+                // Deck B: stops its clips, but the transport is still A's.
                 guard leader == nil else { break }
                 if playing { emit(.transportStopped(frame: frame, beat: beat)) }
                 playing = false
@@ -728,7 +728,7 @@ public final class Mixer: @unchecked Sendable {
                 guard let clip else { break }
                 phonesTrack = t
                 phonesPlaying = playing
-                // En marcha, como si hubiera entrado al empezar este compás; parado, desde el principio.
+                // Running, as if it had entered at the start of this bar; stopped, from the beginning.
                 let start = playing ? (beatAt(frame) / 4).rounded(.down) * 4 : idleBeat
                 phonesVoice = Voice(clip: clip, slot: slot, startBeat: start, startFrame: frame, gainStep: fadeIn)
             case .setQuantum(let q): quantum = q
@@ -738,7 +738,7 @@ public final class Mixer: @unchecked Sendable {
             case .replaceClip(let t, let slot, let clip):
                 var adopted = false
                 if var v = tracks[t].main, v.slot == slot {
-                    // Fundido cruzado entre el render viejo y el nuevo, en la misma posición musical.
+                    // Crossfade between the old render and the new one, at the same musical position.
                     fadeMain(t)
                     v.clip = clip
                     v.gain = 0
@@ -753,7 +753,7 @@ public final class Mixer: @unchecked Sendable {
                     adopted = true
                 }
                 if phonesTrack == t, var v = phonesVoice, v.slot == slot {
-                    // El que se escucha en los auriculares, también con su tempo y su tono nuevos.
+                    // The one heard in the headphones, also with its new tempo and pitch.
                     fadePhones()
                     v.clip = clip
                     v.gain = 0
@@ -764,7 +764,7 @@ public final class Mixer: @unchecked Sendable {
                 if !adopted { retire(clip) }
 
             case .perform(let t, let clip):
-                // Desde la división en curso del clip, en el mismo sitio en que sonaría.
+                // From the clip's current division, at the same spot where it would be.
                 let now = playing ? beatAt(frame) : idleBeat
                 let anchor = tracks[t].main.map { $0.clip === clip ? $0.startBeat : 0 } ?? 0
                 let mix = tracks[t].perform?.mix ?? 0
@@ -835,7 +835,7 @@ public final class Mixer: @unchecked Sendable {
                 emit(.slotsRemapped(track: t))
 
             case .performBatch(let batch):
-                // Como `.perform`, pero todas las pistas con el mismo `now`.
+                // Like `.perform`, but all tracks with the same `now`.
                 let now = playing ? beatAt(frame) : idleBeat
                 for e in batch.entries {
                     let t = e.track
@@ -859,7 +859,7 @@ public final class Mixer: @unchecked Sendable {
                 morphManual = false
                 morphBase = morphX
                 morphStart = beatAt(frame)
-                // Soltado en A: vuelve a A. En cualquier otro sitio: sigue solo hacia B.
+                // Released at A: back to A. Anywhere else: continues alone to B.
                 morphDir = morphTarget <= 0.02 ? -1 : 1
             case .morphCancel:
                 endMorph(step: -1, x: morphX, at: 0, ramp: Float(0.12 * sampleRate))
@@ -871,7 +871,7 @@ public final class Mixer: @unchecked Sendable {
 
     typealias Weighted = (src: MorphSrc, w: Float)
 
-    /// Las tres fuentes de más a menos peso (sin reservar memoria).
+    /// The three sources from most to least weight (without allocating).
     private static func ranked(_ m: MorphMix, audibleOnly: Bool) -> (Weighted, Weighted, Weighted) {
         func w(_ s: MorphSrc, _ x: Float) -> Float { audibleOnly && s.clip == nil ? 0 : x }
         var a: Weighted = (m.s1, w(m.s1, m.w1)), b: Weighted = (m.s2, w(m.s2, m.w2)), c: Weighted = (m.s3, w(m.s3, m.w3))
@@ -881,22 +881,22 @@ public final class Mixer: @unchecked Sendable {
         return (a, b, c)
     }
 
-    /// Suelta (en el hilo principal) los clips que guarda una pista del morphing.
+    /// Releases (on the main thread) the clips a morph track holds.
     private func retireMorph(_ m: MorphTrack) {
         if let c = m.headA.clip { retire(c) }
         if let c = m.headB.clip { retire(c) }
         if let c = m.target.clip { retire(c) }
     }
 
-    /// Arranca un morphing. Lo que suena en cada pista del lote es su paso 0; si había otro morphing,
-    /// su mezcla de ese momento (hasta dos clips) es el paso 0 y sus pistas que no están en el lote
-    /// siguen hacia su destino.
+    /// Starts a morph. What plays on each batch track is its step 0; if there was another morph,
+    /// its mix at that moment (up to two clips) is step 0 and its tracks not in the batch
+    /// carry on to their destination.
     private func startMorph(_ batch: MorphBatch) {
         if !playing { startTransport() }
         let now = beatAt(frame)
         let q = quantize(now, atLeast: batch.minQuantum)
         let qFrame = frame + Int64(max(0, (q - now) * 60 / bpm * sampleRate))
-        // La fase de lo que entra: la de lo que ya suena (de la misma pista o, si no, de otra).
+        // The phase of what comes in: that of what already plays (same track or, failing that, another).
         var anchor = q
         for t in 0..<Mixer.trackCount {
             if let v = tracks[t].main { anchor = v.startBeat; break }
@@ -907,12 +907,12 @@ public final class Mixer: @unchecked Sendable {
             var lane = -1
             for (i, l) in batch.lanes.enumerated() where l.track == t { lane = i; break }
             if let m = tracks[t].morph, let old {
-                // Lo que suena ahora mismo de ese morphing, congelado como paso 0.
+                // What sounds right now of that morph, frozen as step 0.
                 let r = Self.ranked(morphMix(m, old, x: morphX), audibleOnly: true)
                 var n = MorphTrack(lane: lane)
                 if r.0.w > 1e-4 { n.headA = r.0.src; n.levelA = r.0.w }
                 if r.1.w > 1e-4 { n.headB = r.1.src; n.levelB = r.1.w }
-                // Un tercero que aún sonaba un poco: se apaga aparte.
+                // A third one still sounding a bit: fades out separately.
                 if r.2.w > 1e-4, let c = r.2.src.clip { pushFade(t, fadeVoice(r.2.src, clip: c, gain: r.2.w, beat: now, ramp: 0)) }
                 if lane < 0 { n.target = morphStep(m, old.steps - 1, old) }
                 n.anchor = n.headA.clip != nil ? n.headA.start : anchor
@@ -931,7 +931,7 @@ public final class Mixer: @unchecked Sendable {
                 }
                 n.anchor = n.headA.clip != nil ? n.headA.start : anchor
                 n.anchorFrame = qFrame
-                // Lo que estaba en cola en esta pista ya no va a ocurrir.
+                // What was queued on this track will no longer happen.
                 if tracks[t].pending != nil {
                     setPending(t, nil)
                     emit(.queueCleared(track: t))
@@ -952,8 +952,8 @@ public final class Mixer: @unchecked Sendable {
         morphX = 0
     }
 
-    /// Una voz normal que se apaga en `ramp` muestras (0: en 6 ms), desde una fuente del morphing,
-    /// en la posición en que va.
+    /// A normal voice fading out over `ramp` samples (0: in 6 ms), from a morph source,
+    /// at its current position.
     private func fadeVoice(_ s: MorphSrc, clip: ClipBuffer, gain: Float, beat: Double, ramp: Float, at off: Int = 0) -> Voice {
         var pos: Double
         if clip.isLoop {
@@ -968,7 +968,7 @@ public final class Mixer: @unchecked Sendable {
                      gainStep: ramp > 0 ? -gain / ramp : -fadeOut)
     }
 
-    /// El clip del paso `k` (≥ 1) de una pista. El que ya sonaba al empezar sigue en su fase.
+    /// The clip of step `k` (≥ 1) of a track. The one already playing at the start keeps its phase.
     private func morphStep(_ m: MorphTrack, _ k: Int, _ batch: MorphBatch) -> MorphSrc {
         if m.lane < 0 { return m.target }
         let lane = batch.lanes[m.lane]
@@ -981,9 +981,9 @@ public final class Mixer: @unchecked Sendable {
         return MorphSrc(clip: clip, slot: slot, start: m.anchor, startFrame: m.anchorFrame)
     }
 
-    /// Las tres fuentes de una pista en el tramo de `x` y su peso (amplitud): s1 (y s2, en el primer
-    /// tramo si se partió de una mezcla) bajan con cos; s3 sube con sin. Si s3 es lo mismo que ya
-    /// suena, no se suma dos veces: sube su nivel hasta 1.
+    /// The three sources of a track in the segment of `x` and their weight (amplitude): s1 (and s2, in the first
+    /// segment if it started from a mix) go down with cos; s3 goes up with sin. If s3 is what already
+    /// plays, it isn't added twice: its level rises to 1.
     struct MorphMix {
         var seg: Int
         var s1: MorphSrc, s2: MorphSrc, s3: MorphSrc
@@ -1009,7 +1009,7 @@ public final class Mixer: @unchecked Sendable {
         return (l1 * c, l2 * c, s)
     }
 
-    /// Una muestra de una fuente en el tiempo `beat` (el fotograma `f`, para los one-shots).
+    /// One sample of a source at beat `beat` (frame `f`, for one-shots).
     @inline(__always)
     private func tapSample(_ s: MorphTap, beat: Double, f: Int64, bpf: Double) -> (Float, Float) {
         guard let L = s.left, let R = s.right else { return (0, 0) }
@@ -1026,7 +1026,7 @@ public final class Mixer: @unchecked Sendable {
             if pos < 0 || pos >= Double(len) { return (0, 0) }
             step = 1
         }
-        // Como `renderVoice`: a velocidad 1, la muestra más cercana.
+        // Like `renderVoice`: at speed 1, the nearest sample.
         if abs(step - 1) < 1e-9 {
             var idx = Int(pos + 0.5)
             if idx >= len { idx = s.loop ? idx - len : len - 1 }
@@ -1038,7 +1038,7 @@ public final class Mixer: @unchecked Sendable {
         return (L[i0] + (L[i1] - L[i0]) * frac, R[i0] + (R[i1] - R[i0]) * frac)
     }
 
-    /// La posición en cada muestra del bloque.
+    /// The position at each sample of the block.
     private func advanceMorph(_ n: Int, beat0: Double, bpf: Double) {
         guard let batch = morph else { return }
         let last = Double(batch.steps - 1)
@@ -1085,9 +1085,9 @@ public final class Mixer: @unchecked Sendable {
         }
     }
 
-    /// La pista sale del morphing en la posición `x`: lo que más suena pasa a ser la voz principal (y
-    /// sube a 1 en `ramp` muestras) y lo demás se apaga en `ramp` (o en 6 ms, con `ramp` 0). Con
-    /// `keep` false, todo se apaga.
+    /// The track leaves the morph at position `x`: what sounds loudest becomes the main voice (and
+    /// rises to 1 over `ramp` samples) and the rest fades over `ramp` (or in 6 ms, with `ramp` 0). With
+    /// `keep` false, everything fades out.
     private func collapseMorph(_ t: Int, x: Double, at off: Int, ramp: Float, keep: Bool) {
         guard let batch = morph, let m = tracks[t].morph else { return }
         let r = Self.ranked(morphMix(m, batch, x: x), audibleOnly: false)
@@ -1111,7 +1111,7 @@ public final class Mixer: @unchecked Sendable {
         tracks[t].morph = nil
     }
 
-    /// Anuncia que en la pista suena otra casilla (para la parrilla y los paisajes).
+    /// Announces that another cell is playing on the track (for the grid and landscapes).
     private func report(_ t: Int, _ old: Int, _ new: Int, at off: Int) {
         guard old != new else { return }
         let f = frame + Int64(off)
@@ -1120,9 +1120,9 @@ public final class Mixer: @unchecked Sendable {
         if new >= 0 { emit(.clipStarted(track: t, slot: new, beat: beat, frame: f)) }
     }
 
-    /// Fin del morphing en la posición `x`. `step` ≥ 0: cada pista se queda con su paso `step` (el
-    /// morphing ya está ahí: sin saltos). -1: cada pista se queda con lo que más suene (en `ramp`
-    /// muestras) o, con `ramp` 0, todo se apaga en 6 ms (parar todo).
+    /// End of the morph at position `x`. `step` ≥ 0: each track keeps its step `step` (the
+    /// morph is already there: no jumps). -1: each track keeps whatever is loudest (over `ramp`
+    /// samples) or, with `ramp` 0, everything goes off in 6 ms (stop all).
     private func endMorph(step: Int, x: Double, at off: Int, ramp: Float) {
         guard let batch = morph else { return }
         let beat = beatAt(frame + Int64(off))
@@ -1157,8 +1157,8 @@ public final class Mixer: @unchecked Sendable {
         morphManual = false
     }
 
-    /// Fin de bloque: quién suena en cada pista (si cambia, se anuncia), si ya ha llegado y, con los
-    /// medidores, por dónde va.
+    /// End of block: who plays on each track (if it changes, it is announced), whether it has arrived
+    /// and, with the meters, how far along it is.
     private func morphBlockEnd(_ n: Int, meters: Bool) {
         guard let batch = morph else { return }
         var any = false
@@ -1173,7 +1173,7 @@ public final class Mixer: @unchecked Sendable {
                 tracks[t].morph = m
             }
         }
-        // Todas las pistas han salido (lanzadas a mano): se acabó.
+        // All tracks have left (launched by hand): it is over.
         if !any {
             emit(.morphEnded(id: batch.id, step: -1))
             retire(batch)
@@ -1203,22 +1203,22 @@ public final class Mixer: @unchecked Sendable {
         }
     }
 
-    // MARK: - Dos platos (`Decks.swift`)
+    // MARK: - Two decks (`Decks.swift`)
 
-    /// Plato B: su transporte es el de este mezclador (el A), copiado al empezar cada bloque.
-    /// Se pone antes de conectarlo al audio (`DeckBus`) y no cambia después.
+    /// Deck B: its transport is that of this mixer (A), copied at the start of each block.
+    /// Set before connecting it to the audio (`DeckBus`) and never changes afterwards.
     var leader: Mixer?
-    /// Transporte del último bloque, para el plato que lo sigue (solo hilo de audio).
+    /// Transport of the last block, for the deck that follows it (audio thread only).
     struct ChunkTransport {
         var beat = 0.0, bpm = 120.0, playing = false, quantumOffset = 0.0
     }
     private(set) var lastChunk = ChunkTransport()
-    /// Plato B parado al que le llega un lanzamiento o un play: el bus arranca el A.
+    /// Stopped deck B that gets a launch or a play: the bus starts A.
     var wantsStart = false
-    /// El bus pide arrancar en el siguiente bloque, como un `.play` (solo hilo de audio).
+    /// The bus asks to start in the next block, like a `.play` (audio thread only).
     var startRequested = false
 
-    /// Mismo tiempo, tempo y rejilla que el líder en este bloque. Si el líder arranca o para, este también.
+    /// Same beat, tempo and grid as the leader in this block. If the leader starts or stops, so does this one.
     private func followLeader(_ l: Mixer) {
         let c = l.lastChunk
         if c.playing != playing {
@@ -1245,7 +1245,7 @@ public final class Mixer: @unchecked Sendable {
         }
         if let l = leader { followLeader(l) }
         applyCommands()
-        if let l = leader { followLeader(l) } // lo que hayan tocado las órdenes (tempo propio, SEGUIR) no cuenta
+        if let l = leader { followLeader(l) } // whatever the commands touched (own tempo, FOLLOW) does not count
         lastChunk = ChunkTransport(beat: playing ? beatAt(frame) : 0, bpm: bpm, playing: playing, quantumOffset: quantumOffset)
         outL.update(repeating: 0, count: n)
         outR.update(repeating: 0, count: n)
@@ -1253,7 +1253,7 @@ public final class Mixer: @unchecked Sendable {
         let bpf = bpm / 60 / sampleRate
         let beat0 = playing ? beatAt(frame) : 0
         let anySolo = tracks.contains { $0.solo }
-        // Los efectos a tempo siguen el compás; con el transporte parado, un reloj propio.
+        // Tempo effects follow the bar; with the transport stopped, their own clock.
         let fxBeat = playing ? beat0 : idleBeat
         idleBeat += Double(n) * bpf
         if morph != nil { advanceMorph(n, beat0: beat0, bpf: bpf) }
@@ -1313,8 +1313,8 @@ public final class Mixer: @unchecked Sendable {
             let r = outR[i] * mg
             let a = max(abs(l), abs(r))
             if a > masterPeak { masterPeak = a }
-            // Por encima de -2 dBFS entra una curva suave que nunca pasa de 1: ocho loops
-            // normalizados sumados saturan seguro, y el recorte digital suena mucho peor.
+            // Above -2 dBFS a soft curve kicks in that never goes past 1: eight normalized
+            // loops added up will surely clip, and digital clipping sounds much worse.
             if a > Mixer.kneeStart { clipped += 1 }
             outL[i] = Mixer.softClip(l)
             outR[i] = Mixer.softClip(r)
@@ -1349,7 +1349,7 @@ public final class Mixer: @unchecked Sendable {
         }
     }
 
-    /// Lo que se escucha suelto pasa a fundirse (6 ms).
+    /// What is auditioned on its own starts to fade out (6 ms).
     private func fadePhones() {
         guard var v = phonesVoice else { return }
         if let old = phonesFading { retire(old.clip) }
@@ -1360,7 +1360,7 @@ public final class Mixer: @unchecked Sendable {
 
     private func renderPhonesClip(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, beat: Double, bpf: Double) {
         guard phonesVoice != nil || phonesFading != nil else { return }
-        // Arrancó o paró la música: el clip se coloca en el reloj nuevo.
+        // The music started or stopped: the clip is placed on the new clock.
         if playing != phonesPlaying {
             phonesPlaying = playing
             if var v = phonesVoice, v.clip.isLoop {
@@ -1417,7 +1417,7 @@ public final class Mixer: @unchecked Sendable {
     private func firePending(_ t: Int, at off: Int) {
         guard let p = tracks[t].pending else { return }
         tracks[t].pending = nil
-        // Lanzar o parar a mano una pista del morphing: sale de él desde donde iba.
+        // Launching or stopping a morph track by hand: it leaves the morph from where it was.
         if tracks[t].morph != nil { collapseMorph(t, x: morphXBuf[max(0, min(maxBlock - 1, off))], at: off, ramp: 0, keep: true) }
         let f = frame + Int64(off)
         switch p {
@@ -1440,7 +1440,7 @@ public final class Mixer: @unchecked Sendable {
         if var v = tracks[t].main {
             let step: Double
             if v.clip.isLoop {
-                // Posición derivada del tiempo musical: sin deriva acumulada.
+                // Position derived from musical time: no accumulated drift.
                 var local = (beat0 + Double(from) * bpf - v.startBeat).truncatingRemainder(dividingBy: v.clip.beats)
                 if local < 0 { local += v.clip.beats }
                 v.pos = local * v.clip.framesPerBeat
@@ -1485,8 +1485,8 @@ public final class Mixer: @unchecked Sendable {
         if tracks[t].morph != nil { renderMorph(t, from, to, beat0: beat0, bpf: bpf) }
     }
 
-    /// Con pads pulsados, un cambio de modo o de tamaño se oye al momento: la lectura nueva
-    /// arranca donde toca y la vieja se funde con ella en 3 ms.
+    /// With pads held down, a change of mode or size is heard at once: the new read
+    /// starts where it should and the old one crossfades into it in 3 ms.
     private func relaunchPerforms() {
         let now = playing ? beatAt(frame) : idleBeat
         for t in 0..<Mixer.trackCount {
@@ -1510,7 +1510,7 @@ public final class Mixer: @unchecked Sendable {
                 (clip.right[i0] + (clip.right[i1] - clip.right[i0]) * frac) * env)
     }
 
-    /// Una muestra de la lectura `r` en el tiempo `now`. Los cortes llevan fundidos de 2 ms.
+    /// One sample of read `r` at time `now`. The cuts have 2 ms fades.
     @inline(__always)
     private func readerSample(_ r: inout Reader, _ clip: ClipBuffer, now: Double, step: Double, ramp: Double) -> (Float, Float) {
         let fpb = clip.framesPerBeat
@@ -1529,7 +1529,7 @@ public final class Mixer: @unchecked Sendable {
         case .halfTime:
             src = r.from + (now - r.t0) / 2
         case .tapeStop:
-            // La velocidad baja en línea recta hasta 0 en 4 trozos; luego, silencio.
+            // The speed drops in a straight line to 0 over 4 slices; then, silence.
             let d = 4 * r.div, e = now - r.t0
             if e >= d { return (0, 0) }
             src = r.from + e - e * e / (2 * d)
@@ -1575,8 +1575,8 @@ public final class Mixer: @unchecked Sendable {
         return clipSample(clip, src * fpb, env)
     }
 
-    /// Lo que hace el pad mantenido entra y sale en 3 ms sobre lo que suena; lo de debajo sigue
-    /// avanzando, así que al soltar la pista vuelve a tempo.
+    /// What the held pad does comes in and out in 3 ms over what is playing; what is underneath keeps
+    /// advancing, so on release the track returns in tempo.
     private func renderPerform(_ t: Int, _ n: Int, beat: Double, bpf: Double) {
         guard var pf = tracks[t].perform else { return }
         let clip = pf.clip
@@ -1605,8 +1605,8 @@ public final class Mixer: @unchecked Sendable {
         }
     }
 
-    /// Mezcla una voz en el buffer de la pista. Devuelve si terminó (one-shot), si ya
-    /// no suena (fundido completo) y el fotograma donde el loop dio la vuelta.
+    /// Mixes a voice into the track buffer. Returns whether it ended (one-shot), whether it
+    /// no longer sounds (fade complete) and the frame where the loop wrapped around.
     @inline(__always)
     private func renderVoice(_ v: inout Voice, step: Double, _ from: Int, _ to: Int) -> (ended: Bool, silent: Bool, wrapAt: Int?) {
         let clip = v.clip
@@ -1617,8 +1617,8 @@ public final class Mixer: @unchecked Sendable {
         var g = v.gain
         let gs = v.gainStep
         var wrapAt: Int?
-        // A velocidad 1 se lee la muestra más cercana: interpolar con un desfase
-        // fraccionario fijo sería un filtro paso bajo gratuito.
+        // At speed 1 the nearest sample is read: interpolating with a fixed fractional
+        // offset would be a free low-pass filter.
         let exact = abs(step - 1) < 1e-9
         for i in from..<to {
             if pos >= lenD {

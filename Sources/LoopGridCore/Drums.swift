@@ -2,14 +2,14 @@ import AVFoundation
 import Foundation
 import LoopGridRemote
 
-/// Bancos de la página PADS. Cada banco es una carpeta con `kit.json` y sus samples, sacada
-/// de un Drum Rack de Ableton por `scripts/kits_from_ableton.py`:
+/// Kits of the PADS page. Each kit is a folder with `kit.json` and its samples, taken
+/// from an Ableton Drum Rack by `scripts/kits_from_ableton.py`:
 ///
 ///     ~/Music/LoopGrid/Kits/808 Core Kit/kit.json
 ///     ~/Music/LoopGrid/Kits/808 Core Kit/00 Kick 808 Tone1.wav …
 ///
-/// En el iPad/iPhone (modo Autónomo) la carpeta es Autónomo/Kits, copiada del Mac.
-/// «Sintético» no tiene ficheros: se calcula al cargarlo (sirve sin nada copiado y en las pruebas).
+/// On the iPad/iPhone (Standalone mode) the folder is Autónomo/Kits, copied from the Mac.
+/// «Sintético» has no files: it is computed on loading (works with nothing copied and in tests).
 public struct DrumKitFile: Codable, Equatable, Sendable {
     public var name: String
     public var source: String?
@@ -17,17 +17,17 @@ public struct DrumKitFile: Codable, Equatable, Sendable {
 
     public struct Pad: Codable, Equatable, Sendable {
         public var name: String
-        /// Relativo a la carpeta del banco (o ruta absoluta).
+        /// Relative to the kit folder (or absolute path).
         public var file: String
         public var choke: Int?
-        /// Recorte del Simpler, en fotogramas del fichero (0 = sin recorte).
+        /// Simpler trim, in file frames (0 = no trim).
         public var start: Int?
         public var end: Int?
-        /// Recorte del Drum Sampler, en fracción del fichero.
+        /// Drum Sampler trim, as a fraction of the file.
         public var startFrac: Double?
         public var lenFrac: Double?
         public var semis: Int?
-        /// Ganancia lineal.
+        /// Linear gain.
         public var gain: Double?
 
         public init(name: String, file: String, choke: Int? = nil) {
@@ -39,10 +39,12 @@ public struct DrumKitFile: Codable, Equatable, Sendable {
 }
 
 public enum DrumKits {
-    public static let synthName = "Sintético"
-    public static let slicePrefix = "Trozos: "
+    public static let synthName = "Synthetic"
+    /// Older sessions and settings have it in Spanish.
+    static func current(_ name: String) -> String { name == "Sintético" ? synthName : name }
+    public static let slicePrefix = "Slices: "
 
-    /// Carpeta de los bancos. El iPad la cambia a la suya al arrancar el modo Autónomo.
+    /// Kits folder. The iPad changes it to its own on starting Standalone mode.
     nonisolated(unsafe) public static var directory: URL = {
         #if os(macOS)
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music/LoopGrid/Kits", isDirectory: true)
@@ -52,7 +54,7 @@ public enum DrumKits {
         #endif
     }()
 
-    /// «Sintético» y los bancos de la carpeta, por orden alfabético.
+    /// «Sintético» and the kits in the folder, in alphabetical order.
     public static func names() -> [String] {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let found = dirs.filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("kit.json").path) }
@@ -68,10 +70,10 @@ public enum DrumKits {
         return try? JSONDecoder().decode(DrumKitFile.self, from: data)
     }
 
-    /// Lee un banco y lo deja listo para el hilo de audio (fuera del hilo principal: lee ficheros).
+    /// Reads a kit and gets it ready for the audio thread (off the main thread: reads files).
     public static func load(_ name: String, sampleRate sr: Double) throws -> DrumKitBuffer {
         if name == synthName { return synth(sampleRate: sr) }
-        guard let kit = file(name) else { throw AudioIOError.conversionFailed("no hay banco «\(name)»") }
+        guard let kit = file(name) else { throw AudioIOError.conversionFailed("there is no kit “\(name)”") }
         let folder = kitURL(name)
         var buffers = [StereoBuffer?](repeating: nil, count: DrumCatalog.padCount)
         var names = [String](repeating: "", count: DrumCatalog.padCount)
@@ -83,7 +85,7 @@ public enum DrumKits {
             guard let pad else { continue }
             let url = pad.file.hasPrefix("/") ? URL(fileURLWithPath: pad.file) : folder.appendingPathComponent(pad.file)
             do {
-                // Un break troceado en 16 pads es un solo fichero: se lee una vez.
+                // A break sliced into 16 pads is a single file: read once.
                 let whole: StereoBuffer
                 if let c = cache[url.path] { whole = c } else {
                     let file = try AudioIO.load(url: url, targetRate: sr)
@@ -107,14 +109,14 @@ public enum DrumKits {
                 semis[i] = max(-48, min(48, pad.semis ?? 0))
                 gains[i] = Float(pad.gain ?? 1)
             } catch {
-                trace("warn", "pad del banco sin audio", ["kit": name, "pad": i, "file": pad.file, "error": "\(error)"])
+                trace("warn", "kit pad without audio", ["kit": name, "pad": i, "file": pad.file, "error": "\(error)"])
             }
         }
         return DrumKitBuffer(name: name, buffers: buffers, names: names, chokes: chokes, semis: semis, gains: gains)
     }
 
-    /// Los 16 trozos iguales de un loop ya ajustado al tempo: el pad 0 es el principio. Todos en
-    /// el mismo grupo de choke, así tocados en orden suenan como el loop.
+    /// The 16 equal slices of a loop already fitted to tempo: pad 0 is the start. All in
+    /// the same choke group, so played in order they sound like the loop.
     public static func slices(of clip: ClipBuffer, name: String, sampleRate sr: Double) -> DrumKitBuffer {
         let n = DrumCatalog.padCount
         var buffers = [StereoBuffer?](repeating: nil, count: n)
@@ -129,18 +131,18 @@ public enum DrumKits {
             fadeEdges(&buf, fadeIn: 0.0015, fadeOut: 0.004)
             buffers[i] = buf
         }
-        let names = (0..<n).map { "Trozo \($0 + 1)" }
+        let names = (0..<n).map { "Slice \($0 + 1)" }
         return DrumKitBuffer(name: slicePrefix + name, buffers: buffers, names: names,
                              chokes: Array(repeating: 1, count: n), semis: Array(repeating: 0, count: n),
                              gains: Array(repeating: 1, count: n), pitched: false)
     }
 
-    /// Quita el silencio del principio (algunos samples traen unos ms antes del golpe): con
-    /// los dedos, cualquier retraso se nota.
+    /// Removes the leading silence (some samples carry a few ms before the hit): with
+    /// fingers, any delay is noticeable.
     static func trimSilence(_ b: inout StereoBuffer) {
         let peak = max(b.left.map(abs).max() ?? 0, b.right.map(abs).max() ?? 0)
         guard peak > 0 else { return }
-        let threshold = peak * 0.003 // -50 dB del pico
+        let threshold = peak * 0.003 // -50 dB from the peak
         var first = 0
         while first < b.frames - 1, abs(b.left[first]) < threshold, abs(b.right[first]) < threshold { first += 1 }
         let back = Int(0.0005 * b.sampleRate)
@@ -162,10 +164,10 @@ public enum DrumKits {
         }
     }
 
-    // MARK: - Sintético
+    // MARK: - Synthetic
 
-    /// 16 sonidos calculados, con la misma colocación que un Drum Rack de Ableton (GM):
-    /// bombo abajo a la izquierda, caja, palmas, charles…
+    /// 16 computed sounds, with the same layout as an Ableton Drum Rack (GM):
+    /// kick at bottom left, snare, claps, hi-hats…
     public static func synth(sampleRate sr: Double) -> DrumKitBuffer {
         var rng = Synth.RNG(state: 7)
         func make(_ seconds: Double, _ f: (Double, inout Synth.RNG) -> Double) -> StereoBuffer {
@@ -177,11 +179,11 @@ public enum DrumKits {
             return b
         }
         func noise(_ r: inout Synth.RNG) -> Double { Double(r.next()) }
-        // Ruido "brillante": diferencia de dos muestras (paso alto tosco).
+        // "Bright" noise: difference of two samples (crude high-pass).
         var prev = 0.0
         func bright(_ r: inout Synth.RNG) -> Double { let n = noise(&r); let o = n - prev; prev = n; return o * 0.5 }
         func sweep(_ t: Double, from f0: Double, to f1: Double, rate: Double) -> Double {
-            // Fase integrada de una frecuencia que cae exponencialmente de f0 a f1.
+            // Integrated phase of a frequency falling exponentially from f0 to f1.
             2 * .pi * (f1 * t + (f0 - f1) * (1 - exp(-t * rate)) / rate)
         }
         let kick = make(0.45) { t, _ in sin(sweep(t, from: 160, to: 48, rate: 28)) * exp(-t * 7) * 0.95 }
@@ -207,8 +209,8 @@ public enum DrumKits {
         let conga = make(0.3) { t, _ in sin(sweep(t, from: 420, to: 330, rate: 30)) * exp(-t * 14) * 0.7 }
         let buffers: [StereoBuffer?] = [kick, rim, snare, clap, conga, tom(90), hatClosed, tom(120),
                                         tom(150), shaker, hatOpen, tom(190), cowbell, crash, clave, ride]
-        let names = ["Bombo", "Aro", "Caja", "Palmas", "Conga", "Tom grave", "Charles cerrado", "Tom bajo",
-                     "Tom medio", "Shaker", "Charles abierto", "Tom agudo", "Cencerro", "Crash", "Clave", "Ride"]
+        let names = ["Kick", "Rim", "Snare", "Clap", "Conga", "Floor tom", "Closed hi-hat", "Low tom",
+                     "Mid tom", "Shaker", "Open hi-hat", "High tom", "Cowbell", "Crash", "Claves", "Ride"]
         var chokes = [Int](repeating: 0, count: 16)
         chokes[6] = 1
         chokes[10] = 1
@@ -218,22 +220,22 @@ public enum DrumKits {
 }
 
 extension AudioIO {
-    /// Frecuencia de muestreo de un fichero (para pasar a la nuestra el recorte del Simpler).
+    /// Sample rate of a file (to convert the Simpler trim to ours).
     static func fileSampleRate(_ url: URL) throws -> Double {
         try AVAudioFile(forReading: url).fileFormat.sampleRate
     }
 }
 
-/// Un banco listo para el hilo de audio: 16 pads de solo lectura. Inmutable.
+/// A kit ready for the audio thread: 16 read-only pads. Immutable.
 public final class DrumKitBuffer: @unchecked Sendable {
     public let name: String
     public let pads: [ClipBuffer?]
     public let names: [String]
     public let chokes: [Int]
-    /// Transposición propia de cada pad (la del Drum Rack), en semitonos.
+    /// Each pad's own transposition (the Drum Rack's), in semitones.
     public let semis: [Int]
     public let gains: [Float]
-    /// Altura de cada pad (MIDI), o nil: para que el modo NOTAS toque en la tonalidad.
+    /// Pitch of each pad (MIDI), or nil: so that NOTES mode plays in the key.
     public let pitches: [Double?]
 
     public init(name: String, buffers: [StereoBuffer?], names: [String], chokes: [Int], semis: [Int], gains: [Float],
@@ -246,7 +248,7 @@ public final class DrumKitBuffer: @unchecked Sendable {
         self.gains = gains
         pitches = buffers.enumerated().map { i, b in
             guard pitched, let b, b.frames > 2048 else { return nil }
-            // Solo los primeros 0,5 s: lo que da la nota en un golpe.
+            // Only the first 0.5 s: what gives the note in a hit.
             let head = b.slice(0..<min(b.frames, Int(0.5 * b.sampleRate)))
             guard let p = PitchDetector.detect(head.mono, sampleRate: b.sampleRate), p.confidence >= 0.6 else { return nil }
             return p.midi + Double(semis[i])
@@ -254,8 +256,8 @@ public final class DrumKitBuffer: @unchecked Sendable {
     }
 }
 
-/// Una nota del patrón grabado: dónde cae dentro del patrón (en tiempos, sin swing), qué pad,
-/// con qué fuerza y cuántos semitonos (modo NOTAS).
+/// A note of the recorded pattern: where it falls in the pattern (in beats, without swing), which pad,
+/// how hard and how many semitones (NOTES mode).
 public struct DrumNote: Codable, Equatable, Sendable {
     public var pos: Double
     public var pad: Int
@@ -270,14 +272,14 @@ public struct DrumNote: Codable, Equatable, Sendable {
     }
 }
 
-/// El patrón tal como lo lee el hilo de audio: posiciones ya con swing, ordenadas. Inmutable.
+/// The pattern as the audio thread reads it: positions already swung, sorted. Immutable.
 public final class DrumPatternBuffer: @unchecked Sendable {
     public struct Note: Sendable {
         public var pos: Double
         public var pad: Int
         public var vel: Float
         public var semis: Int
-        /// No suena antes de este tiempo (absoluto): la nota recién grabada ya sonó al tocarla.
+        /// Doesn't sound before this time (absolute): the newly recorded note already sounded when played.
         public var armedFrom: Double
     }
 

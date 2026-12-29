@@ -1,27 +1,27 @@
 import Foundation
 import LoopGridRemote
 
-/// Los efectos de cada pista. Uno por hueco, tres huecos por pista, en serie.
+/// The effects of each track. One per slot, three slots per track, in series.
 ///
-/// Cada efecto tiene un solo mando, "cuánto" (0...1): 0 es como si no estuviera. Así cada
-/// knob del Launch Control maneja un efecto entero sin menús.
+/// Each effect has a single knob, "amount" (0...1): 0 is as if it weren't there. So each
+/// Launch Control knob drives a whole effect without menus.
 public enum EffectKind: Int, Codable, CaseIterable, Sendable {
     case none = 0, filter, delay, reverb, distortion, chorus
     case highpass, phaser, flanger, tremolo, autopan, gate, bitcrusher, compressor, ringmod, width
 
-    /// Nombre y color salen del catálogo compartido con el iPad (`EffectCatalog`).
+    /// Name and color come from the catalog shared with the iPad (`EffectCatalog`).
     public var title: String { EffectCatalog.title(rawValue) }
     public var short: String { EffectCatalog.entry(rawValue)?.short ?? "-" }
     public var hue: Double { EffectCatalog.hue(rawValue) }
 
-    /// Los que se pueden elegir (sin "ninguno"), en el orden del catálogo.
+    /// The ones that can be chosen (without "none"), in catalog order.
     public static var selectable: [EffectKind] { EffectCatalog.all.compactMap { EffectKind(rawValue: $0.id) } }
 }
 
 public struct EffectSetting: Codable, Equatable, Sendable {
     public var kind: EffectKind
     public var amount: Double
-    /// Apagado: el mezclador lo trata como mando a cero, pero el mando se conserva.
+    /// Off: the mixer treats it as a knob at zero, but the knob value is kept.
     public var on = true
 
     public init(kind: EffectKind, amount: Double = 0, on: Bool = true) {
@@ -30,7 +30,7 @@ public struct EffectSetting: Codable, Equatable, Sendable {
         self.on = on
     }
 
-    /// El mando que llega al audio.
+    /// The knob value that reaches the audio.
     public var effectiveAmount: Double { on ? amount : 0 }
 
     enum CodingKeys: String, CodingKey { case kind, amount, on }
@@ -39,54 +39,54 @@ public struct EffectSetting: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         kind = try c.decode(EffectKind.self, forKey: .kind)
         amount = try c.decode(Double.self, forKey: .amount)
-        on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? true // sesiones de antes: encendido
+        on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? true // older sessions: on
     }
 
-    /// Los tres huecos con los que arranca cada pista: filtro, delay y reverb, a cero.
+    /// The three slots each track starts with: filter, delay and reverb, at zero.
     public static let defaults: [EffectSetting] = [.init(kind: .filter), .init(kind: .delay), .init(kind: .reverb)]
 }
 
-/// Un efecto en el hilo de audio: toda la memoria se reserva al crearlo, nada al procesar.
+/// An effect on the audio thread: all memory is allocated on creation, none while processing.
 final class EffectUnit {
     private let sr: Float
     private(set) var kind: EffectKind = .none
     private var target: Float = 0
     private var amount: Float = 0
 
-    // Delay: línea de 2 s por canal (ping-pong) con paso bajo en la realimentación.
+    // Delay: 2 s line per channel (ping-pong) with a low-pass in the feedback.
     private let delayMax: Int
     private let dl: UnsafeMutablePointer<Float>
     private let dr: UnsafeMutablePointer<Float>
     private var dPos = 0
     private var dLP: (Float, Float) = (0, 0)
 
-    // Filtro: SVF de topología trapezoidal (estable aunque el corte se mueva rápido).
+    // Filter: trapezoidal topology SVF (stable even if the cutoff moves fast).
     private var ic1: (Float, Float) = (0, 0)
     private var ic2: (Float, Float) = (0, 0)
 
-    // Reverb: Freeverb reducido (4 peines + 2 pasatodos por canal).
+    // Reverb: reduced Freeverb (4 combs + 2 all-passes per channel).
     private var combs: [Comb] = []
     private var allpasses: [Allpass] = []
 
-    // Chorus: línea de 50 ms y un LFO.
+    // Chorus: 50 ms line and an LFO.
     private let chMax: Int
     private let cl: UnsafeMutablePointer<Float>
     private let cr: UnsafeMutablePointer<Float>
     private var cPos = 0
     private var lfo: Float = 0
 
-    // Phaser: 4 pasatodos de primer orden por canal y realimentación.
+    // Phaser: 4 first-order all-passes per channel and feedback.
     private var apX = [Float](repeating: 0, count: 8)
     private var apY = [Float](repeating: 0, count: 8)
     private var phFb: (Float, Float) = (0, 0)
-    // Bitcrusher: muestra retenida.
+    // Bitcrusher: held sample.
     private var hold: (Float, Float) = (0, 0)
     private var holdCount: Float = 0
-    // Compresor: envolvente en dB de reducción.
+    // Compressor: envelope in dB of reduction.
     private var env: Float = 0
-    // Ring mod: fase de la portadora.
+    // Ring mod: carrier phase.
     private var carrier: Float = 0
-    // Gate: ganancia suavizada (sin clics en los cortes).
+    // Gate: smoothed gain (no clicks on the cuts).
     private var gateGain: Float = 1
 
     init(sampleRate: Double) {
@@ -138,13 +138,13 @@ final class EffectUnit {
         amount = 0
     }
 
-    /// Procesa en sitio. `bpm` y `beat` (posición al principio del bloque) para lo sincronizado.
+    /// Processes in place. `bpm` and `beat` (position at block start) for the synced stuff.
     func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, bpm: Double, beat: Double = 0) {
         guard kind != .none, amount > 0 || target > 0 else { return }
-        // Vuelve a entrar tras estar a cero (sin procesar): los filtros guardaban el estado de la
-        // última vez, que ya no tiene nada que ver con lo que suena y daba un clic al reengancharse.
+        // Coming back in after being at zero (unprocessed): the filters kept the state from the
+        // last time, which has nothing to do with what now plays and clicked on re-engaging.
         if amount == 0 { ic1 = (0, 0); ic2 = (0, 0); phFb = (0, 0); for i in 0..<8 { apX[i] = 0; apY[i] = 0 } }
-        // Rampa lineal del mando a lo largo del bloque: sin escalones audibles.
+        // Linear ramp of the knob across the block: no audible steps.
         let start = amount, step = (target - amount) / Float(n)
         amount = target
         switch kind {
@@ -167,7 +167,7 @@ final class EffectUnit {
         }
     }
 
-    /// Paso alto: de 20 Hz (a = 0) a 2 kHz (a = 1), mismo SVF que el filtro.
+    /// High-pass: from 20 Hz (a = 0) to 2 kHz (a = 1), same SVF as the filter.
     private func highpass(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         let k: Float = 1 / 0.8
@@ -190,7 +190,7 @@ final class EffectUnit {
         }
     }
 
-    /// Phaser de 4 etapas con LFO lento (0,4 Hz); el mando es profundidad y realimentación.
+    /// 4-stage phaser with a slow LFO (0.4 Hz); the knob is depth and feedback.
     private func phaser(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         let rate: Float = 0.4 / sr
@@ -219,7 +219,7 @@ final class EffectUnit {
         }
     }
 
-    /// Flanger: retardo de 0,5 a 5 ms con LFO de 0,25 Hz y realimentación.
+    /// Flanger: 0.5 to 5 ms delay with a 0.25 Hz LFO and feedback.
     private func flanger(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         let rate: Float = 0.25 / sr
@@ -240,7 +240,7 @@ final class EffectUnit {
         }
     }
 
-    /// A tempo: 0 = trémolo (corcheas), 1 = autopan (cada 2 tiempos), 2 = gate (semicorcheas).
+    /// Tempo-synced: 0 = tremolo (eighths), 1 = autopan (every 2 beats), 2 = gate (sixteenths).
     private func rhythmic(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float,
                           bpm: Double, beat: Double, mode: Int) {
         var a = a0
@@ -256,11 +256,11 @@ final class EffectUnit {
                 R[i] *= g
             case 1:
                 let ph = Float((b / 2).truncatingRemainder(dividingBy: 1))
-                let pan = a * sinf(2 * .pi * ph) // -1 izquierda, 1 derecha
+                let pan = a * sinf(2 * .pi * ph) // -1 left, 1 right
                 L[i] *= min(1, 1 - pan)
                 R[i] *= min(1, 1 + pan)
             default:
-                let step = Int(b * 4) % 2 // semicorcheas: suena, calla, suena...
+                let step = Int(b * 4) % 2 // sixteenths: plays, silent, plays...
                 let target: Float = step == 0 ? 1 : 1 - a
                 gateGain += (target - gateGain) * smooth
                 L[i] *= gateGain
@@ -270,7 +270,7 @@ final class EffectUnit {
         }
     }
 
-    /// Bitcrusher: de 16 bits a 4 y de cada muestra a una de cada 24.
+    /// Bitcrusher: from 16 bits to 4 and from every sample to one in 24.
     private func bitcrusher(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         for i in 0..<n {
@@ -287,11 +287,11 @@ final class EffectUnit {
         }
     }
 
-    /// Compresor de un mando: el umbral baja hasta -30 dB, ratio 8:1, ganancia compensada.
+    /// One-knob compressor: threshold goes down to -30 dB, ratio 8:1, makeup gain.
     private func compressor(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
-        // Ataque instantáneo, soltar suave. Con ataque de unos ms el principio de cada golpe
-        // pasaba sin reducir y encima con la ganancia compensada: el pico subía (+7 dB de cresta).
+        // Instant attack, smooth release. With an attack of a few ms the start of each hit
+        // passed unreduced and with makeup gain on top: the peak rose (+7 dB of crest).
         let release = expf(-1 / (0.03 * sr))
         for i in 0..<n {
             let level = max(abs(L[i]), abs(R[i]))
@@ -308,7 +308,7 @@ final class EffectUnit {
         }
     }
 
-    /// Ring mod: portadora de 80 Hz a 1,6 kHz; mezcla hasta el 100 % en la primera mitad del mando.
+    /// Ring mod: carrier from 80 Hz to 1.6 kHz; mix up to 100 % in the first half of the knob.
     private func ringmod(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         for i in 0..<n {
@@ -323,7 +323,7 @@ final class EffectUnit {
         }
     }
 
-    /// Ancho estéreo: sube la parte lateral (lo que no es común a los dos canales).
+    /// Stereo width: raises the side part (what isn't common to both channels).
     private func width(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
         var a = a0
         for i in 0..<n {
@@ -335,10 +335,10 @@ final class EffectUnit {
         }
     }
 
-    // MARK: - Efectos
+    // MARK: - Effects
 
     private func filter(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float) {
-        // Corte de 20 kHz (a = 0) a 200 Hz (a = 1), en escala logarítmica. Q suave.
+        // Cutoff from 20 kHz (a = 0) to 200 Hz (a = 1), on a logarithmic scale. Gentle Q.
         var a = a0
         let k: Float = 1 / 0.9
         for i in 0..<n {
@@ -361,7 +361,7 @@ final class EffectUnit {
 
     private func delay(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int, _ a0: Float, _ da: Float,
                        bpm: Double) {
-        // Corchea con puntillo (3/4 de tiempo) a tempo; rebote izquierda-derecha.
+        // Dotted eighth (3/4 of a beat) at tempo; left-right bounce.
         let time = min(delayMax - 1, max(1, Int(0.75 * 60 / bpm * Double(sr))))
         var a = a0
         let lp: Float = 0.35
@@ -372,7 +372,7 @@ final class EffectUnit {
             dLP.0 += lp * (el - dLP.0)
             dLP.1 += lp * (er - dLP.1)
             let inL = L[i], inR = R[i]
-            dl[dPos] = 0.5 * (inL + inR) * a + dLP.1 * fb // entra por la izquierda, rebota desde la derecha
+            dl[dPos] = 0.5 * (inL + inR) * a + dLP.1 * fb // enters on the left, bounces from the right
             dr[dPos] = dLP.0 * fb
             L[i] = inL + el * 0.8 * a
             R[i] = inR + er * 0.8 * a
@@ -455,7 +455,7 @@ final class EffectUnit {
         func clear() { buf.update(repeating: 0, count: len); store = 0 }
         @inline(__always) func process(_ x: Float) -> Float {
             let y = buf[pos]
-            store = y * 0.8 + store * 0.2 // amortiguación de agudos
+            store = y * 0.8 + store * 0.2 // high-frequency damping
             buf[pos] = x + store * 0.86
             pos += 1
             if pos == len { pos = 0 }

@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// Un trozo con enlace: se sube al hub propio (`PUT /v1/share/…`) y lo ve quien tenga el enlace. No se
-/// puede adivinar, no sale en buscadores, caduca solo y se puede retirar antes.
+/// A slice with a link: uploaded to your own hub (`PUT /v1/share/…`), seen by whoever has the link. It can't
+/// be guessed, doesn't show up in search engines, expires by itself and can be withdrawn earlier.
 public struct SharedLink: Codable, Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
@@ -19,8 +19,8 @@ public enum HubShare {
 
         static let defaultURL = "https://hub.example.com"
 
-        /// `LOOPGRID_HUB_URL` y `LOOPGRID_HUB_TOKEN`, del entorno o de un fichero con líneas CLAVE=valor
-        /// (el mismo que usan los scripts de `hub/`). nil si no hay token.
+        /// `LOOPGRID_HUB_URL` and `LOOPGRID_HUB_TOKEN`, from the environment or a file with KEY=value lines
+        /// (the same one the `hub/` scripts use). nil if there's no token.
         public static func load() -> Config? {
             var found = ProcessInfo.processInfo.environment
             let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -33,7 +33,7 @@ public enum HubShare {
             return Config(url: url, token: token)
         }
 
-        /// Solo las claves del hub: el resto del fichero ni se guarda.
+        /// Only the hub's keys: the rest of the file isn't even kept.
         static func parse(_ text: String) -> [String: String] {
             var out: [String: String] = [:]
             for raw in text.split(whereSeparator: \.isNewline) {
@@ -56,21 +56,23 @@ public enum HubShare {
 
     public static func upload(_ file: URL, title: String, config: Config) async throws -> SharedLink {
         let data = try Data(contentsOf: file)
-        // El nombre del fichero no viaja: solo su tipo y el título elegido.
+        // The file name doesn't travel: only its type and the chosen title.
         var r = request(config, "v1/share/trozo.\(file.pathExtension.lowercased())", "PUT")
         r.setValue(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), forHTTPHeaderField: "X-Sha256")
         r.setValue(title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", forHTTPHeaderField: "X-Title")
         let (body, response) = try await URLSession.shared.upload(for: r, from: data)
         try check(response, body)
         let reply = try JSONDecoder().decode(Reply.self, from: body)
-        guard let page = URL(string: reply.page, relativeTo: config.url)?.absoluteURL else { throw Failure(description: "respuesta rara del servidor") }
+        guard let page = URL(string: reply.page, relativeTo: config.url)?.absoluteURL else { throw Failure(description: "strange reply from the server") }
         return SharedLink(id: reply.id, title: reply.title, url: page, expires: Date(timeIntervalSince1970: reply.expires))
     }
 
-    /// Retira el enlace. Si ya no existía (caducó), también vale.
+    /// Withdraws the link. If it no longer existed (expired), that's fine too.
     public static func remove(_ id: String, config: Config) async throws {
         let (body, response) = try await URLSession.shared.data(for: request(config, "v1/share/\(id)", "DELETE"))
-        if (response as? HTTPURLResponse)?.statusCode == 404, String(data: body, encoding: .utf8)?.contains("no existe") == true { return }
+        // «no existe»: what hubs answered before 28-12-2026.
+        if (response as? HTTPURLResponse)?.statusCode == 404, let said = String(data: body, encoding: .utf8),
+           said.contains("not found") || said.contains("no existe") { return }
         try check(response, body)
     }
 
@@ -85,8 +87,8 @@ public enum HubShare {
     private static func check(_ response: URLResponse, _ body: Data) throws {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard !(200..<300).contains(code) else { return }
-        if code == 404 || code == 405 { throw Failure(description: "el servidor aún no sabe compartir: hay que actualizar y reiniciar el hub") }
+        if code == 404 || code == 405 { throw Failure(description: "the server can't share yet: update and restart the hub") }
         let said = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? String
-        throw Failure(description: said ?? "el servidor contestó \(code)")
+        throw Failure(description: said ?? "the server answered \(code)")
     }
 }

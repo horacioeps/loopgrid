@@ -1,10 +1,10 @@
 import LoopGridRemote
 import SwiftUI
 
-/// Vista de red sencilla para un `ClipGraph`: los clips de la columna en el círculo de dentro,
-/// los candidatos de la librería fuera (los del VPS con borde a rayas), flechas con la nota de
-/// cada transición. Tocar un nodo: `onTap`; mantenerlo: `onHold`; tocar la nota de una flecha:
-/// su porqué abajo.
+/// Simple net view for a `ClipGraph`: the column's clips in the inner circle,
+/// the library candidates outside (VPS ones with a dashed border), arrows with the score of
+/// each transition. Tap a node: `onTap`; hold it: `onHold`; tap an arrow's score:
+/// its reason below.
 public struct ClipGraphView: View {
     let graph: ClipGraph
     let hue: Double
@@ -33,7 +33,7 @@ public struct ClipGraphView: View {
 
     static func scoreColor(_ s: Int) -> Color { s >= 75 ? good : s >= 55 ? mid : bad }
 
-    /// Posición de cada nodo (0...1): columna dentro, librería fuera, ordenados.
+    /// Position of each node (0...1): column inside, library outside, sorted.
     func layout(_ size: CGSize) -> [String: CGPoint] {
         var out: [String: CGPoint] = [:]
         let c = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -46,7 +46,7 @@ public struct ClipGraphView: View {
             out[n.id] = CGPoint(x: c.x + rr * CGFloat(cos(a)), y: c.y + rr * CGFloat(sin(a)))
         }
         for (i, n) in outer.enumerated() {
-            // Desfasados medio paso respecto a los de dentro, para que las flechas no se tapen.
+            // Offset half a step from the inner ones, so the arrows don't cover each other.
             let a = -Double.pi / 2 + 2 * Double.pi * (Double(i) + 0.5) / Double(max(1, outer.count))
             out[n.id] = CGPoint(x: c.x + r * 0.82 * CGFloat(cos(a)), y: c.y + r * 0.82 * CGFloat(sin(a)))
         }
@@ -73,7 +73,7 @@ public struct ClipGraphView: View {
                             p.addLine(to: b)
                             let w = 1 + CGFloat(max(0, e.score - 40)) / 15
                             ctx.stroke(p, with: .color(Self.scoreColor(e.score).opacity(sel ? 1 : 0.55)), lineWidth: sel ? w + 2 : w)
-                            // Punta de flecha a 30 pt del destino (hacia donde sube la energía).
+                            // Arrowhead 30 pt from the target (towards where the energy rises).
                             let dx = b.x - a.x, dy = b.y - a.y, len = max(1, (dx * dx + dy * dy).squareRoot())
                             let ux = dx / len, uy = dy / len
                             let tip = CGPoint(x: b.x - ux * 30, y: b.y - uy * 30)
@@ -142,11 +142,11 @@ public struct ClipGraphView: View {
         let label = Dictionary(graph.nodes.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Solo notas ≥ \(minScore)").font(.lg(size: 12)).foregroundColor(Self.dim)
+                Text("Only scores ≥ \(minScore)").font(.lg(size: 12)).foregroundColor(Self.dim)
                 Slider(value: Binding(get: { Double(minScore) }, set: { minScore = Int($0) }), in: 0...90, step: 5)
                     .frame(maxWidth: 220)
                 Spacer()
-                Text("Tocar: escuchar · Mantener: poner en la columna").font(.lg(size: 12)).foregroundColor(Self.dim)
+                Text("Tap: listen · Hold: put it in the column").font(.lg(size: 12)).foregroundColor(Self.dim)
             }
             if let id = selectedEdge, let e = graph.edges.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 4) {

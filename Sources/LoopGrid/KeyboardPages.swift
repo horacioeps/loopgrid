@@ -4,27 +4,27 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// El teclado fuera de la parrilla: PADS, SCRATCH, PAISAJES, SELEC, el menú de un clip y las
-/// listas. Cada control tiene un nombre («pads.rec») que es a la vez su acción (`Action.ui`) y lo
-/// que la vista pinta con `.lgKey("pads.rec")` (las vistas compartidas con el iPad) o
-/// `KeyHint(.ui("pads.rec"))` (las del Mac).
+/// The keyboard outside the grid: PADS, SCRATCH, LANDSCAPES, SELECT, a clip's menu and the
+/// lists. Each control has a name (“pads.rec”) which is both its action (`Action.ui`) and what
+/// the view paints with `.lgKey("pads.rec")` (the views shared with the iPad) or
+/// `KeyHint(.ui("pads.rec"))` (those of the Mac).
 ///
-/// PADS (el bloque de la izquierda, 1-4 / Q-R / A-F / Z-V, toca los pads):
+/// PADS (the left-hand block, 1-4 / Q-R / A-F / Z-V, plays the pads):
 ///
-///     5 banco · 6 BATERÍA/NOTAS · 7 8 octava −/+ (⇧: sonido de NOTAS) · 9 0 volumen −/+
-///     T REC · Y metrónomo · U cuantizar (⇧U cuantizar todo) · I O swing −/+ (⇧O largo)
-///     G REPEAT · H división · J deshacer · K ×2 · L borrar pad (⇧L borrar todo)
-///     B lecciones (⇧B quitarla) · N escuchar · M lluvia · , tempo (⇧, sube solo) · . progreso
-///     ⌥← ⌥→ ⌥↑ ⌥↓ la casilla del patrón · ⌥⏎ pone o quita la nota
+///     5 kit · 6 DRUMS/NOTES · 7 8 octave −/+ (⇧: NOTES sound) · 9 0 volume −/+
+///     T REC · Y metronome · U quantize (⇧U quantize all) · I O swing −/+ (⇧O long)
+///     G REPEAT · H division · J undo · K ×2 · L clear pad (⇧L clear all)
+///     B lessons (⇧B remove it) · N listen · M rain · , tempo (⇧, rises alone) · . progress
+///     ⌥← ⌥→ ⌥↑ ⌥↓ the pattern cell · ⌥⏎ adds or removes the note
 ///
-/// SCRATCH: 1-8 la pista · Q W E R zoom · F CORTE (mantener) · H J K el disco: parado, atrás,
-/// adelante (mantener) · esc volver.
+/// SCRATCH: 1-8 the track · Q W E R zoom · F CUT (hold) · H J K the record: stopped, back,
+/// forward (hold) · esc go back.
 ///
-/// PAISAJES: V vista · 1-5 los siguientes (⇧: TRAVESÍA hasta él) · Z X C el rastro · ↑ ↓ marcar ·
-/// L lanzar · S estrella · T TRAVESÍA hasta el marcado · ⇧⌫ olvidar · B solo los mejores · N el
-/// porqué · M morphing · I O acercar y alejar (Red) · esc verlo todo · ⇧T panel de TRAVESÍA: D desde,
-/// F hasta, G tocar, H compases, J K intensidad, U interpolación · , . crossfader (mantener),
-/// ⇧. parar, ⇧, compases del morphing.
+/// LANDSCAPES: V view · 1-5 the next ones (⇧: JOURNEY to it) · Z X C the trail · ↑ ↓ mark ·
+/// L launch · S star · T JOURNEY to the marked one · ⇧⌫ forget · B best only · N the
+/// reason · M morphing · I O zoom in and out (Net) · esc see all · ⇧T JOURNEY panel: D from,
+/// F to, G play, H bars, J K intensity, U interpolation · , . crossfader (hold),
+/// ⇧. stop, ⇧, morphing bars.
 extension KeyboardMap {
     typealias UIKey = (Mod, UInt16, String)
 
@@ -67,8 +67,8 @@ extension KeyboardMap {
         return [.pads: pads, .scratch: scratch, .scapes: scapes, .news: news, .manual: manual]
     }()
 
-    /// PAISAJES › Generar: A volver · 1-6 tipo · J K nota mínima · ↑ ↓ marcar · L lanzar · S guardar ·
-    /// C buscar caminos · Q W E tocarlos · H compases · X parar.
+    /// LANDSCAPES › Generate: A back · 1-6 type · J K min score · ↑ ↓ mark · L launch · S save ·
+    /// C find paths · Q W E play them · H bars · X stop.
     static let uiGenerateKeys: [UIKey] = {
         var g: [UIKey] = [(.none, 0, "gen.close"), (.none, 38, "gen.min-"), (.none, 40, "gen.min+"), (.none, 126, "gen.mark-"), (.none, 125, "gen.mark+"),
                           (.none, 37, "gen.launch"), (.none, 1, "gen.save"), (.none, 8, "gen.routes"), (.none, 4, "gen.bars"), (.none, 7, "gen.stop")]
@@ -96,7 +96,7 @@ extension KeyboardMap {
             (.none, 0, "slot.autoPitch"), (.none, 3, "slot.finder"), (.none, 38, "slot.copy"), (.none, 15, "slot.arm"),
             (.none, 46, "slot.mark"), (.none, 51, "slot.clear"), (.none, 45, "slot.rename"), (.none, 31, "slot.sort"),
             (.none, 44, "slot.degree-"), (.none, 30, "slot.degree+"), (.none, 29, "slot.degree0"), (.none, 14, "slot.scale"),  // − + 0 E
-            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"), (.none, 34, "slot.variant"), (.none, 4, "slot.listen"),                                  // V B Q
+            (.none, 9, "slot.morph"), (.none, 11, "slot.morphBars"), (.none, 12, "slot.seq"), (.none, 34, "slot.variant"), (.shift, 34, "slot.clone"), (.none, 4, "slot.listen"),                                  // V B Q
         ]
         var seq: [UIKey] = [(.none, 51, "seq.back"), (.none, 36, "seq.play"), (.none, 76, "seq.play"), (.none, 5, "seq.save"), (.none, 8, "seq.bars")] // ⌫ ⏎ G C
         for s in 0..<8 { seq.append((.none, block[0][s], "seq.step.\(s)")) }
@@ -116,7 +116,7 @@ extension KeyboardMap {
             (.none, 0, "link.theirs"), (.none, 1, "link.mine"),                                  // A S
             (.none, 6, "link.soundPad"), (.none, 7, "link.soundMac"), (.none, 51, "link.stop"),  // Z X ⌫
         ]
-        // AURICULARES: 1-8 columnas · Q W salidas · − + volumen · A a la vez · Z X ajuste · ⌫ quitar todo.
+        // HEADPHONES: 1-8 columns · Q W outputs · − + volume · A at once · Z X adjust · ⌫ remove all.
         var out: [UIKey] = [(.none, 12, "out.main"), (.none, 13, "out.phones"), (.none, 44, "out.vol-"), (.none, 30, "out.vol+"),
                             (.none, 0, "out.align"), (.none, 6, "out.trim-"), (.none, 7, "out.trim+"), (.none, 51, "out.none")]
         for t in 0..<8 { out.append((.none, block[0][t], "out.track.\(t)")) }
@@ -126,9 +126,9 @@ extension KeyboardMap {
                             (.none, 18, "set.text-"), (.none, 19, "set.text+"), (.none, 17, "set.hints"), (.none, 31, "set.sort")]]   // 1 2 T O
     }()
 
-    /// Se mantienen: hacen algo al pulsar y otra cosa al soltar.
+    /// Held: they do something on press and something else on release.
     static let holds: Set<String> = ["scratch.cut", "scratch.hold", "scratch.rev", "scratch.fwd", "morph.left", "morph.right", "sel.vary"]
-    /// Mantenidas, repiten (mandos, marcas, listas).
+    /// Held down, they repeat (knobs, marks, lists).
     static let repeating: Set<String> = [
         "pads.volume-", "pads.volume+", "pads.swing-", "pads.swing+",
         "pads.stepLeft", "pads.stepRight", "pads.stepUp", "pads.stepDown",
@@ -137,7 +137,7 @@ extension KeyboardMap {
         "gen.mark-", "gen.mark+", "news.up", "news.down", "manual.up", "manual.down",
     ]
 
-    // MARK: - Qué se ve
+    // MARK: - What is visible
 
     func uiOnScreen(_ id: String, model: AppModel) -> Bool {
         if id == "link" { return model.page == .clips }
@@ -161,7 +161,7 @@ extension KeyboardMap {
             return id == "gen.open" ? !model.generateUI.on : id == "gen.stop" ? model.generateUI.on && session.scapes.travel.playing : model.generateUI.on
         }
         if id.hasPrefix("deck.") || id.hasPrefix("xf.") {
-            // La barra de platos está en todas las páginas de la canción (en PADS, ⌥ y las flechas son del patrón).
+            // The deck bar is on all the song's pages (in PADS, ⌥ and arrows belong to the pattern).
             guard !model.page.isInfo else { return false }
             if model.page == .pads, id.hasPrefix("xf.") { return false }
             return id == "deck.a" || id == "deck.b" || id == "deck.menu" || id == "deck.c"
@@ -209,12 +209,12 @@ extension KeyboardMap {
         return true
     }
 
-    /// «scapes.next.3» → 3.
+    /// “scapes.next.3” → 3.
     static func index(_ id: String, _ prefix: String) -> Int? {
         id.hasPrefix(prefix) ? Int(id.dropFirst(prefix.count)) : nil
     }
 
-    /// «sel.2.5» → pista 2, escena 5.
+    /// “sel.2.5” → track 2, scene 5.
     static func cell(_ id: String, _ prefix: String) -> SlotID? {
         guard id.hasPrefix(prefix) else { return nil }
         let v = id.dropFirst(prefix.count).split(separator: ".").compactMap { Int($0) }
@@ -225,12 +225,12 @@ extension KeyboardMap {
         all.center.map { all.nexts(from: $0) } ?? []
     }
 
-    /// El rastro tal como se pinta (solo los que siguen existiendo).
+    /// The trail as it is painted (only those that still exist).
     private func trail(_ all: RemoteLandscapes, _ ui: LandscapesUI) -> [Int] {
         ui.trail.filter { all.scape($0) != nil }
     }
 
-    // MARK: - Hacer
+    // MARK: - Doing
 
     func performUI(_ id: String, model: AppModel) {
         if id == "select" { toggle(.select, model: model); return }
@@ -321,7 +321,7 @@ extension KeyboardMap {
         }
     }
 
-    /// Al soltar una tecla mantenida.
+    /// On releasing a held key.
     func release(_ id: String, model: AppModel) {
         switch id {
         case "scratch.cut": model.scratchPad.setCut(false)
@@ -332,7 +332,7 @@ extension KeyboardMap {
         }
     }
 
-    /// La siguiente opción de una lista que da la vuelta.
+    /// The next option of a list that wraps around.
     static func cycle<T>(_ options: [T], current: (T) -> Bool, step: Int = 1) -> T? {
         guard !options.isEmpty else { return nil }
         let i = options.firstIndex(where: current) ?? -step
@@ -384,7 +384,7 @@ extension KeyboardMap {
         }
     }
 
-    /// ⌥ + flechas: la casilla del patrón (una fila por pad con sonido o notas; el 1 abajo).
+    /// ⌥ + arrows: the pattern cell (one row per pad with sound or notes; 1 at the bottom).
     private func moveStepCursor(_ id: String, drums: RemoteDrums) {
         let rows = (0..<DrumCatalog.padCount).filter { p in
             (drums.pads.indices.contains(p) && !drums.pads[p].isEmpty) || drums.steps.contains { $0 & (1 << p) != 0 }
@@ -429,7 +429,7 @@ extension KeyboardMap {
         }
     }
 
-    // MARK: PAISAJES
+    // MARK: LANDSCAPES
 
     private func performScapes(_ id: String, model: AppModel) {
         let session = model.visibleSession
@@ -458,7 +458,7 @@ extension KeyboardMap {
         case "scapes.best": ui.onlyBest.toggle()
         case "scapes.morph": ui.morphing.toggle()
         case "scapes.why":
-            // El porqué del paso que llega al marcado desde el anterior de la lista.
+            // The reason for the step that reaches the marked one from the previous one in the list.
             guard let m = marked, let i = visible.firstIndex(of: m), i > 0,
                   let link = all.links.first(where: { $0.a == visible[i - 1] && $0.b == m }) else { return }
             ui.selected = ui.selected == link.id ? nil : link.id
@@ -468,7 +468,7 @@ extension KeyboardMap {
             if let m = marked, let i = visible.firstIndex(of: m) {
                 ui.marked = visible[min(visible.count - 1, max(0, i + d))]
             } else {
-                // Sin marca: empieza en el de ahora (o en el primero).
+                // No mark: starts at the current one (or the first).
                 ui.marked = all.current.flatMap { visible.contains($0) ? $0 : nil } ?? visible[0]
             }
         case "scapes.launch":
@@ -504,7 +504,7 @@ extension KeyboardMap {
             guard let t = travel, !t.playing else { return }
             if let i = Self.cycle(RemoteTravel.Interp.allCases, current: { $0.rawValue == t.interp }) { send(RemoteTravel.interp(i)) }
         case "morph.left", "morph.right":
-            // Como el dedo: el crossfader a mano mientras se mantiene; al soltar, `release`.
+            // Like a finger: the crossfader by hand while held; on release, `release`.
             let now = session.scapes.travel.fader ?? travel?.fader ?? 0
             send(RemoteTravel.fader(now + (id == "morph.right" ? 0.05 : -0.05)))
         case "morph.stop": send(RemoteTravel.stop)
@@ -514,7 +514,7 @@ extension KeyboardMap {
         }
     }
 
-    // MARK: DOS PLATOS
+    // MARK: TWO DECKS
 
     private func performDecks(_ id: String, model: AppModel) {
         let pair = model.deckPair
@@ -524,13 +524,13 @@ extension KeyboardMap {
         case "deck.c": model.showDeck(2)
         case "deck.d": model.showDeck(3)
         case "deck.menu": model.openDeckList(model.deck == 0 ? 1 : model.deck)
-        // En la red: por el camino hacia la canción siguiente o la anterior; ⌥↓, todas a la vez.
+        // In the net: along the path to the next or previous song; ⌥↓, all at once.
         case "xf.left" where pair.netOn, "xf.right" where pair.netOn: pair.walkNet(id == "xf.right" ? 0.05 : -0.05)
         case "xf.center" where pair.netOn: pair.centerNet()
         case "deck.key":
             if let c = Self.cycle(DeckPair.KeyChoice.allCases, current: { $0 == pair.keyChoice }) { pair.setKeyChoice(c) }
         case "xf.left", "xf.right":
-            // De 5 en 5 (mantenida, sigue), con imán en el centro.
+            // In steps of 5 (held, keeps going), with a magnet at the center.
             var x = ((pair.crossfader + (id == "xf.right" ? 0.05 : -0.05)) * 20).rounded() / 20
             if abs(x - 0.5) < 0.001 { x = 0.5 }
             pair.setCrossfader(x)
@@ -540,7 +540,7 @@ extension KeyboardMap {
         }
     }
 
-    // MARK: SELEC
+    // MARK: SELECT
 
     private func performSelect(_ id: String, model: AppModel) {
         let session = model.visibleSession
@@ -573,7 +573,7 @@ extension KeyboardMap {
         }
     }
 
-    // MARK: Menú de un clip
+    // MARK: Menu of a clip
 
     private func performSlot(_ id: String, _ c: SlotID, model: AppModel) {
         let session = model.visibleSession
@@ -628,6 +628,7 @@ extension KeyboardMap {
             session.clipMorph.bars = Self.cycle(SlotPanel.morphBarChoices, current: { $0 == session.clipMorph.bars }) ?? 8
         case "slot.listen": model.toggleListen(c)
         case "slot.variant": session.cycleVariant(c)
+        case "slot.clone": session.cloner.clone(c)
         case "slot.seq": openSequence(c.track, session: session)
         case "slot.rename":
             panel = nil
@@ -639,7 +640,7 @@ extension KeyboardMap {
         }
     }
 
-    /// «Copiar análisis (JSON)», como en el clic derecho.
+    /// “Copy analysis (JSON)”, as in the right click.
     static func copyAnalysis(_ session: SessionController, _ id: SlotID) {
         let info = session.slot(id)
         let enc = JSONEncoder()
@@ -652,12 +653,12 @@ extension KeyboardMap {
         }
     }
 
-    // MARK: Listas
+    // MARK: Lists
 
     struct ListEntry {
         var title: String
         var checked = false
-        /// Título de sección: no se elige.
+        /// Section title: not selectable.
         var header = false
         var run: () -> Void = {}
     }
@@ -668,15 +669,15 @@ extension KeyboardMap {
         switch kind {
         case .kit:
             let drums = RemoteAdapter.drums(session)
-            var out = [ListEntry(title: "Bancos", header: true)]
+            var out = [ListEntry(title: "Kits", header: true)]
             out += drums.kits.enumerated().map { i, name in
                 ListEntry(title: name, checked: name == drums.kit) { player.param("kit", Double(i)) }
             }
             if let a = drums.slices?.armed, a.count == 2, let name = drums.slices?.armedName {
-                out.append(ListEntry(title: "Trocear el clip armado: \(name)") { player.activateArmed() })
+                out.append(ListEntry(title: "Slice the armed clip: \(name)") { player.activateArmed() })
             }
             if !drums.sliceSources.isEmpty {
-                for (title, mode) in [("Trocear un clip por sus ataques", 1.0), ("Trocear un clip en 16 partes iguales", 2.0)] {
+                for (title, mode) in [("Slice a clip by its hits", 1.0), ("Slice a clip into 16 equal parts", 2.0)] {
                     out.append(ListEntry(title: title, header: true))
                     out += drums.sliceSources.map { s in
                         ListEntry(title: "\(s.track + 1)·\(s.scene + 1)  \(s.name)") { player.param("slice/\(s.track)/\(s.scene)", mode) }
@@ -686,14 +687,14 @@ extension KeyboardMap {
             return out
         case .lesson:
             let drums = RemoteAdapter.drums(session)
-            var out = [ListEntry(title: "Sin lección", checked: drums.lesson == nil) { player.param("lesson", 0) }]
+            var out = [ListEntry(title: "No lesson", checked: drums.lesson == nil) { player.param("lesson", 0) }]
             if drums.slices?.source != nil, let name = drums.slices?.name {
-                out.append(ListEntry(title: "Reconstruir: \(name)", checked: drums.lesson == DrumCatalog.sliceLessonID) {
+                out.append(ListEntry(title: "Rebuild: \(name)", checked: drums.lesson == DrumCatalog.sliceLessonID) {
                     player.param("lesson", Double(DrumCatalog.sliceLessonID))
                 })
             }
             for lv in 1...DrumCatalog.levels.count {
-                out.append(ListEntry(title: "Nivel \(lv) · \(DrumCatalog.levels[lv - 1])", header: true))
+                out.append(ListEntry(title: "Level \(lv) · \(DrumCatalog.levels[lv - 1])", header: true))
                 out += DrumCatalog.lessons(level: lv).map { l in
                     ListEntry(title: "\(l.title) · \(Int(l.bpm)) BPM", checked: drums.lesson == l.id) { player.param("lesson", Double(l.id)) }
                 }
@@ -701,27 +702,30 @@ extension KeyboardMap {
             return out
         case .decks:
             let d = model.loadTarget, L = DeckPair.letters[d]
-            var out = [ListEntry(title: d == 1 ? "A la vez que el A, a su tempo" : "De fondo: su batería, por debajo de lo que suena", header: true)]
+            var out = [ListEntry(title: d == 1 ? "Together with A, at its tempo" : "Background: its drums, underneath what's playing", header: true)]
             out += model.savedSessions.filter { $0 != model.currentURL }.map { url in
-                ListEntry(title: url.deletingPathExtension().lastPathComponent, checked: url == model.deckURL(d)) { model.loadDeck(d, url) }
+                ListEntry(title: url.deletingPathExtension().lastPathComponent, checked: url == model.deckURL(d)) { if d != 1 || model.confirmDiscardB() { model.loadDeck(d, url) } }
             }
-            out.append(ListEntry(title: "Mashups (Música › LoopGrid › Mashups)", header: true))
+            out.append(ListEntry(title: "Mashups (Music › LoopGrid › Mashups)", header: true))
             if model.hasB, model.currentURL != nil, model.deckBURL != nil {
-                out.append(ListEntry(title: "Guardar este: \(model.deckATitle) + \(model.deckBTitle ?? "")") { model.saveMashup() })
+                out.append(ListEntry(title: "Save this one: \(model.deckATitle) + \(model.deckBTitle ?? "")") { model.saveMashup() })
+            }
+            if d == 1, model.isDirtyB, let b = model.deckBTitle {
+                out.append(ListEntry(title: "Save deck B's session: \(b)") { model.saveB() })
             }
             out += model.savedMashups.map { url in
-                ListEntry(title: url.deletingPathExtension().lastPathComponent) { model.openMashup(url) }
+                ListEntry(title: url.deletingPathExtension().lastPathComponent) { if model.confirmDiscardB() { model.openMashup(url) } }
             }
             if model.deckPair.session(d) != nil {
-                out.append(ListEntry(title: "Plato \(L)", header: true))
-                out.append(ListEntry(title: "Quitar el tema del plato \(L)") { model.removeDeck(d) })
+                out.append(ListEntry(title: "Deck \(L)", header: true))
+                out.append(ListEntry(title: "Remove the song from deck \(L)") { if d != 1 || model.confirmDiscardB() { model.removeDeck(d) } })
             }
             return out
         case .travelFrom, .travelTo:
             let all = session.scapes.remote
             let chosen = kind == .travelFrom ? all.travel?.from : all.travel?.to
             return all.scapes.reversed().map { s in
-                ListEntry(title: "#\(s.number) · \(s.key) · \(s.trackCount) pistas\(s.isBest ? " ★" : "")", checked: chosen == s.id) {
+                ListEntry(title: "#\(s.number) · \(s.key) · \(s.trackCount) tracks\(s.isBest ? " ★" : "")", checked: chosen == s.id) {
                     RemoteAdapter.apply(kind == .travelFrom ? RemoteTravel.from(s.id) : RemoteTravel.to(s.id), to: session)
                 }
             }

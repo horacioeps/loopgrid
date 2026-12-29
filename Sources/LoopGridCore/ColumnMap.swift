@@ -1,56 +1,56 @@
 import Foundation
 import LoopGridRemote
 
-/// Nota 0-100 de pasar de un clip a otro en la misma pista, con su porqué. Es la versión por
-/// clip de la nota de PAISAJES (`LandscapeScore`): tonalidad, energía, timbre, nivel y tempo.
+/// 0-100 score for going from one clip to another on the same track, with its reason. It is the per-clip
+/// version of the LANDSCAPES score (`LandscapeScore`): key, energy, timbre, level and tempo.
 public enum ClipTransition {
-    public static let partNames = ["Tonalidad", "Energía", "Timbre", "Nivel", "Tempo"]
+    public static let partNames = ["Key", "Energy", "Timbre", "Level", "Tempo"]
     static let weights = [0.25, 0.25, 0.30, 0.10, 0.10]
 
-    /// Energía 0-10 de un clip: densidad (ataques por tiempo) y nivel.
+    /// Energy 0-10 of a clip: density (onsets per beat) and level.
     public static func energy(_ f: SampleFeatures) -> Double {
         let d = log2(1 + max(0, f.density ?? 1)) * 2.5
         let l = (f.rmsDb + 30) / 3
         return min(10, max(0, d + l))
     }
 
-    static func num(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func num(_ v: Double) -> String { String(format: "%.1f", v) }
 
     public static func score(_ a: SampleFeatures, _ b: SampleFeatures) -> (score: Int, parts: [Int], reason: String) {
         var why: [String] = []
-        // Tonalidad (como en PAISAJES).
+        // Key (as in LANDSCAPES).
         var key = 0.9
         switch Similarity.keyRelation(a.tonal ? a.musicalKey : nil, b.tonal ? b.musicalKey : nil) {
-        case .atonal: key = 0.9; why.append("sin tonalidad que choque")
-        case .same: key = 1; why.append("misma tonalidad (\(b.key ?? "?"))")
-        case .relative: key = 0.95; why.append("tonalidad relativa (\(a.key ?? "?") → \(b.key ?? "?"))")
-        case .fifth: key = 0.75; why.append("tonalidad vecina (\(a.key ?? "?") → \(b.key ?? "?"))")
-        case .other(let st): key = max(0.1, 0.45 - 0.06 * Double(abs(st))); why.append("tonalidades lejanas (\(st > 0 ? "+" : "")\(st) st)")
+        case .atonal: key = 0.9; why.append("no key to clash")
+        case .same: key = 1; why.append("same key (\(b.key ?? "?"))")
+        case .relative: key = 0.95; why.append("relative key (\(a.key ?? "?") → \(b.key ?? "?"))")
+        case .fifth: key = 0.75; why.append("neighboring key (\(a.key ?? "?") → \(b.key ?? "?"))")
+        case .other(let st): key = max(0.1, 0.45 - 0.06 * Double(abs(st))); why.append("distant keys (\(st > 0 ? "+" : "")\(st) st)")
         }
-        // Energía: lo bueno, un cambio suave.
+        // Energy: a gentle change is good.
         let ea = energy(a), eb = energy(b), d = abs(eb - ea)
         let energyTerm: Double
         switch d {
-        case ..<0.5: energyTerm = 0.9; why.append("misma energía (\(num(eb)))")
-        case ..<2.5: energyTerm = 1; why.append("la energía \(eb > ea ? "sube" : "baja") un poco (\(num(ea)) → \(num(eb)))")
-        case ..<4: energyTerm = 1 - (d - 2.5) / 1.5 * 0.5; why.append("la energía \(eb > ea ? "sube" : "baja") bastante (\(num(ea)) → \(num(eb)))")
-        default: energyTerm = max(0.1, 0.5 - (d - 4) * 0.15); why.append("salto brusco de energía (\(num(ea)) → \(num(eb)))")
+        case ..<0.5: energyTerm = 0.9; why.append("same energy (\(num(eb)))")
+        case ..<2.5: energyTerm = 1; why.append("energy goes \(eb > ea ? "up" : "down") a little (\(num(ea)) → \(num(eb)))")
+        case ..<4: energyTerm = 1 - (d - 2.5) / 1.5 * 0.5; why.append("energy goes \(eb > ea ? "up" : "down") quite a bit (\(num(ea)) → \(num(eb)))")
+        default: energyTerm = max(0.1, 0.5 - (d - 4) * 0.15); why.append("sudden jump in energy (\(num(ea)) → \(num(eb)))")
         }
         // Timbre.
         let t = Similarity.terms(a, b)
         let timbre = max(0, 1 - t.timbre / 1.5)
         let tp = Int((timbre * 100).rounded())
-        why.append(timbre > 0.75 ? "timbre muy parecido (\(tp) %)" : timbre > 0.5 ? "timbre parecido (\(tp) %)" : "timbre distinto (\(tp) %)")
-        // Nivel.
+        why.append(timbre > 0.75 ? "very similar timbre (\(tp)%)" : timbre > 0.5 ? "similar timbre (\(tp)%)" : "different timbre (\(tp)%)")
+        // Level.
         let db = b.rmsDb - a.rmsDb
         let level = max(0, 1 - abs(db) / 9)
-        if abs(db) >= 3 { why.append("\(db > 0 ? "sube" : "baja") \(Int(abs(db).rounded())) dB") }
-        // Tempo original (los dos se estiran a la sesión; cuanto menos, mejor).
+        if abs(db) >= 3 { why.append("\(db > 0 ? "up" : "down") \(Int(abs(db).rounded())) dB") }
+        // Original tempo (both are stretched to the session's; the less, the better).
         var tempo = 0.7
         if let x = a.bpm, let y = b.bpm {
             let c = Similarity.tempoRelation(x, y).cost
             tempo = max(0, 1 - c / 3)
-            if c > 1 { why.append("tempos de origen distintos (\(Int(x.rounded())) y \(Int(y.rounded())))") }
+            if c > 1 { why.append("different original tempos (\(Int(x.rounded())) and \(Int(y.rounded())))") }
         }
         let parts = [key, energyTerm, timbre, level, tempo]
         let total = zip(weights, parts).reduce(0) { $0 + $1.0 * $1.1 }
@@ -60,8 +60,8 @@ public enum ClipTransition {
     }
 }
 
-/// Mapa de red de una columna: sus clips, los mejores del mismo instrumento que no están en
-/// ella (de la librería local y de la del hub, si la hay) y la nota de cada transición.
+/// Net map of a column: its clips, the best ones of the same instrument that are not in
+/// it (from the local library and the hub's, if any) and the score of each transition.
 public enum ColumnMap {
     public struct ColumnClip {
         public var scene: Int
@@ -79,12 +79,12 @@ public enum ColumnMap {
     static func detail(_ f: SampleFeatures) -> String {
         var p = [f.role.title]
         if let b = f.bpm { p.append("\(Int(b.rounded())) BPM") }
-        p.append(f.tonal ? (f.key ?? "–") : "sin tono")
-        if let d = f.density { p.append("\(ClipTransition.num(d)) at/t") }
+        p.append(f.tonal ? (f.key ?? "–") : "no key")
+        if let d = f.density { p.append("\(ClipTransition.num(d)) hits/beat") }
         return p.joined(separator: " · ")
     }
 
-    /// Lo bien que va un candidato con la columna (menos es mejor).
+    /// How well a candidate goes with the column (lower is better).
     static func fitPenalty(_ e: SampleFeatures, column: [SampleFeatures], bpm: Double?, key: MusicalKey?) -> Double {
         var pen = 0.0
         if !column.isEmpty {
@@ -114,7 +114,7 @@ public enum ColumnMap {
         remote.sort { $0.0 < $1.0 }
         var picked: [(Double, LibraryClip)] = []
         for (list, n) in [(local, localCount), (remote, remoteCount)] {
-            // Variedad: como mucho dos de la misma canción o pack.
+            // Variety: at most two from the same song or pack.
             var k = 0
             var perGroup: [String: Int] = [:]
             for c in list where k < n {
@@ -127,7 +127,7 @@ public enum ColumnMap {
         }
 
         var nodes: [ClipGraph.Node] = column.map { c in
-            ClipGraph.Node(id: c.features.path, label: c.features.name, group: .column, scene: c.scene, playing: c.playing,
+            ClipGraph.Node(id: c.features.path, label: EnglishNames.clip(c.features.name), group: .column, scene: c.scene, playing: c.playing,
                            level: ClipTransition.energy(c.features), detail: detail(c.features), wave: c.wave)
         }
         var feats: [String: SampleFeatures] = Dictionary(colFeatures.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
@@ -135,18 +135,18 @@ public enum ColumnMap {
             let id: String
             if case .remote(_, let key) = it.origin { id = key } else { id = it.path }
             feats[id] = it.features
-            nodes.append(ClipGraph.Node(id: id, label: it.features.name, group: it.isLocal ? .library : .remote,
+            nodes.append(ClipGraph.Node(id: id, label: EnglishNames.clip(it.features.name), group: it.isLocal ? .library : .remote,
                                         level: ClipTransition.energy(it.features),
                                         detail: detail(it.features) + (it.whereText.map { " · \($0)" } ?? ""),
                                         fit: Int((100 * exp(-pen / 6)).rounded())))
         }
 
-        // Todas las parejas; se queda cada nodo con sus mejores y cada candidato con su mejor entrada a la columna.
+        // All pairs; each node keeps its best and each candidate its best way into the column.
         var all: [ClipGraph.Edge] = []
         for i in 0..<nodes.count {
             for j in (i + 1)..<max(i + 1, nodes.count) {
                 guard let fa = feats[nodes[i].id], let fb = feats[nodes[j].id] else { continue }
-                // La flecha va hacia donde sube la energía.
+                // The arrow points toward where energy rises.
                 let (a, b, x, y) = nodes[i].level <= nodes[j].level ? (nodes[i].id, nodes[j].id, fa, fb) : (nodes[j].id, nodes[i].id, fb, fa)
                 let s = ClipTransition.score(x, y)
                 all.append(ClipGraph.Edge(a: a, b: b, score: s.score, reason: s.reason, parts: s.parts))
@@ -166,8 +166,8 @@ public enum ColumnMap {
 }
 
 public extension SessionController {
-    /// Lo que hace falta del hilo principal para el mapa de una columna. El cálculo
-    /// (`ColumnMap.build`) puede ir en otro hilo.
+    /// What is needed from the main thread for a column's map. The computation
+    /// (`ColumnMap.build`) can run on another thread.
     func columnMapInput(track t: Int) -> (title: String, column: [ColumnMap.ColumnClip], missing: [(Int, String)], role: SampleRole,
                                            bpm: Double, key: MusicalKey, exclude: Set<String>) {
         var column: [ColumnMap.ColumnClip] = []
@@ -184,6 +184,6 @@ public extension SessionController {
                 missing.append((s, p))
             }
         }
-        return (mix[t].name, column, missing, trackRole(t), bpm, key, exclude)
+        return (mix[t].title, column, missing, trackRole(t), bpm, key, exclude)
     }
 }

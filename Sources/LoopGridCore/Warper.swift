@@ -2,14 +2,14 @@ import Accelerate
 import AVFoundation
 import Foundation
 
-/// Cambio de tempo y de tono en diferido, con el AVAudioUnitTimePitch del sistema.
+/// Offline tempo and pitch change, with the system's AVAudioUnitTimePitch.
 ///
-/// El clip se renderiza una vez al tempo y la tonalidad del proyecto, y el
-/// mezclador solo tiene que leerlo. Así la reproducción es exacta y se puede
-/// probar sin tarjeta de sonido. Cuando cambia el tempo, se vuelve a renderizar
-/// en segundo plano; mientras tanto el mezclador hace varispeed para no perder el compás.
+/// The clip is rendered once at the project's tempo and key, and the
+/// mixer only has to read it. That way playback is exact and can be
+/// tested with no sound card. When the tempo changes, it is rendered again
+/// in the background; meanwhile the mixer uses varispeed so as not to lose the bar.
 public enum Warper {
-    /// Solapamiento de ventanas del TimePitch (3...32, el sistema trae 8). Más es más suave.
+    /// TimePitch window overlap (3...32, the system default is 8). Higher is smoother.
     nonisolated(unsafe) public static var overlap: Float = 16
 
     public enum WarpError: Error { case engine(String) }
@@ -30,39 +30,39 @@ public enum Warper {
             let latency = try latencyFrames(rate: plan.rate, cents: plan.cents, sampleRate: sr)
             let rendered = try process(inputs: [src], outFrames: plan.outFrames + latency + 4096,
                                        rate: plan.rate, cents: plan.cents, sampleRate: sr)
-            trace("warp", "one-shot renderizado", ["cents": plan.cents, "latencyFrames": latency])
+            trace("warp", "one-shot rendered", ["cents": plan.cents, "latencyFrames": latency])
             return rendered.slice(latency..<(latency + plan.outFrames))
         }
     }
 
-    /// A su tempo (o a menos de un 0,5 %) y sin transponer: el TimePitch no pinta nada. Un loop cortado de una
-    /// canción nunca mide justo sus tiempos (107,99 BPM en una sesión a 108), y pasarlo por el vocoder de fase
-    /// por esas milésimas emborrona los ataques y lo deja como enlatado. Se remuestrea a la longitud exacta:
-    /// un 0,5 % son 9 cents como mucho; lo normal, menos de 1.
+    /// At its own tempo (or within 0.5 %) and not transposed: TimePitch has no job here. A loop cut from a
+    /// song never measures exactly its beats (107.99 BPM in a session at 108), and putting it through the phase
+    /// vocoder for those thousandths smears the attacks and leaves it sounding canned. It is resampled to the exact length:
+    /// 0.5 % is 9 cents at most; normally, less than 1.
     static func isNearNative(_ plan: WarpPlan) -> Bool { abs(plan.cents) < 0.5 && abs(plan.rate - 1) <= 0.005 }
 
     static func renderNative(_ src: StereoBuffer, plan: WarpPlan) -> StereoBuffer {
-        // El loop se sigue a sí mismo: antes de la primera muestra va la última.
+        // The loop follows itself: before the first sample comes the last one.
         let n = src.frames, edge = min(64, n)
         var ring = StereoBuffer(frames: 0, sampleRate: src.sampleRate)
         ring.left = Array(src.left[(n - edge)...]) + src.left + Array(src.left[..<edge])
         ring.right = Array(src.right[(n - edge)...]) + src.right + Array(src.right[..<edge])
-        trace("warp", "a su tempo: sin TimePitch", ["rate": plan.rate, "sourceFrames": n, "outFrames": plan.outFrames])
+        trace("warp", "at its own tempo: no TimePitch", ["rate": plan.rate, "sourceFrames": n, "outFrames": plan.outFrames])
         return resample(ring, start: Double(edge), length: Double(n), to: plan.outFrames)
     }
 
-    /// Loop: tres vueltas seguidas y se queda la del medio, así el TimePitch ve el
-    /// material de antes y de después del corte.
+    /// Loop: three passes in a row and the middle one is kept, so TimePitch sees the
+    /// material from before and after the cut.
     ///
-    /// El TimePitch no da exactamente la velocidad pedida (la redondea, con errores
-    /// de hasta ~0.2 %, que en un loop de 4 compases son varios milisegundos) ni dice
-    /// su latencia. Las dos cosas se miden con una sonda de ráfagas renderizada con los
-    /// mismos ajustes y la misma longitud. Con eso se sabe dónde empieza la vuelta del
-    /// medio y cuánto dura de verdad, y se remuestrea a la longitud exacta en tiempos.
+    /// TimePitch does not give exactly the requested speed (it rounds it, with errors
+    /// of up to ~0.2 %, which in a 4-bar loop is several milliseconds) nor does it report
+    /// its latency. Both are measured with a probe of bursts rendered with the
+    /// same settings and the same length. That tells where the middle pass starts
+    /// and how long it really lasts, and it is resampled to the exact length in beats.
     ///
-    /// El empalme se cierra por construcción: los últimos milisegundos se funden con lo
-    /// que en la salida va justo antes del inicio de la vuelta, que es lo que tiene que
-    /// sonar antes de la primera muestra del loop.
+    /// The seam closes by construction: the last milliseconds are crossfaded with what
+    /// comes right before the start of the pass in the output, which is what has to
+    /// sound before the first sample of the loop.
     static func renderLoop(_ src: StereoBuffer, plan: WarpPlan, sampleRate sr: Double) throws -> StereoBuffer {
         let n = src.frames
         let total = Int(3 * Double(n) / plan.rate) + 8192
@@ -82,9 +82,9 @@ public enum Warper {
         }
         var (withPreroll, out) = extract(start)
 
-        // La sonda mide el centro de la energía; el oído sigue el ataque, y el vocoder de
-        // fase emborrona los ataques unos milisegundos. Si hay ataques de sobra para medir,
-        // se alinean los del resultado con los del original.
+        // The probe measures the centre of the energy; the ear follows the attack, and the
+        // phase vocoder smears attacks by a few milliseconds. If there are plenty of attacks to measure,
+        // those of the result are aligned with those of the original.
         var attackShiftMs = 0.0
         if let srcBpm = plan.sourceBpm {
             let al = Checks.onsetAlignmentMs(source: src, warped: out, sourceBpm: srcBpm, targetBpm: plan.targetBpm)
@@ -100,7 +100,7 @@ public enum Warper {
             out.left[j] = out.left[j] * gOut + withPreroll.left[i] * gIn
             out.right[j] = out.right[j] * gOut + withPreroll.right[i] * gIn
         }
-        trace("warp", "loop renderizado", [
+        trace("warp", "loop rendered", [
             "rate": plan.rate, "cents": plan.cents, "sourceFrames": n, "outFrames": count,
             "probeOffset": map.offset, "probeSlope": map.slope, "rateError": 1 / (map.slope * plan.rate) - 1,
             "probeResidualFrames": map.residual, "periodMeasured": period, "periodNominal": Double(n) / plan.rate,
@@ -109,8 +109,8 @@ public enum Warper {
         return out
     }
 
-    /// Si el corte del loop salta (pasa en ficheros mal cortados, aunque no se procesen),
-    /// microfundido: 2 ms de salida al final y 0.5 ms de entrada al principio.
+    /// If the loop cut jumps (it happens with badly cut files, even unprocessed ones),
+    /// microfade: 2 ms fade-out at the end and 0.5 ms fade-in at the start.
     static func declickSeam(_ clip: StereoBuffer) -> StereoBuffer {
         let seam = Checks.seamJump(clip)
         guard seam.ratio >= 1.5, clip.frames > 1000 else { return clip }
@@ -126,12 +126,12 @@ public enum Warper {
             out.left[i] *= g
             out.right[i] *= g
         }
-        trace("warp", "corte del loop suavizado", ["seamRatio": seam.ratio, "jump": seam.jump,
+        trace("warp", "loop seam smoothed", ["seamRatio": seam.ratio, "jump": seam.jump,
                                                      "after": Checks.seamJump(out).ratio])
         return out
     }
 
-    /// Ajuste lineal entrada → salida del TimePitch con estos ajustes y esta longitud.
+    /// Linear fit of TimePitch input → output with these settings and this length.
     static func probeMapping(sourceFrames n: Int, rate: Double, cents: Double, sampleRate sr: Double)
         throws -> (offset: Double, slope: Double, residual: Double) {
         let burstLen = Int(0.01 * sr)
@@ -139,7 +139,7 @@ public enum Warper {
         var copies = [silence, silence, silence]
         var positions: [Double] = []
         var rng = Synth.RNG(state: 7)
-        // Ráfagas a 1/8, 3/8, 5/8 y 7/8 de cada vuelta.
+        // Bursts at 1/8, 3/8, 5/8 and 7/8 of each pass.
         for c in 0..<3 {
             for q in [0.125, 0.375, 0.625, 0.875] {
                 let p = Int(Double(n) * q)
@@ -153,10 +153,10 @@ public enum Warper {
                 positions.append(Double(c * n + p) + Double(burstLen) / 2)
             }
         }
-        // En mono: la sonda solo mira un canal, y así cuesta la mitad.
+        // In mono: the probe only looks at one channel, and this way it costs half.
         let out = try process(inputs: copies, outFrames: Int(3 * Double(n) / rate) + 8192,
                               rate: rate, cents: cents, sampleRate: sr, channels: 1)
-        // Primera estimación con la latencia de la ráfaga suelta; luego centroide local.
+        // First estimate with the latency of the single burst; then local centroid.
         let rough = Double(try latencyFrames(rate: rate, cents: cents, sampleRate: sr))
         let search = Int(0.03 * sr / min(rate, 1))
         var xs: [Double] = [], ys: [Double] = []
@@ -187,8 +187,8 @@ public enum Warper {
         return (offset, slope, residual)
     }
 
-    /// Seno cardinal con ventana de Kaiser (32 puntos, 512 fases): plano hasta 20 kHz a 48 kHz.
-    /// Antes era Hermite de 4 puntos, que se come los agudos.
+    /// Kaiser-windowed cardinal sine (32 points, 512 phases): flat up to 20 kHz at 48 kHz.
+    /// It used to be 4-point Hermite, which eats the highs.
     private static let sincTaps = 32, sincPhases = 512
     private static let sincTable: [Float] = {
         func i0(_ x: Double) -> Double {
@@ -212,13 +212,13 @@ public enum Warper {
         return table
     }()
 
-    /// Remuestrea `length` fotogramas (no enteros) desde `start` a exactamente `count`.
+    /// Resamples `length` frames (non-integer) from `start` to exactly `count`.
     static func resample(_ b: StereoBuffer, start: Double, length: Double, to count: Int) -> StereoBuffer {
         var out = StereoBuffer(frames: count, sampleRate: b.sampleRate)
         let step = length / Double(count), taps = sincTaps, phases = Double(sincPhases), n = b.frames
         guard n > 0 else { return out }
         func run(_ x: [Float], _ y: inout [Float]) {
-            // Con los extremos repetidos, para no mirar en cada muestra si se sale.
+            // With the ends repeated, so as not to check every sample for going out of range.
             let pad = [Float](repeating: x[0], count: taps), tail = [Float](repeating: x[n - 1], count: taps)
             let z = pad + x + tail
             z.withUnsafeBufferPointer { z in
@@ -241,12 +241,12 @@ public enum Warper {
         return out
     }
 
-    /// Ejecuta la cadena player → TimePitch en modo offline y devuelve `outFrames` fotogramas.
-    /// Con `channels: 1` solo procesa el canal izquierdo, y el derecho del resultado es una copia.
+    /// Runs the player → TimePitch chain in offline mode and returns `outFrames` frames.
+    /// With `channels: 1` it only processes the left channel, and the right one of the result is a copy.
     static func process(inputs: [StereoBuffer], outFrames: Int, rate: Double, cents: Double, sampleRate: Double,
                         channels: AVAudioChannelCount = 2) throws -> StereoBuffer {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: channels) else {
-            throw WarpError.engine("formato")
+            throw WarpError.engine("format")
         }
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
@@ -278,7 +278,7 @@ public enum Warper {
         player.play()
 
         guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: chunk) else {
-            throw WarpError.engine("buffer de salida")
+            throw WarpError.engine("output buffer")
         }
         var result = StereoBuffer(frames: 0, sampleRate: sampleRate)
         result.left.reserveCapacity(outFrames)
@@ -295,10 +295,10 @@ public enum Warper {
         return result
     }
 
-    /// Retardo del TimePitch para estos ajustes, medido con una ráfaga de ruido.
+    /// TimePitch delay for these settings, measured with a noise burst.
     ///
-    /// No basta con `AVAudioNode.latency`, que da 0: hay que medirlo, porque si no
-    /// cada clip warpeado llega unos milisegundos tarde respecto a los no warpeados.
+    /// `AVAudioNode.latency` is not enough, it returns 0: it has to be measured, or else
+    /// every warped clip arrives a few milliseconds late relative to unwarped ones.
     public static func latencyFrames(rate: Double, cents: Double, sampleRate: Double) throws -> Int {
         let key = "\(String(format: "%.4f", rate))|\(Int(cents.rounded()))|\(Int(sampleRate))"
         latencyLock.lock()
@@ -325,11 +325,11 @@ public enum Warper {
         latencyLock.lock()
         latencyCache[key] = latency
         latencyLock.unlock()
-        trace("warp", "latencia medida", ["rate": rate, "cents": cents, "latencyFrames": latency])
+        trace("warp", "latency measured", ["rate": rate, "cents": cents, "latencyFrames": latency])
         return latency
     }
 
-    /// Centro de gravedad de la energía alrededor del máximo (±30 ms).
+    /// Centre of gravity of the energy around the maximum (±30 ms).
     static func energyCentroid(_ x: [Float]) -> Double {
         guard let peak = x.indices.max(by: { abs(x[$0]) < abs(x[$1]) }) else { return 0 }
         let span = 1500

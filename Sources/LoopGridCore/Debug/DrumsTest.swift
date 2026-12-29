@@ -1,15 +1,15 @@
 import Foundation
 import LoopGridRemote
 
-/// `drums-test` (y dentro del `selftest`): la página PADS por el mezclador de verdad, sin tarjeta
-/// de sonido y midiendo el audio: cuándo suena cada golpe, el patrón grabado, la cuantización,
-/// el swing, el choke, REPEAT, los trozos y la nota de las lecciones. Con `outDir`, además,
-/// escribe WAV de cada lección tocada con un banco de Ableton para oírlo.
+/// `drums-test` (and within `selftest`): the PADS page through the real mixer, without a sound
+/// card and measuring the audio: when each hit sounds, the recorded pattern, quantization,
+/// swing, choke, REPEAT, the slices and the lesson score. With `outDir`, also
+/// writes a WAV of each lesson played with an Ableton kit to hear it.
 public enum DrumsTest {
     static let sr = 48000.0
 
-    /// Banco de prueba: cada pad es un clic de una muestra con su número de pad como altura,
-    /// así se sabe qué pad suena y en qué muestra exacta.
+    /// Test kit: each pad is a one-sample click with its pad number as its level,
+    /// so you know which pad sounds and at which exact sample.
     static func clickKit() -> DrumKitBuffer {
         let bufs: [StereoBuffer?] = (0..<16).map { i in
             var b = StereoBuffer(frames: 2400, sampleRate: sr)
@@ -20,11 +20,11 @@ public enum DrumsTest {
         var chokes = [Int](repeating: 0, count: 16)
         chokes[6] = 1
         chokes[10] = 1
-        return DrumKitBuffer(name: "clics", buffers: bufs, names: (0..<16).map { "pad \($0)" }, chokes: chokes,
+        return DrumKitBuffer(name: "clicks", buffers: bufs, names: (0..<16).map { "pad \($0)" }, chokes: chokes,
                              semis: Array(repeating: 0, count: 16), gains: Array(repeating: 1, count: 16), pitched: false)
     }
 
-    /// Mezclador + sesión en diferido. `render(frames)` avanza y bombea los eventos.
+    /// Mixer + session offline. `render(frames)` advances and pumps the events.
     final class Rig {
         let mixer = Mixer(sampleRate: DrumsTest.sr, bpm: 120)
         let session: SessionController
@@ -57,17 +57,17 @@ public enum DrumsTest {
             }
         }
 
-        /// Avanza hasta el fotograma `f` (múltiplo del bloque).
+        /// Advances to frame `f` (multiple of the block).
         func until(_ f: Int) { if f > out.frames { render(f - out.frames) } }
 
-        /// Fotogramas donde empieza cada clic (muestra no nula tras silencio) y su valor.
+        /// Frames where each click starts (non-zero sample after silence) and its value.
         func clicks(from: Int = 0) -> [(frame: Int, value: Float)] {
             var r: [(Int, Float)] = []
             var i = from
             while i < out.frames {
                 if abs(out.left[i]) > 1e-4 {
                     r.append((i, out.left[i]))
-                    i += 2000 // los clics duran 2400 de silencio
+                    i += 2000 // the clicks last 2400 of silence
                 } else { i += 1 }
             }
             return r
@@ -80,11 +80,11 @@ public enum DrumsTest {
         var out: [CheckResult] = []
         let fpb = framesPerBeat()
 
-        // 1. Un golpe del dedo suena al principio del bloque siguiente, entero y sin retraso.
+        // 1. A finger hit sounds at the start of the next block, whole and without delay.
         do {
             let rig = Rig()
-            // Con un banco ya cargado, el golpe no carga el de serie encima de los clics (el de
-            // serie es el último elegido: la prueba salía distinta según cuál fuera).
+            // With a kit already loaded, the hit doesn't load the default one over the clicks (the
+            // default is the last chosen: the test came out differently depending on which it was).
             rig.session.drums.selectKit(DrumKits.synthName)
             rig.mixer.send(.drumKit(clickKit()))
             rig.mixer.send(.drumVolume(1))
@@ -92,11 +92,11 @@ public enum DrumsTest {
             rig.session.drums.hit(pad: 2, velocity: 1)
             rig.render(4800)
             let c = rig.clicks()
-            out.append(CheckResult("pads: golpe suena en el bloque siguiente", pass: c.first?.frame == 640, value: Double(c.first?.frame ?? -1),
-                                   limit: "= 640", "clics \(c.map(\.frame))"))
+            out.append(CheckResult("pads: a hit sounds in the next block", pass: c.first?.frame == 640, value: Double(c.first?.frame ?? -1),
+                                   limit: "= 640", "clicks \(c.map(\.frame))"))
         }
 
-        // 2. Patrón grabado a mano (pasos): suena justo en la rejilla, vuelta tras vuelta.
+        // 2. Pattern recorded by hand (steps): sounds right on the grid, pass after pass.
         do {
             let rig = Rig(block: 512)
             rig.mixer.send(.drumKit(clickKit()))
@@ -109,38 +109,38 @@ public enum DrumsTest {
             let c = rig.clicks().map(\.frame)
             let expected = [0, 1, 1.5, 2, 3, 4, 5, 5.5, 6, 7].map { Int(($0 * fpb).rounded()) }
             let err = zip(c, expected).map { abs($0 - $1) }.max() ?? 99
-            out.append(CheckResult("pads: patrón en la rejilla (2 vueltas)", pass: c.count == expected.count && err <= 1,
-                                   value: Double(err), limit: "≤ 1 fotograma", "\(c.count) clics, esperados \(expected.count)"))
+            out.append(CheckResult("pads: pattern on the grid (2 passes)", pass: c.count == expected.count && err <= 1,
+                                   value: Double(err), limit: "≤ 1 frame", "\(c.count) clicks, expected \(expected.count)"))
         }
 
-        // 3. Grabar con cuantización a 1/16: un golpe 20 ms pronto se graba en su sitio, no suena
-        //    dos veces en la misma vuelta y en la siguiente cae en la rejilla.
+        // 3. Recording with 1/16 quantization: a hit 20 ms early is recorded in place, does not sound
+        //    twice on the same pass and on the next one lands on the grid.
         do {
             let rig = Rig()
             rig.mixer.send(.drumKit(clickKit()))
             rig.mixer.send(.drumVolume(1))
             let d = rig.session.drums
             d.setQuantize(0.25)
-            d.setRecording(true) // arranca el transporte
-            let early = Int((1.0 * fpb - 0.020 * sr) / 64) * 64 // ~20 ms antes del tiempo 2
+            d.setRecording(true) // starts the transport
+            let early = Int((1.0 * fpb - 0.020 * sr) / 64) * 64 // ~20 ms before beat 2
             rig.until(early)
             d.hit(pad: 5, velocity: 1)
             rig.render(Int(fpb * 4.5))
             let c = rig.clicks().map(\.frame)
             let note = d.notes.first
-            out.append(CheckResult("pads: grabado cuantizado a 1/16", pass: d.notes.count == 1 && note?.pos == 1.0 && note?.pad == 5,
-                                   value: note?.pos, limit: "pos 1.0", "notas \(d.notes)"))
+            out.append(CheckResult("pads: recording quantized to 1/16", pass: d.notes.count == 1 && note?.pos == 1.0 && note?.pad == 5,
+                                   value: note?.pos, limit: "pos 1.0", "notes \(d.notes)"))
             let pad5 = rig.hits.filter { $0.pad == 5 }
             let secondPass = pad5.filter { !$0.live }.map(\.beat)
-            out.append(CheckResult("pads: sin doble golpe al grabar pronto", pass: pad5.count == 2 && secondPass == [5.0],
-                                   "golpes del pad 5: \(pad5.map { ($0.live ? "dedo " : "patrón ") + String(format: "%.3f", $0.beat) }); clics \(c.count)"))
+            out.append(CheckResult("pads: no double hit when recording early", pass: pad5.count == 2 && secondPass == [5.0],
+                                   "hits on pad 5: \(pad5.map { ($0.live ? "finger " : "pattern ") + String(format: "%.3f", $0.beat) }); clicks \(c.count)"))
             d.setRecording(false)
             d.undo()
-            out.append(CheckResult("pads: deshacer quita la vuelta grabada", pass: d.notes.isEmpty, "notas \(d.notes.count)"))
+            out.append(CheckResult("pads: undo removes the recorded pass", pass: d.notes.isEmpty, "notes \(d.notes.count)"))
         }
 
-        // 3b. Pulsar REC con todo parado y tocar enseguida (lo que hace un dedo): el golpe se graba,
-        //     aunque llegue adelantado al primer tiempo (por la red), en el principio del patrón.
+        // 3b. Press REC with everything stopped and play right away (what a finger does): the hit is recorded,
+        //     even if it arrives ahead of the first beat (over the network), at the start of the pattern.
         do {
             let rig = Rig()
             rig.mixer.send(.drumKit(clickKit()))
@@ -152,14 +152,14 @@ public enum DrumsTest {
             d.hit(pad: 6, velocity: 0.9)
             rig.render(Int(fpb))
             let pos = d.notes.map { "\($0.pad)@\($0.pos)" }
-            out.append(CheckResult("pads: REC desde parado y golpe enseguida", pass: d.notes.count == 3 && d.recording,
-                                   "notas \(pos), grabando \(d.recording)"))
+            out.append(CheckResult("pads: REC from stopped and a hit right away", pass: d.notes.count == 3 && d.recording,
+                                   "notes \(pos), recording \(d.recording)"))
             d.setRecording(false)
             d.undo()
-            out.append(CheckResult("pads: deshacer quita los dos golpes de la vuelta", pass: d.notes.count == 1, "notas \(d.notes.count)"))
+            out.append(CheckResult("pads: undo removes both hits of the pass", pass: d.notes.count == 1, "notes \(d.notes.count)"))
         }
 
-        // 4. Swing: las semicorcheas pares se retrasan swing × 1/12 de tiempo.
+        // 4. Swing: even sixteenth notes are delayed by swing × 1/12 of a beat.
         do {
             let rig = Rig(block: 512)
             rig.mixer.send(.drumKit(clickKit()))
@@ -172,11 +172,11 @@ public enum DrumsTest {
             rig.render(Int(fpb) + 10)
             let c = rig.clicks().map(\.frame)
             let want = Int(((0.25 + 0.5 * 0.25 / 3) * fpb).rounded())
-            out.append(CheckResult("pads: swing 50 %", pass: c.count == 2 && abs(c[1] - want) <= 1, value: Double(c.count == 2 ? c[1] : -1),
-                                   limit: "\(want) ± 1", "clics \(c)"))
+            out.append(CheckResult("pads: swing 50%", pass: c.count == 2 && abs(c[1] - want) <= 1, value: Double(c.count == 2 ? c[1] : -1),
+                                   limit: "\(want) ± 1", "clicks \(c)"))
         }
 
-        // 5. Choke: el charles cerrado corta el abierto en ~6 ms.
+        // 5. Choke: the closed hi-hat cuts the open one in ~6 ms.
         do {
             let m = Mixer(sampleRate: sr)
             m.send(.drumVolume(1))
@@ -185,7 +185,7 @@ public enum DrumsTest {
             for i in 0..<tone.frames { tone.left[i] = Float(sin(Double(i) * 0.05)) * 0.5; tone.right[i] = tone.left[i] }
             var bufs = [StereoBuffer?](repeating: nil, count: 16)
             bufs[10] = tone
-            bufs[6] = StereoBuffer(frames: 10, sampleRate: sr) // cerrado: silencio corto
+            bufs[6] = StereoBuffer(frames: 10, sampleRate: sr) // closed: short silence
             var chokes = [Int](repeating: 0, count: 16)
             chokes[6] = 1
             chokes[10] = 1
@@ -198,11 +198,11 @@ public enum DrumsTest {
             m.send(.drumHit(pad: 6, velocity: 1, semis: 0, early: 0))
             l.withUnsafeMutableBufferPointer { a in r.withUnsafeMutableBufferPointer { b in m.render(frames: 4800, left: a.baseAddress!, right: b.baseAddress!) } }
             let after = l[Int(0.008 * sr)..<4800].map(abs).max() ?? 1
-            out.append(CheckResult("pads: choke del charles", pass: before > 0.1 && after < 1e-4, value: Double(after), limit: "< 1e-4 a 8 ms",
-                                   "abierto antes \(before)"))
+            out.append(CheckResult("pads: hi-hat choke", pass: before > 0.1 && after < 1e-4, value: Double(after), limit: "< 1e-4 after 8 ms",
+                                   "open before \(before)"))
         }
 
-        // 6. REPEAT: un pad mantenido suena cada 1/16 en la rejilla.
+        // 6. REPEAT: a held pad sounds every 1/16 on the grid.
         do {
             let rig = Rig(block: 256)
             rig.mixer.send(.drumKit(clickKit()))
@@ -216,15 +216,15 @@ public enum DrumsTest {
             d.hold(pad: 1, on: false)
             rig.render(Int(fpb))
             let rep = rig.hits.filter { $0.pad == 1 }.map(\.beat)
-            out.append(CheckResult("pads: REPEAT a 1/16", pass: rep == [0.75, 1.0, 1.25, 1.5], "golpes en \(rep)"))
+            out.append(CheckResult("pads: REPEAT at 1/16", pass: rep == [0.75, 1.0, 1.25, 1.5], "hits at \(rep)"))
         }
 
-        // 6 bis. LOOP: un pad mantenido suena entero, vuelve a empezar en la muestra justa y calla al soltar.
+        // 6 bis. LOOP: a held pad plays whole, starts again on the exact sample and goes silent on release.
         do {
             func toneRig(_ block: Int) -> Rig {
                 let rig = Rig(block: block)
                 var bufs = [StereoBuffer?](repeating: nil, count: 16)
-                // Un clic al principio y otro en la última muestra: así se ve que no se come ninguna.
+                // One click at the start and another on the last sample: shows that none gets eaten.
                 var b = StereoBuffer(frames: 5000, sampleRate: sr)
                 b.left[0] = 0.5; b.left[4999] = 0.25
                 b.right = b.left
@@ -247,55 +247,55 @@ public enum DrumsTest {
                 ok = ok && Array(c.prefix(6)) == [0, 4999, 5000, 9999, 10000, 14999] && !c.contains { $0 > t1 - t0 + 400 } && rig.hits.filter { $0.pad == 1 }.count >= 3
                 seen = "\(c.prefix(12))"
             }
-            out.append(CheckResult("pads: LOOP repite de principio a fin, muestra a muestra, y calla al soltar", pass: ok, seen))
+            out.append(CheckResult("pads: LOOP repeats from start to end, sample by sample, and goes quiet on release", pass: ok, seen))
             let tap = toneRig(256), t0 = tap.out.frames
             tap.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: true))
             tap.render(512)
             tap.mixer.send(.drumLoop(pad: 1, velocity: 1, semis: 0, on: false))
             tap.render(256 * 60)
             let c = (t0..<tap.out.frames).filter { abs(tap.out.left[$0]) > 1e-4 }.map { $0 - t0 }
-            out.append(CheckResult("pads: LOOP con un toque corto suena una vez y entero", pass: c.first == 0 && !c.contains { $0 >= 5000 } && tap.hits.count == 1, "\(c.prefix(12))"))
+            out.append(CheckResult("pads: LOOP with a short tap plays once, in full", pass: c.first == 0 && !c.contains { $0 >= 5000 } && tap.hits.count == 1, "\(c.prefix(12))"))
         }
 
-        // 7. Trozos: 16 partes que juntas son el clip entero.
+        // 7. Slices: 16 parts that together make the whole clip.
         do {
             var loop = StereoBuffer(frames: Int(fpb * 4), sampleRate: sr)
             for i in 0..<loop.frames { loop.left[i] = 0.3; loop.right[i] = 0.3 }
             let clip = ClipBuffer(loop, isLoop: true, beats: 4, renderedBpm: 120, label: "loop")
             let k = DrumKits.slices(of: clip, name: "loop", sampleRate: sr)
             let total = k.pads.compactMap { $0?.frames }.reduce(0, +)
-            out.append(CheckResult("pads: 16 trozos del clip", pass: k.pads.compactMap { $0 }.count == 16 && total == loop.frames,
-                                   value: Double(total), limit: "= \(loop.frames)", "trozo 1: \(k.pads[0]?.frames ?? 0) fotogramas"))
+            out.append(CheckResult("pads: 16 slices of the clip", pass: k.pads.compactMap { $0 }.count == 16 && total == loop.frames,
+                                   value: Double(total), limit: "= \(loop.frames)", "slice 1: \(k.pads[0]?.frames ?? 0) frames"))
         }
 
-        // 8. Lección: tocar justo da 100 %; 40 ms tarde cuenta como tarde; lo que no se toca, fallo.
+        // 8. Lesson: playing exactly gives 100 %; 40 ms late counts as late; unplayed, a miss.
         do {
             let rig = Rig(block: 64)
             let d = rig.session.drums
             d.selectKit(DrumKits.synthName)
-            // Al tempo de la lección y sin subida (la subida se prueba en `lessonTests`).
+            // At the lesson's tempo and without ramp-up (the ramp-up is tested in `lessonTests`).
             d.setLessonTempo(.lesson)
             d.setLessonRamp(false)
-            d.startLesson(1) // bombo a negras, 90 BPM, arranca el transporte; cuenta desde el compás 2
+            d.startLesson(1) // kick in quarter notes, 90 BPM, starts the transport; counts from bar 2
             let f90 = framesPerBeat(90)
             let kick = DrumCatalog.pad(for: .kick, names: d.padNames)
             func hitAt(_ beat: Double) {
                 rig.until(Int((beat * f90 / 64).rounded()) * 64)
                 d.hit(pad: kick)
             }
-            for b in 4..<8 { hitAt(Double(b)) }      // compás 2: justo
-            for b in 8..<12 { hitAt(Double(b) + 0.06) } // compás 3: ~40 ms tarde
-            rig.until(Int(16.1 * f90))               // compás 4: nada
+            for b in 4..<8 { hitAt(Double(b)) }      // bar 2: exact
+            for b in 8..<12 { hitAt(Double(b) + 0.06) } // bar 3: ~40 ms late
+            rig.until(Int(16.1 * f90))               // bar 4: nothing
             let s = d.stats
-            out.append(CheckResult("pads: lección, aciertos y tarde", pass: s.hits == 8 && s.perfect == 4 && s.late == 4 && s.extra == 0,
-                                   value: Double(s.hits), limit: "8 aciertos, 4 justos, 4 tarde",
-                                   "aciertos \(s.hits), justos \(s.perfect), pronto \(s.early), tarde \(s.late), sobran \(s.extra), media \(s.meanMs) ms"))
-            out.append(CheckResult("pads: lección, notas sin tocar", pass: s.missed == 4, value: Double(s.missed), limit: "= 4",
-                                   "nota \(s.score) %"))
+            out.append(CheckResult("pads: lesson, hits and late ones", pass: s.hits == 8 && s.perfect == 4 && s.late == 4 && s.extra == 0,
+                                   value: Double(s.hits), limit: "8 hits, 4 spot on, 4 late",
+                                   "hits \(s.hits), spot on \(s.perfect), early \(s.early), late \(s.late), extra \(s.extra), average \(s.meanMs) ms"))
+            out.append(CheckResult("pads: lesson, notes not played", pass: s.missed == 4, value: Double(s.missed), limit: "= 4",
+                                   "score \(s.score)%"))
             d.stopLesson()
         }
 
-        // 9. Metrónomo: un clic por tiempo, el primero del compás más agudo.
+        // 9. Metronome: one click per beat, the first of the bar higher pitched.
         do {
             let rig = Rig(block: 512)
             rig.session.drums.setMetronome(true)
@@ -307,23 +307,23 @@ public enum DrumsTest {
                 if abs(rig.out.left[i]) > 1e-3 { starts.append(i); i += Int(0.05 * sr) } else { i += 1 }
             }
             let want = (0...4).map { Int((Double($0) * fpb).rounded()) }
-            out.append(CheckResult("pads: metrónomo a negras", pass: starts.count == 5 && zip(starts, want).allSatisfy { abs($0 - $1) <= 2 },
-                                   "clics en \(starts)"))
+            out.append(CheckResult("pads: metronome on quarter notes", pass: starts.count == 5 && zip(starts, want).allSatisfy { abs($0 - $1) <= 2 },
+                                   "clicks at \(starts)"))
         }
 
-        // 10. Banco sintético: 16 pads con sonido y el bombo con altura grave.
+        // 10. Synthetic kit: 16 pads with sound and the kick with a low pitch.
         do {
             let k = DrumKits.synth(sampleRate: sr)
             let n = k.pads.compactMap { $0 }.count
-            out.append(CheckResult("pads: banco sintético", pass: n == 16, value: Double(n), limit: "= 16",
-                                   "alturas: \(k.pitches.prefix(4).map { $0.map { String(format: "%.1f", $0) } ?? "–" })"))
+            out.append(CheckResult("pads: synthetic kit", pass: n == 16, value: Double(n), limit: "= 16",
+                                   "pitches: \(k.pitches.prefix(4).map { $0.map { String(format: "%.1f", $0) } ?? "–" })"))
         }
 
-        // 11. Bancos de Ableton (si están importados): se leen, y cada lección suena con ellos (WAV).
+        // 11. Ableton kits (if imported): they are read, and each lesson sounds with them (WAV).
         if let outDir {
             let names = DrumKits.names().filter { $0 != DrumKits.synthName }
             if names.isEmpty {
-                out.append(CheckResult("pads: bancos de Ableton", pass: true, "no hay bancos en \(DrumKits.directory.path) (scripts/kits_from_ableton.py)"))
+                out.append(CheckResult("pads: Ableton kits", pass: true, "there are no kits in \(DrumKits.directory.path) (scripts/kits_from_ableton.py)"))
             }
             var bad: [String] = []
             for name in names {
@@ -331,8 +331,8 @@ public enum DrumsTest {
                 if k.pads.compactMap({ $0 }).count < 8 { bad.append(name) }
             }
             if !names.isEmpty {
-                out.append(CheckResult("pads: bancos de Ableton legibles", pass: bad.isEmpty, value: Double(names.count - bad.count),
-                                       limit: "\(names.count)", bad.isEmpty ? "todos" : "fallan \(bad)"))
+                out.append(CheckResult("pads: Ableton kits can be read", pass: bad.isEmpty, value: Double(names.count - bad.count),
+                                       limit: "\(names.count)", bad.isEmpty ? "all" : "failing: \(bad)"))
             }
             let kitName = names.first { $0 == "808 Core Kit" } ?? names.first ?? DrumKits.synthName
             try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
@@ -368,12 +368,12 @@ public enum DrumsTest {
                     written += 1
                 }
             }
-            out.append(CheckResult("pads: lecciones suenan con \(kitName)", pass: written == DrumCatalog.lessons.count,
+            out.append(CheckResult("pads: lessons play with \(kitName)", pass: written == DrumCatalog.lessons.count,
                                    value: Double(written), limit: "= \(DrumCatalog.lessons.count)",
-                                   "picos \(peaks.joined(separator: " ")) → \(outDir.path)"))
+                                   "peaks \(peaks.joined(separator: " ")) → \(outDir.path)"))
         }
 
-        // 12. Trozos por ataques y lecciones (v33): `DrumsTestSlices.swift`.
+        // 12. Onset slices and lessons (v33): `DrumsTestSlices.swift`.
         out += slicesTests(tempDir: FileManager.default.temporaryDirectory)
         out += lessonTests()
         return out

@@ -1,10 +1,10 @@
 import Foundation
 
-/// Pruebas de AUTO (auto impro en directo) y de lo que aprende de las estrellas. Van en `selftest`.
+/// Tests of AUTO (live auto impro) and of what it learns from the stars. They go in `selftest`.
 ///
-/// Material sintético: batería (bombo en cada tiempo, grave), una "top" sin bombo (ligera),
-/// un bajo sostenido en La1 (grave) y cuatro progresiones de acordes. Lo aprendido se escribe
-/// en una carpeta temporal, nunca en Application Support.
+/// Synthetic material: drums (kick on every beat, low), a "top" with no kick (light),
+/// a sustained bass on A1 (low) and four chord progressions. What is learned gets written
+/// to a temporary folder, never to Application Support.
 public enum ImproTest {
     public static func run(outDir: URL, sampleRate sr: Double = 48000) throws -> [CheckResult] {
         var out: [CheckResult] = []
@@ -17,12 +17,12 @@ public enum ImproTest {
 
         let file = try material(dir: dir, sampleRate: sr)
 
-        // 1. Las estrellas cambian la elección (y con las mismas estrellas y semilla, todo se repite).
+        // 1. Stars change the choice (and with the same stars and seed, everything repeats).
         do {
             let probe = Sim(file: file, sampleRate: sr)
             let teclas = Improviser(session: probe.session, seed: 1).allCandidates[2]
             guard teclas.count == 4 else {
-                out.append(CheckResult("auto: material de prueba", pass: false, "\(teclas.count) clips de teclas listos (4 esperados)"))
+                out.append(CheckResult("auto: test material", pass: false, "\(teclas.count) keys clips ready (4 expected)"))
                 return out
             }
             let liked = teclas[1], disliked = teclas[2]
@@ -46,24 +46,24 @@ public enum ImproTest {
                 return (Double(l) / Double(max(1, n)), Double(d) / Double(max(1, n)), events)
             }
             let neutral = shares(ImproMemory()), learned = shares(memory), again = shares(memory)
-            out.append(CheckResult("auto: 5★ sube un clip", pass: learned.liked > neutral.liked + 0.1, value: learned.liked,
+            out.append(CheckResult("auto: 5★ raises a clip", pass: learned.liked > neutral.liked + 0.1, value: learned.liked,
                                    limit: "> \(String(format: "%.2f", neutral.liked + 0.1))",
-                                   "«\(liked.name)» suena \(Int(neutral.liked * 100)) % → \(Int(learned.liked * 100)) % de los compases con teclas"))
-            out.append(CheckResult("auto: 1★ baja otro", pass: learned.disliked < neutral.disliked * 0.6, value: learned.disliked,
+                                   "“\(liked.name)” plays in \(Int(neutral.liked * 100))% → \(Int(learned.liked * 100))% of the bars with keys"))
+            out.append(CheckResult("auto: 1★ lowers another", pass: learned.disliked < neutral.disliked * 0.6, value: learned.disliked,
                                    limit: "< \(String(format: "%.2f", neutral.disliked * 0.6))",
-                                   "«\(disliked.name)» \(Int(neutral.disliked * 100)) % → \(Int(learned.disliked * 100)) %"))
-            out.append(CheckResult("auto: mismas estrellas y semilla, misma impro", pass: learned.events == again.events && learned.events != neutral.events,
-                                   "\(learned.events.count) decisiones en 6 semillas"))
+                                   "“\(disliked.name)” \(Int(neutral.disliked * 100))% → \(Int(learned.disliked * 100))%"))
+            out.append(CheckResult("auto: same stars and seed, same impro", pass: learned.events == again.events && learned.events != neutral.events,
+                                   "\(learned.events.count) decisions in 6 seeds"))
         }
 
-        // 2. Graves: batería con bombo + bajo no suenan juntos; la batería pasa a la "top".
+        // 2. Low end: drums with kick + bass don't play together; the drums switch to the "top".
         do {
             func count(_ avoid: Bool) -> (both: Int, drums: Int, low: Double, heavy: Double) {
                 var both = 0, drums = 0, low = 0.0, bars = 0, heavyLow = 0.0
                 for seed in 1...4 as ClosedRange<UInt64> {
                     let sim = Sim(file: file, sampleRate: sr)
                     let impro = Improviser(session: sim.session, seed: seed)
-                    // Que el bombo sintético y el bajo cuenten como graves y la top no.
+                    // The synthetic kick and the bass must count as low end and the top must not.
                     let c = impro.allCandidates
                     impro.heavyLow = min(c[0].map(\.low).max() ?? 1, c[1].map(\.low).max() ?? 1) - 0.05
                     heavyLow = impro.heavyLow
@@ -80,16 +80,16 @@ public enum ImproTest {
                 return (both, drums, low / Double(max(1, bars)), heavyLow)
             }
             let before = count(false), after = count(true)
-            out.append(CheckResult("auto: no junta bombo y bajo", pass: before.both > 0 && after.both == 0, value: Double(after.both), limit: "0",
-                                   "compases con los dos (grave ≥ \(String(format: "%.2f", after.heavy))): \(before.both) → \(after.both); "
-                                       + "graves medios \(String(format: "%.2f", before.low)) → \(String(format: "%.2f", after.low))"))
-            out.append(CheckResult("auto: sin perder la batería", pass: Double(after.drums) > 0.7 * Double(before.drums),
-                                   value: Double(after.drums), limit: "> 70 % de \(before.drums)",
-                                   "compases con batería: \(before.drums) → \(after.drums) (la top entra cuando suena el bajo)"))
+            out.append(CheckResult("auto: doesn't put kick and bass together", pass: before.both > 0 && after.both == 0, value: Double(after.both), limit: "0",
+                                   "bars with both (lows ≥ \(String(format: "%.2f", after.heavy))): \(before.both) → \(after.both); "
+                                       + "average lows \(String(format: "%.2f", before.low)) → \(String(format: "%.2f", after.low))"))
+            out.append(CheckResult("auto: without losing the drums", pass: Double(after.drums) > 0.7 * Double(before.drums),
+                                   value: Double(after.drums), limit: "> 70% of \(before.drums)",
+                                   "bars with drums: \(before.drums) → \(after.drums) (the top comes in when the bass plays)"))
         }
 
-        // 3. El conductor en directo: arranca el transporte, avanza frases con él, respeta lo tocado
-        //    a mano, guarda estrellas y registro, y se apaga al parar.
+        // 3. The live conductor: starts the transport, advances phrases with it, respects what was
+        //    played by hand, saves stars and log, and switches off on stop.
         do {
             let sim = Sim(file: file, sampleRate: sr)
             let s = sim.session, auto = s.auto
@@ -99,19 +99,19 @@ public enum ImproTest {
             s.onEvent = { if case .clipStarted(_, _, let beat, _) = $0 { starts.append(beat) } }
             auto.start()
             sim.advance(beats: 0.5)
-            out.append(CheckResult("auto en directo: arranca el transporte", pass: auto.on && s.transportPlaying && s.quantum == 4,
-                                   "on \(auto.on), transporte \(s.transportPlaying), cuantizar \(s.quantum)"))
-            sim.advance(beats: 4 * 17 - 0.5) // hasta el compás 18 (tiempo 68)
+            out.append(CheckResult("live auto: starts the transport", pass: auto.on && s.transportPlaying && s.quantum == 4,
+                                   "on \(auto.on), transport \(s.transportPlaying), quantize \(s.quantum)"))
+            sim.advance(beats: 4 * 17 - 0.5) // up to bar 18 (beat 68)
             let phrases = auto.improviser?.phrase ?? -1
-            out.append(CheckResult("auto en directo: frases con el transporte", pass: phrases == 2 && auto.phraseStartBeat == 64,
-                                   value: Double(phrases), limit: "2 (compases 1, 9 y 17)",
-                                   "frase \(phrases), empieza en el tiempo \(auto.phraseStartBeat), sección \(auto.section)"))
+            out.append(CheckResult("live auto: phrases follow the transport", pass: phrases == 2 && auto.phraseStartBeat == 64,
+                                   value: Double(phrases), limit: "2 (bars 1, 9 and 17)",
+                                   "phrase \(phrases), starts on beat \(auto.phraseStartBeat), section \(auto.section)"))
             let offGrid = starts.filter { abs($0 / 4 - ($0 / 4).rounded()) > 1e-6 }
-            out.append(CheckResult("auto en directo: todo entra a compás", pass: !starts.isEmpty && offGrid.isEmpty,
-                                   "\(starts.count) arranques, \(offGrid.count) fuera de compás"))
+            out.append(CheckResult("live auto: everything comes in on the bar", pass: !starts.isEmpty && offGrid.isEmpty,
+                                   "\(starts.count) starts, \(offGrid.count) off the bar"))
 
-            // A mano a mitad del compás 18: entra en el 19 y la pista queda en manos de quien toca
-            // hasta el final de la frase (compás 24); en el 25 vuelve a AUTO.
+            // By hand halfway through bar 18: it comes in on 19 and the track stays in the player's hands
+            // until the end of the phrase (bar 24); on 25 it returns to AUTO.
             sim.advance(beats: 2.3)
             let mine = ((auto.improviser?.active[2] ?? -1) + 1) % 4
             s.launch(SlotID(track: 2, scene: mine))
@@ -122,34 +122,34 @@ public enum ImproTest {
                 sim.advance(beats: 1)
                 if s.live.beat >= 76.5 && s.live.beat < 96 && s.playingSlot[2] != mine { kept = false }
             }
-            out.append(CheckResult("auto en directo: respeta lo lanzado a mano", pass: lockedNow && kept,
-                                   "a mano \(lockedNow), lo tuyo suena del compás 19 al 24: \(kept)"))
-            sim.advance(beats: 4 * 2) // compás 26 (tiempo 103)
-            out.append(CheckResult("auto en directo: la pista vuelve a AUTO en la frase siguiente", pass: !auto.manual[2],
-                                   "a mano \(auto.manual[2]) en el tiempo \(Int(s.live.beat))"))
+            out.append(CheckResult("live auto: respects what you launch by hand", pass: lockedNow && kept,
+                                   "by hand \(lockedNow), yours plays from bar 19 to 24: \(kept)"))
+            sim.advance(beats: 4 * 2) // bar 26 (beat 103)
+            out.append(CheckResult("live auto: the track goes back to AUTO in the next phrase", pass: !auto.manual[2],
+                                   "by hand \(auto.manual[2]) on beat \(Int(s.live.beat))"))
 
-            // Estrellas: se guardan al momento, y el registro las lleva.
+            // Stars: saved right away, and the log carries them.
             auto.rate(5)
             let keys = auto.improviser?.soundingKeys() ?? []
             sim.advance(beats: 4)
             ImproMemory.flush()
             let saved = ImproMemory.load()
-            out.append(CheckResult("auto en directo: estrellas guardadas", pass: !keys.isEmpty && keys.allSatisfy { saved.clips[$0]?.count == 1 },
-                                   "\(keys.count) clips con 5★ en \(ImproMemory.directory.lastPathComponent)/aprendido.json"))
+            out.append(CheckResult("live auto: stars saved", pass: !keys.isEmpty && keys.allSatisfy { saved.clips[$0]?.count == 1 },
+                                   "\(keys.count) clips with 5★ in \(ImproMemory.directory.lastPathComponent)/aprendido.json"))
 
             s.stopAll()
             sim.advance(beats: 0.5)
             ImproMemory.flush()
             let log = auto.currentLogURL.flatMap { try? JSONDecoder().decode(ImproLog.self, from: Data(contentsOf: $0)) }
-            out.append(CheckResult("auto en directo: parar el transporte apaga AUTO", pass: !auto.on && s.quantum == 2,
-                                   "on \(auto.on), cuantizar \(s.quantum) (era 2)"))
+            out.append(CheckResult("live auto: stopping the transport turns AUTO off", pass: !auto.on && s.quantum == 2,
+                                   "on \(auto.on), quantize \(s.quantum) (it was 2)"))
             let rated = log?.phrases.contains { $0.stars == [5] } ?? false
-            let manual = log?.phrases.contains { $0.commands.contains { $0.hasPrefix("a mano") } } ?? false
-            out.append(CheckResult("auto en directo: registro frase a frase", pass: (log?.phrases.count ?? 0) >= 3 && rated && manual,
-                                   "\(log?.phrases.count ?? 0) frases, estrellas \(rated), a mano \(manual): \(auto.currentLogURL?.lastPathComponent ?? "-")"))
+            let manual = log?.phrases.contains { $0.commands.contains { $0.hasPrefix("by hand") } } ?? false
+            out.append(CheckResult("live auto: phrase-by-phrase log", pass: (log?.phrases.count ?? 0) >= 3 && rated && manual,
+                                   "\(log?.phrases.count ?? 0) phrases, stars \(rated), by hand \(manual): \(auto.currentLogURL?.lastPathComponent ?? "-")"))
         }
 
-        // 4. Encender con música sonando: adopta lo que suena y entra en el compás siguiente.
+        // 4. Switching on with music playing: adopts what is playing and comes in on the next bar.
         do {
             let sim = Sim(file: file, sampleRate: sr)
             let s = sim.session, auto = s.auto
@@ -164,24 +164,24 @@ public enum ImproTest {
             let adopted = auto.improviser?.active[0] == 0 || auto.improviser?.active[1] == 0
             let first = auto.improviser?.section
             sim.advance(beats: 4)
-            out.append(CheckResult("auto con música: entra en el compás siguiente", pass: auto.phraseStartBeat == 8 && starts.allSatisfy { $0.1 == 8 } && adopted && first != .intro,
-                                   "frase en el tiempo \(auto.phraseStartBeat), arranques \(starts.map { "\($0.0 + 1)@\($0.1)" }), primera sección \(first.map { "\($0)" } ?? "-")"))
+            out.append(CheckResult("auto with music playing: comes in on the next bar", pass: auto.phraseStartBeat == 8 && starts.allSatisfy { $0.1 == 8 } && adopted && first != .intro,
+                                   "phrase on beat \(auto.phraseStartBeat), starts \(starts.map { "\($0.0 + 1)@\($0.1)" }), first section \(first.map { "\($0)" } ?? "-")"))
             auto.stop()
             sim.advance(beats: 1)
-            out.append(CheckResult("auto con música: apagar no para nada", pass: !auto.on && s.playingSlot.contains { $0 != nil },
-                                   "\(s.playingSlot.compactMap { $0 }.count) pistas siguen sonando"))
+            out.append(CheckResult("auto with music playing: turning it off stops nothing", pass: !auto.on && s.playingSlot.contains { $0 != nil },
+                                   "\(s.playingSlot.compactMap { $0 }.count) tracks keep playing"))
         }
         return out
     }
 
-    /// Batería, top, bajo y cuatro progresiones a 100 BPM en Sol.
+    /// Drums, top, bass and four progressions at 100 BPM in G.
     public static func material(dir: URL, sampleRate sr: Double) throws -> SessionController.File {
         func wav(_ name: String, _ b: StereoBuffer) throws -> String {
             let u = dir.appendingPathComponent(name)
             try AudioIO.writeWAV(b, to: u)
             return u.path
         }
-        // Top: solo charles en corcheas (ruido con paso alto tosco), sin bombo.
+        // Top: only eighth-note hi-hats (noise with a crude high-pass), no kick.
         let frames = Int(2 * 4 * 60.0 / 100 * sr)
         var top = [Float](repeating: 0, count: frames)
         var seed: UInt32 = 7
@@ -211,13 +211,13 @@ public enum ImproTest {
         return SessionController.File(bpm: 100, key: "G", quantum: 4, masterDb: -3, tracks: tracks, slots: slots)
     }
 
-    /// Una sesión en diferido que avanza como en directo: bloques de audio, `pump()` tras cada uno.
+    /// An offline session that advances as if live: audio blocks, `pump()` after each one.
     final class Sim {
         let session: SessionController
         let mixer: Mixer
         let sr: Double
         let bpm: Double
-        /// 480 muestras a 48 kHz y 100 BPM: cada tiempo cae justo al empezar un bloque.
+        /// 480 samples at 48 kHz and 100 BPM: each beat falls right at the start of a block.
         private let block = 480
         private let l: UnsafeMutablePointer<Float>
         private let r: UnsafeMutablePointer<Float>
@@ -248,8 +248,8 @@ public enum ImproTest {
             }
         }
 
-        /// El improvisador a mano, tiempo a tiempo, sin sonar: el mezclador solo procesa las
-        /// órdenes (un bloque mínimo por tiempo). `bar` se llama una vez por compás con lo pedido.
+        /// The improviser by hand, beat by beat, with no sound: the mixer only processes the
+        /// commands (one minimal block per beat). `bar` is called once per bar with the requests.
         func offline(_ impro: Improviser, bars: Int, bar: (Int) -> Void) {
             for beat in 0..<(bars * 4) {
                 impro.tick(beat: beat)

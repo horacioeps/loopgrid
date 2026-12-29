@@ -1,43 +1,43 @@
 #!/usr/bin/env python3
-"""HUB de LoopGrid: almacén central de canciones, sesiones e impros en el VPS.
+"""LoopGrid HUB: central store of songs, sessions and jams on the VPS.
 
-El iPad (modo Autónomo) y el Mac bajan y suben ficheros por HTTPS con un token. Apache hace
-de proxy con Let's Encrypt; este servicio solo escucha en 127.0.0.1. Solo biblioteca estándar.
+The iPad (Standalone mode) and the Mac download and upload files over HTTPS with a token. Apache
+acts as proxy with Let's Encrypt; this service only listens on 127.0.0.1. Standard library only.
 
     LOOPGRID_HUB_TOKENS="ipad:XXXX,mac:YYYY" python3 loopgrid_hub.py
 
 Variables:
-    LOOPGRID_HUB_ROOT     raíz del almacén (por defecto /home/loopgrid/hub)
-    LOOPGRID_HUB_PORT     puerto en 127.0.0.1 (por defecto 8796)
-    LOOPGRID_HUB_HOST     dirección de escucha (por defecto 127.0.0.1)
-    LOOPGRID_HUB_TOKENS   «aparato:token» separados por comas; un token por aparato, así se
-                          puede retirar uno sin tocar los demás y el log dice quién pide
-    LOOPGRID_HUB_MAX_MB   tamaño máximo de una subida (por defecto 2000; Apache corta en 2 GB)
+    LOOPGRID_HUB_ROOT     root of the store (default /home/loopgrid/hub)
+    LOOPGRID_HUB_PORT     port on 127.0.0.1 (default 8796)
+    LOOPGRID_HUB_HOST     listening address (default 127.0.0.1)
+    LOOPGRID_HUB_TOKENS   “device:token” comma separated; one token per device, so one can
+                          be revoked without touching the others and the log says who is asking
+    LOOPGRID_HUB_MAX_MB   maximum size of an upload (default 2000; Apache cuts at 2 GB)
 
-Endpoints (todos con «Authorization: Bearer <token>», menos los dos públicos de abajo):
-    GET  /v1/health           estado, ficheros y bytes
-    GET  /v1/manifest         lista: ruta relativa, tamaño, sha256, fecha
-    GET  /v1/file/<ruta>      descarga, con Range (reanudable)
-    GET  /v1/flac/<ruta>      la copia FLAC de un WAV/AIFF (sin pérdida, ~45 % menos), con Range;
-                              el manifiesto la anuncia en «flac»: {size, sha256}
-    HEAD /v1/file/<ruta>      lo mismo sin cuerpo
-    PUT  /v1/file/<ruta>      subida atómica con X-Sha256; nunca sobrescribe (409 si existe
-                              con otro contenido; las versiones van con _vN en el nombre)
-    PUT  /v1/share/<nombre>   un trozo .mp4 o .m4a para compartir, con X-Sha256 y, si se quiere,
-                              X-Title; devuelve {id, page, expires}. Caduca solo (SHARE_DAYS)
-    DELETE /v1/share/<id>     retira ese enlace al momento
-  Públicos, sin token (quien tenga el enlace, que no se puede adivinar ni sale en buscadores):
-    GET  /v1/c/<id>           la página con el reproductor
-    GET  /v1/c/<id>/media     el vídeo o el audio, con Range
+Endpoints (all with “Authorization: Bearer <token>”, except the two public ones below):
+    GET  /v1/health           status, files and bytes
+    GET  /v1/manifest         list: relative path, size, sha256, date
+    GET  /v1/file/<ruta>      download, with Range (resumable)
+    GET  /v1/flac/<ruta>      the FLAC copy of a WAV/AIFF (lossless, ~45 % smaller), with Range;
+                              the manifest announces it in «flac»: {size, sha256}
+    HEAD /v1/file/<ruta>      the same without a body
+    PUT  /v1/file/<ruta>      atomic upload with X-Sha256; never overwrites (409 if it exists
+                              with other content; versions go with _vN in the name)
+    PUT  /v1/share/<nombre>   an .mp4 or .m4a clip to share, with X-Sha256 and, if wanted,
+                              X-Title; returns {id, page, expires}. Expires on its own (SHARE_DAYS)
+    DELETE /v1/share/<id>     removes that link immediately
+  Public, no token (whoever has the link, which can't be guessed and isn't in search engines):
+    GET  /v1/c/<id>           the page with the player
+    GET  /v1/c/<id>/media     the video or audio, with Range
 
-Dentro de la raíz: canciones/<carpeta>/…, sesiones/*.json, impro/, otros/, externos/, ipad/, kits/,
-mashups/*.json (los mashups del iPad, con su ficha «mashup»: {"kind": "columnas"…}) y
-grabaciones/<aparato>/*.wav (el botón ● REC del iPad).
-Nada que empiece por «.» se ve ni se puede pedir (ahí van .cache, .tmp y .flac).
+Inside the root: canciones/<carpeta>/…, sesiones/*.json, impro/, otros/, externos/, ipad/, kits/,
+mashups/*.json (the iPad's mashups, with their «mashup» record: {"kind": "columnas"…}) and
+grabaciones/<aparato>/*.wav (the iPad's ● REC button).
+Nothing starting with “.” is shown or can be requested (.cache, .tmp and .flac go there).
 
-Copias FLAC: un hilo convierte cada WAV/AIFF a .flac/<ruta>.flac con ffmpeg y solo la da por
-buena si el audio decodificado es idéntico bit a bit (md5 de las muestras); si no (WAV en coma
-flotante, por ejemplo) deja .flac/<ruta>.no y se sirve solo el original.
+FLAC copies: a thread converts each WAV/AIFF to .flac/<ruta>.flac with ffmpeg and only accepts
+it if the decoded audio is bit-for-bit identical (md5 of the samples); if not (floating point
+WAV, for example) it leaves .flac/<ruta>.no and only the original is served.
 """
 
 import hashlib
@@ -75,7 +75,7 @@ def log(msg, **kv):
 
 
 def parse_tokens(raw):
-    """«ipad:abc,mac:def» → {token: aparato}. Un token suelto vale como «todos»."""
+    """«ipad:abc,mac:def» → {token: device}. A lone token counts as «todos»."""
     tokens = {}
     for part in (raw or "").split(","):
         part = part.strip()
@@ -86,13 +86,13 @@ def parse_tokens(raw):
             name, tok = "todos", part
         tok = tok.strip()
         if len(tok) < 16:
-            raise SystemExit(f"token de «{name}» demasiado corto (mínimo 16 caracteres)")
+            raise SystemExit(f"the token of “{name}” is too short (at least 16 characters)")
         tokens[tok] = name.strip() or "?"
     return tokens
 
 
 class HubStore:
-    """El almacén en disco: rutas seguras, huellas cacheadas y escrituras sin pisar."""
+    """The store on disk: safe paths, cached hashes and writes that never overwrite."""
 
     def __init__(self, root):
         os.umask(0o077)
@@ -109,7 +109,7 @@ class HubStore:
                 self.cache = json.load(f)
         except (OSError, ValueError):
             self.cache = {}
-        # Restos de subidas cortadas.
+        # Leftovers of interrupted uploads.
         tmp = os.path.join(self.root, ".tmp")
         for n in os.listdir(tmp):
             try:
@@ -121,7 +121,7 @@ class HubStore:
 
     @staticmethod
     def clean(rel):
-        """Ruta relativa válida (NFC, sin «..», sin ocultos, sin barras raras) o None."""
+        """Valid relative path (NFC, no “..”, no hidden files, no odd slashes) or None."""
         if not rel or "\x00" in rel or "\\" in rel or len(rel) > 1024:
             return None
         rel = unicodedata.normalize("NFC", rel)
@@ -135,7 +135,7 @@ class HubStore:
         return "/".join(parts)
 
     def resolve(self, rel):
-        """Ruta absoluta dentro de la raíz, sin enlaces por el camino, o None."""
+        """Absolute path inside the root, with no links along the way, or None."""
         rel = self.clean(rel)
         if rel is None:
             return None
@@ -239,7 +239,7 @@ class HubStore:
         return out.stdout.strip() if out.returncode == 0 else None
 
     def make_flac(self, rel):
-        """Convierte un WAV/AIFF; True si la copia es idéntica al original."""
+        """Converts a WAV/AIFF; True if the copy is identical to the original."""
         src = os.path.join(self.root, rel)
         fl = self.flac_path(rel)
         os.makedirs(os.path.dirname(fl), mode=0o700, exist_ok=True)
@@ -267,9 +267,9 @@ class HubStore:
         return ok
 
     def flac_all(self, todo):
-        """Hilo de fondo: convierte lo que llegue a la cola (rutas) o, con None, todo lo que falte."""
+        """Background thread: converts what arrives in the queue (paths) or, with None, all that is missing."""
         if not shutil.which("ffmpeg"):
-            log("sin ffmpeg: no hay copias FLAC")
+            log("no ffmpeg: no FLAC copies")
             return
         while True:
             item = todo.get()
@@ -289,15 +289,15 @@ class HubStore:
                     else:
                         bad += 1
             if done or bad:
-                log("copias FLAC", hechas=done, sin_copia=bad, segundos=round(time.time() - t, 1))
+                log("FLAC copies", made=done, without_copy=bad, seconds=round(time.time() - t, 1))
 
-    # Trozos compartidos: .share/<id>/{media, info.json}; fuera del manifiesto ----------
+    # Shared clips: .share/<id>/{media, info.json}; outside the manifest --------------
 
     def share_dir(self, sid):
         return os.path.join(self.root, ".share", sid) if SHARE_ID.fullmatch(sid or "") else None
 
     def share_info(self, sid):
-        """La ficha de un enlace vivo, o None si no existe o ya caducó."""
+        """The record of a live link, or None if it doesn't exist or has expired."""
         d = self.share_dir(sid)
         if d is None:
             return None
@@ -316,7 +316,7 @@ class HubStore:
         return True
 
     def purge_shares(self):
-        """Borra los caducados y los restos sin ficha de hace más de un día. Devuelve cuántos quedan."""
+        """Deletes expired ones and leftovers with no record older than a day. Returns how many remain."""
         base, left = os.path.join(self.root, ".share"), 0
         for sid in os.listdir(base):
             if self.share_info(sid):
@@ -331,10 +331,10 @@ class HubStore:
         return left
 
     def share(self, name, title, stream, length, want_sha):
-        """Guarda un trozo con un id al azar. Devuelve (código, ficha o texto)."""
+        """Saves a clip with a random id. Returns (code, record or text)."""
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
         if ext not in SHARE_TYPES:
-            return 415, "solo .mp4 o .m4a"
+            return 415, "only .mp4 or .m4a"
         if not 0 < length <= SHARE_MAX_BYTES:
             return 413, f"demasiado grande (máximo {SHARE_MAX_BYTES >> 20} MB)"
         if self.purge_shares() >= SHARE_MAX_COUNT:
@@ -350,12 +350,12 @@ class HubStore:
                 while left > 0:
                     b = stream.read(min(CHUNK, left))
                     if not b:
-                        return 400, "subida cortada"
+                        return 400, "upload cut short"
                     h.update(b)
                     f.write(b)
                     left -= len(b)
             if h.hexdigest() != want_sha:
-                return 422, "la huella no cuadra"
+                return 422, "the fingerprint does not match"
             title = "".join(c for c in title if ord(c) >= 32).strip()[:120]
             info = {"id": sid, "title": title, "type": SHARE_TYPES[ext], "expires": int(time.time()) + SHARE_DAYS * 86400}
             with open(os.path.join(d, "info.json"), "w", encoding="utf-8") as f:
@@ -369,16 +369,16 @@ class HubStore:
     # Subidas -------------------------------------------------------------------------
 
     def put(self, rel, stream, length, want_sha):
-        """Escribe aparte, comprueba la huella y enlaza sin pisar. Devuelve (código, texto)."""
+        """Writes aside, checks the hash and links without overwriting. Returns (code, text)."""
         rel = self.clean(rel)
         if rel is None or rel.split("/")[0] not in TOP_DIRS or "/" not in rel:
-            return 400, "ruta no válida"
+            return 400, "invalid path"
         ext = rel.rsplit(".", 1)[-1].lower() if "." in rel.rsplit("/", 1)[-1] else ""
         if ext not in EXTENSIONS:
             return 415, f"extensión no admitida: .{ext}"
         target = self.resolve(rel)
         if target is None:
-            return 400, "ruta no válida"
+            return 400, "invalid path"
         fd, tmp = None, None
         try:
             tmp = os.path.join(self.root, ".tmp", f"{os.getpid()}-{threading.get_ident()}-{time.time_ns()}")
@@ -388,7 +388,7 @@ class HubStore:
             while left > 0:
                 b = stream.read(min(CHUNK, left))
                 if not b:
-                    return 400, "subida cortada"
+                    return 400, "upload cut short"
                 h.update(b)
                 os.write(fd, b)
                 left -= len(b)
@@ -397,36 +397,36 @@ class HubStore:
             fd = None
             got = h.hexdigest()
             if got != want_sha:
-                return 422, f"la huella no cuadra: llegó {got}"
+                return 422, f"the fingerprint does not match: llegó {got}"
             with self.write_lock:
                 if os.path.lexists(target):
                     if not os.path.isfile(target) or os.path.islink(target):
-                        return 409, "ya existe y no es un fichero"
+                        return 409, "already exists and is not a file"
                     if self.sha_of(rel, os.stat(target)) == got:
-                        return 200, "ya estaba igual"
-                    return 409, "ya existe con otro contenido: súbelo como _vN"
-                # Carpetas una a una, sin seguir enlaces.
+                        return 200, "already there, identical"
+                    return 409, "already exists with other content: upload it as _vN"
+                # Folders one by one, without following links.
                 d = self.root
                 for p in rel.split("/")[:-1]:
                     d = os.path.join(d, p)
                     if os.path.islink(d):
-                        return 400, "ruta no válida"
+                        return 400, "invalid path"
                     try:
                         os.mkdir(d, 0o700)
                     except FileExistsError:
                         if not os.path.isdir(d):
-                            return 409, "en el camino hay un fichero"
-                # link() no pisa nunca: si alguien llegó antes, falla.
+                            return 409, "there is a file in the path"
+                # link() never overwrites: if someone got there first, it fails.
                 try:
                     os.link(tmp, target)
                 except FileExistsError:
-                    return 409, "ya existe con otro contenido: súbelo como _vN"
+                    return 409, "already exists with other content: upload it as _vN"
                 os.chmod(target, 0o600)
                 st = os.stat(target)
                 with self.lock:
                     self.cache[rel] = [f"{st.st_size}:{st.st_mtime_ns}", got]
             self.save_cache()
-            return 201, "guardado"
+            return 201, "saved"
         finally:
             if fd is not None:
                 os.close(fd)
@@ -479,7 +479,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
 
         def log_request(self, code="-", size="-"):
             fwd = self.headers.get("X-Forwarded-For", "") if self.headers else ""
-            log(f"{self.command} {urllib.parse.unquote(self.path)[:200]}", code=code, quien=self.who,
+            log(f"{self.command} {urllib.parse.unquote(self.path)[:200]}", code=code, who=self.who,
                 ip=fwd.split(",")[0].strip() or self.client_address[0])
 
         def reply(self, code, body, ctype="application/json; charset=utf-8", headers=None):
@@ -503,7 +503,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
                 return False
             given = auth[7:].strip().encode()
             ok = None
-            # Comparación en tiempo constante contra todos (no se corta al primero).
+            # Constant-time comparison against all (doesn't stop at the first).
             for tok, name in tokens.items():
                 if hmac.compare_digest(given, tok.encode()):
                     ok = name
@@ -525,9 +525,9 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
 
         def guard(self):
             if not self.authorized():
-                # El cuerpo de un PUT sin permiso no se lee: se cierra la conexión.
+                # The body of an unauthorized PUT is not read: the connection is closed.
                 self.close_connection = True
-                self.error(401, "falta el token o no vale")
+                self.error(401, "the token is missing or not valid")
                 return False
             return True
 
@@ -541,7 +541,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
             try:
                 kind, rel = self.route()
             except UnicodeDecodeError:
-                return self.error(400, "ruta no válida")
+                return self.error(400, "invalid path")
             if kind == "c":
                 return self.handle_shared(rel, head)
             if not self.guard():
@@ -554,33 +554,33 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
                 files = store.manifest()
                 return self.reply(200, {"version": 1, "generated": time.time(), "files": files})
             if kind not in ("file", "flac"):
-                return self.error(404, "no existe")
+                return self.error(404, "not found")
             full = store.resolve(rel)
             if full is None:
-                return self.error(400, "ruta no válida")
+                return self.error(400, "invalid path")
             key = store.clean(rel)
             if kind == "flac":
                 full = store.flac_path(key)
                 key = ".flac/" + key + ".flac"
                 if not os.path.realpath(full).startswith(os.path.join(store.root, ".flac") + os.sep) or os.path.islink(full):
-                    return self.error(400, "ruta no válida")
+                    return self.error(400, "invalid path")
             try:
                 st = os.stat(full)
             except OSError:
-                return self.error(404, "no existe")
+                return self.error(404, "not found")
             if not stat.S_ISREG(st.st_mode):
-                return self.error(404, "no existe")
+                return self.error(404, "not found")
             sha = store.sha_of(key, st)
             self.send_file(full, st, head, "application/octet-stream", {"ETag": f'"{sha}"', "X-Sha256": sha})
 
         def handle_shared(self, rest, head):
-            """Lo público: la página de un trozo compartido y su vídeo o audio."""
+            """The public part: the page of a shared clip and its video or audio."""
             sid, _, what = rest.partition("/")
             info = store.share_info(sid)
             private = {"X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer",
                        "X-Content-Type-Options": "nosniff"}
             if info is None or what not in ("", "media"):
-                return self.reply(404, "Este enlace no existe o ya ha caducado.\n".encode(), "text/plain; charset=utf-8", private)
+                return self.reply(404, "This link does not exist or has expired.\n".encode(), "text/plain; charset=utf-8", private)
             if what == "":
                 private["Content-Security-Policy"] = "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'"
                 return self.reply(200, share_page(info), "text/html; charset=utf-8", private)
@@ -588,7 +588,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
             try:
                 st = os.stat(full)
             except OSError:
-                return self.error(404, "no existe")
+                return self.error(404, "not found")
             self.send_file(full, st, head, info["type"], dict(private, **{"Cache-Control": "private, max-age=3600"}))
 
         def send_file(self, full, st, head, ctype, headers):
@@ -599,7 +599,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
             if rng:
                 m = RANGE_RE.match(rng.strip())
                 if not m or (not m.group(1) and not m.group(2)):
-                    return self.reply(416, {"error": "rango no válido"}, headers={"Content-Range": f"bytes */{size}"})
+                    return self.reply(416, {"error": "invalid range"}, headers={"Content-Range": f"bytes */{size}"})
                 if m.group(1):
                     start = int(m.group(1))
                     end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
@@ -607,7 +607,7 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
                     n = int(m.group(2))
                     start = max(size - n, 0)
                 if start >= size or start > end:
-                    return self.reply(416, {"error": "rango fuera del fichero"}, headers={"Content-Range": f"bytes */{size}"})
+                    return self.reply(416, {"error": "range outside the file"}, headers={"Content-Range": f"bytes */{size}"})
                 code = 206
             length = end - start + 1 if size else 0
             self.send_response(code)
@@ -637,27 +637,27 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
                 kind, rel = self.route()
             except UnicodeDecodeError:
                 self.close_connection = True
-                return self.error(400, "ruta no válida")
+                return self.error(400, "invalid path")
             if not self.guard():
                 return
             if kind not in ("file", "share"):
                 self.close_connection = True
-                return self.error(404, "no existe")
+                return self.error(404, "not found")
             want = (self.headers.get("X-Sha256") or "").strip().lower()
             if not re.fullmatch(r"[0-9a-f]{64}", want):
                 self.close_connection = True
-                return self.error(400, "falta X-Sha256")
+                return self.error(400, "X-Sha256 is missing")
             if self.headers.get("Transfer-Encoding"):
                 self.close_connection = True
-                return self.error(411, "hace falta Content-Length")
+                return self.error(411, "Content-Length is required")
             try:
                 length = int(self.headers.get("Content-Length", ""))
             except ValueError:
                 self.close_connection = True
-                return self.error(411, "hace falta Content-Length")
+                return self.error(411, "Content-Length is required")
             if length < 0 or length > max_bytes:
                 self.close_connection = True
-                return self.error(413, f"demasiado grande (máximo {max_bytes // (1 << 20)} MB)")
+                return self.error(413, f"too large (at most {max_bytes // (1 << 20)} MB)")
             if kind == "share":
                 title = urllib.parse.unquote(self.headers.get("X-Title") or "")
                 code, info = store.share(rel, title, self.rfile, length, want)
@@ -674,22 +674,22 @@ def make_handler(store, tokens, max_bytes, flac_queue=None):
 
         def do_POST(self):
             self.close_connection = True
-            self.error(405, "método no admitido")
+            self.error(405, "method not allowed")
 
         def do_DELETE(self):
             self.close_connection = True
             try:
                 kind, rel = self.route()
             except UnicodeDecodeError:
-                return self.error(400, "ruta no válida")
+                return self.error(400, "invalid path")
             if not self.guard():
                 return
-            # Solo se borran trozos compartidos: lo demás del almacén, nunca.
+            # Only shared clips are ever deleted: the rest of the store, never.
             if kind != "share":
-                return self.error(405, "método no admitido")
+                return self.error(405, "method not allowed")
             if not store.unshare(rel):
-                return self.error(404, "no existe")
-            self.reply(200, {"result": "retirado"})
+                return self.error(404, "not found")
+            self.reply(200, {"result": "removed"})
 
     return Handler
 
@@ -701,28 +701,28 @@ def main():
     max_mb = int(os.environ.get("LOOPGRID_HUB_MAX_MB", "2000"))
     tokens = parse_tokens(os.environ.get("LOOPGRID_HUB_TOKENS", ""))
     if not tokens:
-        raise SystemExit("falta LOOPGRID_HUB_TOKENS («ipad:token,mac:token»)")
+        raise SystemExit("LOOPGRID_HUB_TOKENS is missing («ipad:token,mac:token»)")
     store = HubStore(root)
     flac_queue = queue.Queue()
     server = ThreadingHTTPServer((host, port), make_handler(store, tokens, max_mb << 20, flac_queue))
     server.daemon_threads = True
-    log("hub en marcha", root=store.root, escucha=f"{host}:{port}", aparatos=",".join(sorted(set(tokens.values()))))
+    log("hub running", root=store.root, listening=f"{host}:{port}", devices=",".join(sorted(set(tokens.values()))))
 
-    # Las huellas de lo que haya, calculadas ya: el primer manifiesto no espera a leer GB.
+    # Hashes of whatever is there, computed now: the first manifest doesn't wait to read GBs.
     def warm():
         t = time.time()
         files = store.manifest()
-        log("huellas al día", ficheros=len(files), segundos=round(time.time() - t, 1))
+        log("fingerprints up to date", files=len(files), seconds=round(time.time() - t, 1))
     threading.Thread(target=warm, daemon=True).start()
 
-    # Los trozos compartidos caducados se borran aunque nadie los pida.
+    # Expired shared clips are deleted even if nobody asks for them.
     def expire():
         while True:
             store.purge_shares()
             time.sleep(6 * 3600)
     threading.Thread(target=expire, daemon=True).start()
     if os.environ.get("LOOPGRID_HUB_FLAC", "1") != "0":
-        flac_queue.put(None)   # al arrancar, lo que falte
+        flac_queue.put(None)   # at startup, whatever is missing
         threading.Thread(target=store.flac_all, args=(flac_queue,), daemon=True).start()
     try:
         server.serve_forever()

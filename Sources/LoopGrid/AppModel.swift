@@ -5,79 +5,82 @@ import LoopGridCore
 import LoopGridPadsUI
 import LoopGridRemote
 
-/// Une el audio real, la sesión, el guardado automático y el modo guion.
+/// Joins the real audio, the session, autosave and script mode.
 final class AppModel: ObservableObject {
-    /// Para abrir sesiones desde el Finder (el delegado de la app no ve el modelo).
+    /// To open sessions from the Finder (the app delegate doesn't see the model).
     static weak var shared: AppModel?
 
     let session: SessionController
-    /// DOS PLATOS: el A es `session`; el B, si hay tema en él (`MacDecks.swift`).
+    /// TWO DECKS: A is `session`; B, if there is a song on it (`MacDecks.swift`).
     let deckPair: DeckPair
-    /// El plato elegido en todas las páginas: 0 = A, 1 = B, 2 = C, 3 = D. Se cambia con `selectDeck` (`MacDecks.swift`).
+    /// The deck chosen on all pages: 0 = A, 1 = B, 2 = C, 3 = D. Changed with `selectDeck` (`MacDecks.swift`).
     @Published fileprivate(set) var deck = 0 { didSet { if deck != oldValue { controller.changed() } } }
-    /// La sesión abierta en el plato B y lo último que pasó con los platos.
+    /// The session open on deck B and the last thing that happened with the decks.
     @Published var deckBURL: URL?
-    /// Las de los platos C y D, y en cuál se carga desde la lista de platos.
+    /// Deck B: its session as it is saved, and whether it has changes.
+    var deckBSaved: SessionController.File?
+    @Published var isDirtyB = false
+    /// Those of decks C and D, and which one is loaded into from the deck list.
     @Published var extraURLs: [URL?] = [nil, nil]
     @Published var loadTarget = 1
     @Published var deckMessage: String?
     let host: AudioHost?
     let audioError: String?
-    /// Sesión abierta (nil: sin título).
+    /// Open session (nil: untitled).
     @Published private(set) var currentURL: URL?
-    /// Hay cambios respecto a lo guardado en `currentURL`.
+    /// There are changes with respect to what is saved in `currentURL`.
     @Published private(set) var isDirty = false
-    /// Sesiones de la carpeta de sesiones, para el menú.
+    /// Sessions in the sessions folder, for the menu.
     @Published private(set) var savedSessions: [URL] = []
     private var pumpTimer: Timer?
     private var saveItem: DispatchWorkItem?
-    /// Lo guardado por última vez, para saber si hay cambios sin guardar. Se compara como
-    /// estructura, no como bytes: una "í" puede venir precompuesta (NFC, Python) o
-    /// descompuesta (NFD, rutas de macOS) y ser el mismo texto.
+    /// What was last saved, to know if there are unsaved changes. Compared as a
+    /// structure, not as bytes: an "í" can come precomposed (NFC, Python) or
+    /// decomposed (NFD, macOS paths) and be the same text.
     private var baseline: SessionController.File?
-    /// Las pruebas (--quit) no tocan la sesión automática ni la sesión recordada.
+    /// Tests (--quit) don't touch the automatic session or the remembered session.
     private(set) var persist = true
-    /// Altavoces y auriculares (`OutputsPanel.swift`). nil: sin tarjeta de sonido.
+    /// Speakers and headphones (`OutputsPanel.swift`). nil: no sound card.
     private(set) var outputs: OutputRouter?
-    /// Conexión con LoopGrid Pad.
+    /// Connection with LoopGrid Pad.
     private(set) var remote: RemoteBridge?
-    /// Novation Launch Control XL 3: a quién maneja (este Mac o el iPad), y JUNTOS, los dos con el
-    /// mismo tema (`MacLink.swift`).
+    /// Novation Launch Control XL 3: whom it controls (this Mac or the iPad), and TOGETHER, both with
+    /// the same song (`MacLink.swift`).
     let controller: LaunchControlHub
     let mirror = SessionMirror(side: .mac)
-    /// Con quién va en JUNTOS (puede haber un iPad y un iPhone).
+    /// Who it goes with in TOGETHER (there can be an iPad and an iPhone).
     var mirrorPeer: ObjectIdentifier?
 
     enum ScapesChange { case open, fresh, rename }
 
-    /// Página de la ventana: la parrilla (CLIPS), los pads de batería (PADS), el disco (SCRATCH)
-    /// o lo que ha sonado (PAISAJES).
+    /// Window page: the grid (CLIPS), the drum pads (PADS), the record (SCRATCH)
+    /// or what has played (LANDSCAPES).
     enum Page { case clips, pads, scratch, scapes, news, wiring, manual }
     @Published var page = Page.clips {
         didSet {
             if page != .pads { player.releaseAll() }
-            // El panel de efectos cuelga del mezclador: fuera de CLIPS se cierra.
+            // The effects panel hangs from the mixer: outside CLIPS it closes.
             if page != .clips, KeyboardMap.shared.fxTrack != nil { KeyboardMap.shared.panel = nil }
         }
     }
-    /// Página PADS: lo que es de la pantalla (modo, REPEAT…) y lo que cambia muy a menudo.
+    /// PADS page: what belongs to the screen (mode, REPEAT…) and what changes very often.
     let player = DrumPlayer()
     let padsLive = PadsLive()
-    /// SELEC: casillas marcadas con ⌘-clic (ver `SelectionBar.swift`).
+    /// SELECT: cells marked with ⌘-click (see `SelectionBar.swift`).
     @Published var selection = GroupSelection()
-    /// SCRATCH: el disco de la pantalla (lo mueven el ratón y el teclado).
+    /// SCRATCH: the on-screen record (moved by the mouse and keyboard).
     let scratchPad = ScratchPad()
-    /// PAISAJES: la vista, el foco, el panel de TRAVESÍA y el marcado con el teclado.
+    /// LANDSCAPES: the view, the focus, the JOURNEY panel and marking with the keyboard.
     let scapesUI = LandscapesUI()
-    /// PAISAJES › Generar, órdenes por voz, compartir un trozo y NOVEDADES.
+    /// LANDSCAPES › Generate, voice commands, sharing a slice and WHAT'S NEW.
     let generateUI = GenerateUI()
     let voice = VoiceListener()
     let share = ShareModel()
-    /// La tableta como mando, por el navegador (`TabletServer.swift`).
+    /// The tablet as remote, through the browser (`TabletServer.swift`).
     let tablet = TabletServer()
-    /// CONEXIONES: qué hay enchufado a este Mac y cómo (`WiringPage.swift`).
+    /// CONNECTIONS: what is plugged into this Mac and how (`WiringPage.swift`).
     let wiring = WiringModel()
-    /// MANUAL: el libro del programa (`Manual.swift`).
+    /// MANUAL: the program's book (`Manual.swift`).
     let manual = ManualUI()
     let news = NewsStore(ReleaseNotes.mac + ReleaseNotes.pad.map { ReleaseNotes.Entry(id: "iPad \($0.id)", mac: $0.mac, date: $0.date, items: $0.items) })
     private var padsSubscriptions: [AnyCancellable] = []
@@ -95,11 +98,11 @@ final class AppModel: ObservableObject {
     private static let currentKey = "currentSessionPath"
 
     var title: String {
-        let name = currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título"
-        return isDirty ? "\(name) — editada" : name
+        let name = currentURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        return isDirty ? "\(name) — edited" : name
     }
 
-    /// Las pruebas abren el puerto del iPad sin anunciarlo ni tocar el cable.
+    /// Tests open the iPad port without advertising it or touching the cable.
     func openRemoteForTests(ready: @escaping (UInt16) -> Void) {
         remote = RemoteBridge(host: self, port: 0, advertise: nil, usb: false)
         remote?.server.onPort = ready
@@ -107,16 +110,16 @@ final class AppModel: ObservableObject {
 
     init(options: LaunchOptions) {
         Trace.shared.open(tag: "app")
-        trace("app", "arranque", ["args": CommandLine.arguments, "version": AppInfo.version])
+        trace("app", "launch", ["args": CommandLine.arguments, "version": AppInfo.version])
         var host: AudioHost?
         var failure: String?
         do { host = try AudioHost() } catch {
             failure = "\(error)"
-            trace("error", "sin audio", ["error": "\(error)"])
+            trace("error", "no audio", ["error": "\(error)"])
         }
         self.host = host
         audioError = failure
-        // Sin tarjeta de sonido la app abre igual: el mezclador existe, solo que nadie lo escucha.
+        // Without a sound card the app opens anyway: the mixer exists, only nobody hears it.
         session = SessionController(mixer: host?.mixer ?? Mixer(sampleRate: 48000))
         session.useCache = true
         deckPair = DeckPair(bus: host?.bus ?? DeckBus(a: session.mixer), a: session)
@@ -131,17 +134,17 @@ final class AppModel: ObservableObject {
         wiring.model = self
         HoverHelp.shared.manualTitle = { ManualBook.shared.section($0)?.title }
         HoverHelp.shared.openManual = { [weak self] in self?.openManual($0) }
-        // Pruebas (--quit) y capturas (--offscreen): ni sesión automática ni sesión recordada.
+        // Tests (--quit) and screenshots (--offscreen): no automatic or remembered session.
         persist = !options.quit && !options.offscreen
         outputs = host.map { OutputRouter(host: $0, defaults: persist ? .standard : nil) }
         session.scapes.persist = persist
         session.scapes.prepares = persist
-        // AUTO: el registro de cada impro lleva el nombre de la sesión.
-        session.auto.title = { [weak self] in self?.currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título" }
+        // AUTO: the log of each improv carries the session name.
+        session.auto.title = { [weak self] in self?.currentURL?.deletingPathExtension().lastPathComponent ?? "Untitled" }
 
-        // 30 veces por segundo: eventos del audio → estado y trazas.
+        // 30 times per second: audio events → state and traces.
         pumpTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            // Los dos platos (sin B, solo el A).
+            // The two decks (without B, only A).
             self?.deckPair.pump()
         }
         RunLoop.main.add(pumpTimer!, forMode: .common)
@@ -152,7 +155,7 @@ final class AppModel: ObservableObject {
         if let scenario = options.scenario {
             ScenarioPlayer.start(scenario: scenario, options: options, model: self)
         } else if let walk = options.walkSession {
-            // Recorre las escenas de una sesión guardada (prueba de extremo a extremo con loops reales).
+            // Goes through the scenes of a saved session (end-to-end test with real loops).
             if let data = try? Data(contentsOf: walk), let file = try? JSONDecoder().decode(SessionController.File.self, from: data) {
                 ScenarioPlayer.run(Scenario.walkthrough(of: file, secondsPerScene: options.secondsPerScene), options: options, model: self)
             }
@@ -163,23 +166,23 @@ final class AppModel: ObservableObject {
                 restoreAutosave()
             }
             session.onChange = { [weak self] in self?.changed() }
-            // El iPad (LoopGrid Pad) nos encuentra por Bonjour; el puerto da igual.
+            // The iPad (LoopGrid Pad) finds us by Bonjour; the port doesn't matter.
             if !options.quit && !options.offscreen {
-                // El Launch Control XL 3, si está enchufado (y cuando se enchufe).
+                // The Launch Control XL 3, if plugged in (and when it gets plugged in).
                 controller.start()
                 remote = RemoteBridge(host: self, port: 0, advertise: "LoopGrid · \(Host.current().localizedName ?? "Mac")", scapePort: 0,
                                       controller: controller, mirror: { [weak self] in self?.receiveMirror($0, from: $1) })
-                // Para que Claude (`LoopGrid mcp`) sepa dónde encontrarla.
+                // So that Claude (`LoopGrid mcp`) knows where to find it.
                 remote?.server.onPort = { ClaudeServer.publish(port: $0) }
                 SuggestSetup.attach(session)
                 tablet.start()
             }
             if options.quit {
-                // Prueba de abrir: cuando todo está cargado, captura y salida.
+                // Opening test: when everything is loaded, screenshot and exit.
                 whenIdle { [self] in
                     if let target = options.saveAs { _ = write(to: target) }
                     if let shot = options.snapshot { Snapshot.window(to: shot) }
-                    trace("app", "sesión comprobada", ["title": title, "slots": session.snapshot().slots.count])
+                    trace("app", "session check", ["title": title, "slots": session.snapshot().slots.count])
                     Trace.shared.flush()
                     NSApp.terminate(nil)
                 }
@@ -193,7 +196,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: - Sesiones
+    // MARK: - Sessions
 
     static func encode(_ file: SessionController.File) -> Data? {
         let enc = JSONEncoder()
@@ -211,15 +214,15 @@ final class AppModel: ObservableObject {
             currentURL = URL(fileURLWithPath: path)
             baseline = Self.read(currentURL!)?.comparable()
         }
-        session.scapes.open(currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título")
+        session.scapes.open(currentURL?.deletingPathExtension().lastPathComponent ?? "Untitled")
         guard let file = Self.read(Self.autosaveURL) else { return }
-        trace("app", "sesión restaurada", ["path": Self.autosaveURL.path, "slots": file.slots.count,
+        trace("app", "session restored", ["path": Self.autosaveURL.path, "slots": file.slots.count,
                                           "current": currentURL?.path ?? "-"])
         session.restore(file)
         isDirty = checkDirty()
     }
 
-    /// Cada cambio: guardado automático (para no perder nada al cerrar) y marca de "editada".
+    /// Each change: autosave (so nothing is lost on closing) and "edited" mark.
     private func changed() {
         isDirty = checkDirty()
         guard persist else { return }
@@ -238,12 +241,12 @@ final class AppModel: ObservableObject {
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.sessionsDir, includingPropertiesForKeys: nil)) ?? []
         let list = files.filter { $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        // Solo si cambia: cada aviso manda el estado entero al iPad.
+        // Only if it changes: each notice sends the whole state to the iPad.
         if list != savedSessions { savedSessions = list }
     }
 
-    /// Vigila la carpeta de sesiones: lo que deja ahí `song_grid.py` (o el Finder) sale en el
-    /// menú y en el iPad/iPhone sin reiniciar LoopGrid.
+    /// Watches the sessions folder: what `song_grid.py` (or the Finder) leaves there shows up in
+    /// the menu and on the iPad/iPhone without restarting LoopGrid.
     private var sessionsWatcher: DispatchSourceFileSystemObject?
 
     private func watchSessionsDir() {
@@ -251,20 +254,20 @@ final class AppModel: ObservableObject {
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         source.setEventHandler { [weak self] in
-            // Python escribe el JSON en varios pasos: se mira un momento después.
+            // Python writes the JSON in several steps: it is checked a moment later.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.refreshSessions() }
         }
         source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         sessionsWatcher = source
-        trace("app", "vigilando la carpeta de sesiones", ["path": Self.sessionsDir.path])
+        trace("app", "watching the sessions folder", ["path": Self.sessionsDir.path])
     }
 
-    /// `scapes`: qué hacer con los PAISAJES (van por sesión en Application Support/LoopGrid/Paisajes):
-    /// leer los de la sesión abierta, empezar de cero (sesión nueva) o seguir con los mismos con el
-    /// nombre nuevo (guardar como).
+    /// `scapes`: what to do with the LANDSCAPES (per session in Application Support/LoopGrid/Paisajes):
+    /// read those of the open session, start from zero (new session) or keep the same ones with the
+    /// new name (save as).
     private func setCurrent(_ url: URL?, saved file: SessionController.File?, scapes: ScapesChange = .open) {
-        let name = url?.deletingPathExtension().lastPathComponent ?? "Sin título"
+        let name = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
         claimScapes(name)
         switch scapes {
         case .open: session.scapes.open(name)
@@ -277,27 +280,27 @@ final class AppModel: ObservableObject {
         isDirty = checkDirty()
     }
 
-    /// ¿Difiere la sesión de lo guardado? Al pasar a "editada", lo deja en la traza.
+    /// Does the session differ from what is saved? On becoming "edited", it goes to the trace.
     private func checkDirty() -> Bool {
         let now = session.snapshot().comparable()
         let dirty = now != baseline
         if dirty && !isDirty {
             let before: Int = baseline?.slots.count ?? -1
             let fields: [String: Any] = ["bpm": now.bpm, "key": now.key, "slots": now.slots.count, "baselineSlots": before]
-            trace("app", "sesión con cambios", fields)
+            trace("app", "session with changes", fields)
         }
         return dirty
     }
 
-    /// Si hay cambios sin guardar, pregunta. Devuelve false si el usuario cancela.
+    /// If there are unsaved changes, asks. Returns false if the user cancels.
     func confirmDiscard() -> Bool {
         guard isDirty, !session.snapshot().slots.isEmpty else { return true }
         let alert = NSAlert()
-        alert.messageText = "¿Guardar los cambios de «\(currentURL?.deletingPathExtension().lastPathComponent ?? "Sin título")»?"
-        alert.informativeText = "Si no los guardas, se pierden."
-        alert.addButton(withTitle: "Guardar")
-        alert.addButton(withTitle: "No guardar")
-        alert.addButton(withTitle: "Cancelar")
+        alert.messageText = "Save the changes to “\(currentURL?.deletingPathExtension().lastPathComponent ?? "Untitled")”?"
+        alert.informativeText = "If you don't save them, they will be lost."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't save")
+        alert.addButton(withTitle: "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn: return save()
         case .alertSecondButtonReturn: return true
@@ -305,15 +308,31 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The same question for the song on deck B.
+    func confirmDiscardB() -> Bool {
+        guard hasB, isDirtyB, let title = deckBTitle else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Save the changes to “\(title)” (deck B)?"
+        alert.informativeText = "If you don't save them, they will be lost."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return saveB()
+        case .alertSecondButtonReturn: return true
+        default: return false
+        }
+    }
+
     func newSession() {
         guard confirmDiscard() else { return }
-        mirror.stop("el Mac ha abierto otro tema")
+        mirror.stop("the Mac has opened another song")
         session.stopAll()
         clearAll()
         session.setBpm(120)
         session.setKey(MusicalKey(tonic: 9, mode: .minor))
         setCurrent(nil, saved: nil, scapes: .fresh)
-        trace("app", "sesión nueva")
+        trace("app", "new session")
     }
 
     private func clearAll() {
@@ -329,15 +348,15 @@ final class AppModel: ObservableObject {
         session.drums.restore(nil)
     }
 
-    /// JUNTOS: el tema del iPad, tal como lo tiene ahora. Si aquí hay una sesión con ese nombre, es
-    /// esa (con sus cambios, si los tiene).
+    /// TOGETHER: the iPad's song, as it has it now. If there is a session with that name here, it is
+    /// that one (with its changes, if it has them).
     func adopt(_ file: SessionController.File, title: String) {
         session.stopAll()
         clearAll()
         session.restore(file)
         let url = Self.sessionsDir.appendingPathComponent(title + ".json")
         if let saved = Self.read(url) { setCurrent(url, saved: saved) } else { setCurrent(nil, saved: nil) }
-        trace("juntos", "tema del iPad abierto", ["title": title, "slots": file.slots.count])
+        trace("juntos", "iPad song opened", ["title": title, "slots": file.slots.count])
     }
 
     func open(_ url: URL, prompting: Bool = true) {
@@ -347,19 +366,19 @@ final class AppModel: ObservableObject {
 
     private func load(_ url: URL) {
         guard let file = Self.read(url) else {
-            trace("error", "sesión ilegible", ["path": url.path])
+            trace("error", "unreadable session", ["path": url.path])
             let alert = NSAlert()
-            alert.messageText = "No se puede abrir «\(url.lastPathComponent)»"
-            alert.informativeText = "No es una sesión de LoopGrid o está dañada."
+            alert.messageText = "Can't open “\(url.lastPathComponent)”"
+            alert.informativeText = "It isn't a LoopGrid session, or it is damaged."
             alert.runModal()
             return
         }
-        mirror.stop("el Mac ha abierto otro tema")
+        mirror.stop("the Mac has opened another song")
         session.stopAll()
         clearAll()
         session.restore(file)
         setCurrent(url, saved: file)
-        trace("app", "sesión abierta", ["path": url.path, "slots": file.slots.count])
+        trace("app", "session opened", ["path": url.path, "slots": file.slots.count])
     }
 
     func chooseAndOpen() {
@@ -369,7 +388,7 @@ final class AppModel: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
-    /// Guarda en la sesión abierta; si no tiene nombre, pregunta dónde.
+    /// Saves to the open session; if it has no name, asks where.
     @discardableResult
     func save() -> Bool {
         guard let url = currentURL else { return saveAs() }
@@ -381,7 +400,7 @@ final class AppModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.directoryURL = Self.sessionsDir
-        panel.nameFieldStringValue = currentURL?.lastPathComponent ?? "Sesión \(Self.dateStamp()).json"
+        panel.nameFieldStringValue = currentURL?.lastPathComponent ?? "Session \(Self.dateStamp()).json"
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         return write(to: url)
     }
@@ -395,21 +414,21 @@ final class AppModel: ObservableObject {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url)
         } catch {
-            trace("error", "no se pudo guardar la sesión", ["path": url.path, "error": "\(error)"])
+            trace("error", "could not save the session", ["path": url.path, "error": "\(error)"])
             return false
         }
         setCurrent(url, saved: file, scapes: .rename)
         refreshSessions()
-        trace("app", "sesión guardada", ["path": url.path])
+        trace("app", "session saved", ["path": url.path])
         return true
     }
 
-    // MARK: - Exportar a Live
+    // MARK: - Export to Live
 
     @Published private(set) var exporting = false
 
-    /// Escribe un Live Set con la vista Session igual que en LoopGrid y ofrece abrirlo.
-    /// Lo que vale para los dos platos (la escala).
+    /// Writes a Live Set with the Session view as in LoopGrid and offers to open it.
+    /// What applies to both decks (the scale).
     func eachDeck(_ work: (SessionController) -> Void) {
         work(session)
         if let b = deckPair.b { work(b) }
@@ -420,45 +439,45 @@ final class AppModel: ObservableObject {
         voice.state = { [weak self] in self.map { RemoteAdapter.state($0.visibleSession, title: $0.title, dirty: $0.isDirty, sessions: []) } }
         voice.send = { [weak self] c in
             guard let self else { return }
-            // Play y parar, para los dos platos, como el teclado.
+            // Play and stop, for both decks, like the keyboard.
             if case .stopAll = c { deckPair.stopBoth() } else { RemoteAdapter.apply(c, to: visibleSession) }
         }
         share.title = { [weak self] in self?.currentURL?.deletingPathExtension().lastPathComponent ?? "LoopGrid" }
         share.bpm = { [weak self] in self.map { "\(Int($0.session.bpm.rounded())) BPM · \($0.session.key.short)" } ?? "" }
     }
 
-    /// `onlySounding`: solo los clips que suenan ahora, en la primera escena.
+    /// `onlySounding`: only the clips playing now, in the first scene.
     func exportToLive(onlySounding: Bool = false) {
         let name = currentURL?.deletingPathExtension().lastPathComponent ?? "LoopGrid \(Self.dateStamp())"
         let spec: AlsExport.Spec
         do {
-            // Lo que suena, en el plato a la vista; la sesión entera, siempre la del A.
-            spec = try AlsExport.spec(from: onlySounding ? visibleSession : session, name: onlySounding ? name + " - lo que suena" : name, onlySounding: onlySounding)
+            // What is playing, on the deck in view; the whole session, always A's.
+            spec = try AlsExport.spec(from: onlySounding ? visibleSession : session, name: onlySounding ? name + " - now playing" : name, onlySounding: onlySounding)
         } catch {
-            showAlert("No se puede exportar todavía", "\(error)")
+            showAlert("Can't export yet", "\(error)")
             return
         }
         guard !spec.clips.isEmpty else {
-            showAlert("No hay nada que exportar", "La parrilla está vacía.")
+            showAlert("Nothing to export", "The grid is empty.")
             return
         }
         exporting = true
-        trace("ui", "exportar a Live", ["name": name, "clips": spec.clips.count])
+        trace("ui", "export to Live", ["name": name, "clips": spec.clips.count])
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try AlsExport.run(spec) }
             DispatchQueue.main.async { [self] in
                 exporting = false
                 switch result {
                 case .failure(let error):
-                    showAlert("La exportación ha fallado", "\(error)")
+                    showAlert("The export failed", "\(error)")
                 case .success(let r):
                     let alert = NSAlert()
-                    alert.messageText = "Exportado «\(URL(fileURLWithPath: r.als).lastPathComponent)»"
-                    alert.informativeText = "\(r.clips) clips en la vista Session y \(r.samples) samples originales "
-                        + "copiados al proyecto. El ajuste de tempo y tono lo hace Live (warp y Transpose)."
-                    alert.addButton(withTitle: "Abrir en Live")
-                    alert.addButton(withTitle: "Mostrar en el Finder")
-                    alert.addButton(withTitle: "Cerrar")
+                    alert.messageText = "Exported “\(URL(fileURLWithPath: r.als).lastPathComponent)”"
+                    alert.informativeText = "\(r.clips) clips in Session view and \(r.samples) original samples "
+                        + "copied to the project. Live does the tempo and pitch matching (warp and Transpose)."
+                    alert.addButton(withTitle: "Open in Live")
+                    alert.addButton(withTitle: "Show in Finder")
+                    alert.addButton(withTitle: "Close")
                     switch alert.runModal() {
                     case .alertFirstButtonReturn: NSWorkspace.shared.open(URL(fileURLWithPath: r.als))
                     case .alertSecondButtonReturn: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.als)])
@@ -486,14 +505,14 @@ final class AppModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = true
-        panel.message = "Uno o varios samples: se colocan hacia abajo desde esta casilla"
+        panel.message = "One or more samples: they are placed downward from this cell"
         guard panel.runModal() == .OK else { return }
         place(panel.urls, from: id)
     }
 
-    /// Varios ficheros: uno por escena, de la casilla hacia abajo.
+    /// Several files: one per scene, from the cell downwards.
     func place(_ urls: [URL], from id: SlotID) {
-        // En el plato a la vista (el B, si se está viendo el B).
+        // On the deck in view (B, if B is being viewed).
         let s = visibleSession
         for (i, url) in urls.enumerated() where id.scene + i < SessionController.scenes {
             s.load(url, into: SlotID(track: id.track, scene: id.scene + i))
@@ -506,7 +525,7 @@ enum AppInfo {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
 
-    /// «25-12-2026 12:40»: cuándo se compiló. Lo apunta `scripts/build-app.sh`; sin empaquetar, la fecha del ejecutable.
+    /// “25-12-2026 12:40”: when it was built. Set by `scripts/build-app.sh`; unpackaged, the executable's date.
     static let built: String? = {
         if let s = Bundle.main.object(forInfoDictionaryKey: "LGBuildDate") as? String { return s }
         guard let exe = Bundle.main.executableURL,
@@ -524,7 +543,7 @@ struct LaunchOptions {
     var snapshot: URL?
     var report: URL?
     var quit = false
-    /// Captura de la interfaz sin ventana visible (ui-snapshot): sin iPad ni guardado.
+    /// Screenshot of the interface with no visible window (ui-snapshot): no iPad or saving.
     var offscreen = false
     var silent = false
     var walkSession: URL?
@@ -551,20 +570,20 @@ struct LaunchOptions {
     }
 }
 
-/// Escenario con el reloj real dentro de la app: carga, espera a que todo esté
-/// analizado, graba, pulsa los botones a su hora, hace captura de la ventana,
-/// escribe un informe y sale. Es la prueba de extremo a extremo sin manos.
+/// Scenario with the real clock inside the app: loads, waits until everything is
+/// analyzed, records, presses the buttons on time, screenshots the window,
+/// writes a report and quits. It is the hands-free end-to-end test.
 enum ScenarioPlayer {
     static func start(scenario url: URL, options: LaunchOptions, model: AppModel) {
         do { run(try Scenario.load(url), options: options, model: model) } catch {
-            trace("error", "escenario ilegible", ["path": url.path, "error": "\(error)"])
+            trace("error", "unreadable scenario", ["path": url.path, "error": "\(error)"])
             if options.quit { NSApp.terminate(nil) }
         }
     }
 
     static func run(_ sc: Scenario, options: LaunchOptions, model: AppModel) {
         let session = model.session
-        trace("scenario", "inicio (tiempo real)", ["name": sc.name ?? "escenario"])
+        trace("scenario", "start (real time)", ["name": sc.name ?? "scenario"])
         var events: [LoggedEvent] = []
         session.onEvent = { e in if let l = ScenarioRunner.loggedEvent(e) { events.append(l) } }
         session.setBpm(sc.bpm)
@@ -597,7 +616,7 @@ enum ScenarioPlayer {
                 if let rec = options.record, let b = try? AudioIO.load(url: rec, targetRate: session.mixer.sampleRate) {
                     checks += ScenarioRunner.mixChecks(b)
                 }
-                let report = ScenarioReport(name: sc.name ?? "escenario", mode: "realtime", wav: options.record?.path,
+                let report = ScenarioReport(name: sc.name ?? "scenario", mode: "realtime", wav: options.record?.path,
                                             trace: Trace.shared.fileURL?.path, seconds: sc.seconds, renderMs: 0,
                                             checks: checks, events: events)
                 let out = options.report ?? FileManager.default.homeDirectoryForCurrentUser
@@ -605,7 +624,7 @@ enum ScenarioPlayer {
                 let enc = JSONEncoder()
                 enc.outputFormatting = [.prettyPrinted, .sortedKeys]
                 try? enc.encode(report).write(to: out)
-                trace("scenario", "fin (tiempo real)", ["report": out.path, "pass": report.pass])
+                trace("scenario", "end (real time)", ["report": out.path, "pass": report.pass])
                 Trace.shared.flush()
                 if options.quit { NSApp.terminate(nil) }
             }
@@ -614,16 +633,16 @@ enum ScenarioPlayer {
 }
 
 enum Snapshot {
-    /// Captura de la ventana sin permisos de grabación de pantalla: la vista se pinta a sí misma.
+    /// Window screenshot without screen recording permissions: the view paints itself.
     static func window(to url: URL) {
         guard let window = NSApp.windows.first(where: { $0.isVisible }), let view = window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            trace("error", "captura sin ventana")
+            trace("error", "snapshot without a window")
             return
         }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
-        trace("app", "captura de ventana", ["path": url.path, "size": "\(Int(view.bounds.width))x\(Int(view.bounds.height))"])
+        trace("app", "window snapshot", ["path": url.path, "size": "\(Int(view.bounds.width))x\(Int(view.bounds.height))"])
     }
 }
 
@@ -636,11 +655,11 @@ extension AppModel: RemoteHost {
     var remoteSessionFiles: [URL] { savedSessions }
     var remoteChanges: AnyPublisher<Void, Never> { objectWillChange.map { _ in () }.eraseToAnyPublisher() }
 
-    /// Desde el iPad no se puede contestar un diálogo en el Mac: si hay cambios sin guardar,
-    /// se guardan antes (en su fichero, o en uno nuevo si la sesión no tenía nombre).
+    /// From the iPad you can't answer a dialog on the Mac: if there are unsaved changes,
+    /// they are saved first (in their file, or a new one if the session had no name).
     func remoteOpen(_ name: String) {
         guard let url = savedSessions.first(where: { $0.deletingPathExtension().lastPathComponent == name }) else {
-            trace("warn", "sesión pedida desde el iPad que no existe", ["name": name])
+            trace("warn", "session requested from the iPad does not exist", ["name": name])
             return
         }
         if isDirty { remoteSave() }
@@ -648,33 +667,33 @@ extension AppModel: RemoteHost {
     }
 
     func remoteSave() {
-        let url = currentURL ?? Self.sessionsDir.appendingPathComponent("Sesión \(Self.dateStamp()).json")
+        let url = currentURL ?? Self.sessionsDir.appendingPathComponent("Session \(Self.dateStamp()).json")
         _ = writeSession(to: url)
     }
 }
 
-// MARK: - Página PADS
+// MARK: - PADS page
 
 extension AppModel {
-    /// El Mac aplica las órdenes de los pads a su propia sesión, igual que si llegaran del iPad.
+    /// The Mac applies the pad commands to its own session, just as if they came from the iPad.
     fileprivate func setUpPads() {
         player.send = { [weak self] c in
             self?.applyVisible(c)
         }
         wirePads()
-        // Teclado. Si se está escribiendo en un campo (el BPM, renombrar), las teclas son del campo.
-        // En PADS: Z X C V / A S D F / Q W E R / 1 2 3 4 tocan los pads (sin modificadores).
-        // Lo demás: una tecla por control, pintada encima (`KeyboardMap`).
+        // Keyboard. If typing in a field (BPM, rename), the keys belong to the field.
+        // In PADS: Z X C V / A S D F / Q W E R / 1 2 3 4 play the pads (no modifiers).
+        // The rest: one key per control, painted on it (`KeyboardMap`).
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self else { return event }
             if NSApp.keyWindow?.firstResponder is NSTextView { return event }
-            // Abrir un sample, guardar como, avisos: las teclas son de ese diálogo.
+            // Opening a sample, save as, alerts: the keys belong to that dialog.
             if NSApp.modalWindow != nil || NSApp.keyWindow is NSSavePanel { return event }
             return handleKey(event) ? nil : event
         }
     }
 
-    /// Las luces y el compás de PADS, del plato elegido.
+    /// The PADS lights and bar, of the chosen deck.
     func wirePads() {
         let s = visibleSession
         guard padsSession !== s else { return }
@@ -688,12 +707,12 @@ extension AppModel {
         }
     }
 
-    /// Solo para `selectDeck`.
+    /// Only for `selectDeck`.
     func setDeck(_ d: Int) { deck = d }
 
-    /// Una tecla de la ventana (también la usa `keys-test`). true si era nuestra.
+    /// A key in the window (`keys-test` uses it too). true if it was ours.
     func handleKey(_ event: NSEvent) -> Bool {
-        // Con un panel abierto (tono, cuantizar, sesión), las teclas son suyas también en PADS.
+        // With a panel open (key, quantize, session), the keys are its own in PADS too.
         if page == .pads, KeyboardMap.shared.panel == nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
            let pad = DrumCatalog.keyCodes[event.keyCode] {
             if event.type == .keyDown && event.isARepeat { return true }
@@ -702,7 +721,7 @@ extension AppModel {
                          minor: s.key.mode == .minor)
             return true
         }
-        // En PADS, el resto del bloque no lanza clips (la parrilla no se ve): `isOnScreen`.
+        // In PADS, the rest of the block doesn't launch clips (the grid isn't visible): `isOnScreen`.
         return KeyboardMap.shared.handle(event, model: self)
     }
 }

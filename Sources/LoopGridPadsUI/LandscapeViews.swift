@@ -1,42 +1,42 @@
 import LoopGridRemote
 import SwiftUI
 
-/// PAISAJES: lo que ha sonado, en miniaturas. Tres vistas: «Siguientes» (el paisaje de ahora en
-/// el centro y sus mejores siguientes alrededor; tocar uno lo lanza y pasa al centro), «Lineal»
-/// (todos, en el orden en que salieron) y «Red» (todos en una red por fuerzas, como Obsidian, con
-/// las 3 mejores transiciones de cada uno; tocar uno lo lanza y deja solo él y sus vecinos; con
-/// MORPHING encendido, va hasta él con fundido cruzado y sale el crossfader). Mantener pulsado un paisaje: TRAVESÍA hasta él, estrella
-/// u olvidarlo. La misma vista en el Mac y el iPad; habla solo el protocolo (`RemoteLandscapes`, y
-/// la forma de onda de cada casilla de `RemoteState.slots`).
-/// Lo que es de la pantalla de PAISAJES y no de la sesión: la vista, los filtros, el foco de la
-/// Red, el panel de TRAVESÍA, el rastro de «Siguientes» y el paisaje marcado con el teclado. El Mac
-/// tiene uno suyo (`AppModel.scapesUI`) para manejarlo con el teclado; el iPad, el de la página.
+/// LANDSCAPES: what has played, in thumbnails. Three views: “Next” (the current landscape in
+/// the centre and its best next ones around it; tapping one launches it and moves it to the centre), “Linear”
+/// (all of them, in the order they appeared) and “Net” (all in a force-directed net, like Obsidian, with
+/// the 3 best transitions of each; tapping one launches it and leaves only it and its neighbours; with
+/// MORPHING on, it goes to it with a crossfade and the crossfader appears). Hold a landscape: JOURNEY to it, star
+/// or forget it. The same view on the Mac and the iPad; it speaks only the protocol (`RemoteLandscapes`, and
+/// the waveform of each cell in `RemoteState.slots`).
+/// What belongs to the LANDSCAPES screen and not to the session: the view, the filters, the Net's
+/// focus, the JOURNEY panel, the “Next” trail and the landscape marked with the keyboard. The Mac
+/// has its own (`AppModel.scapesUI`) to drive it from the keyboard; the iPad, the page's.
 public final class LandscapesUI: ObservableObject {
     @Published public var mode: LandscapesPage.Mode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "scapesMode") }
     }
     @Published public var onlyBest = false
-    /// En «Lineal»: la transición abierta (su porqué).
+    /// In “Linear”: the open transition (its reason).
     @Published public var selected: String?
     @Published public var showTravel = false
-    /// En la Red: el paisaje tocado (solo él y sus vecinos encendidos).
+    /// In the Net: the tapped landscape (only it and its neighbours lit).
     @Published public var focus: Int?
-    /// En la Red: tocar un paisaje va hasta él con fundido cruzado (MORPHING) en vez de lanzarlo.
+    /// In the Net: tapping a landscape goes to it with a crossfade (MORPHING) instead of launching it.
     @Published public var morphing = UserDefaults.standard.bool(forKey: "scapesMorph") {
         didSet { UserDefaults.standard.set(morphing, forKey: "scapesMorph") }
     }
-    /// «Siguientes»: los últimos por los que se pasó (del más antiguo al más reciente).
+    /// “Next”: the last ones passed through (from oldest to most recent).
     @Published public var trail: [Int] = []
-    /// Con el teclado: el paisaje marcado (↑ ↓), sobre el que actúan lanzar, estrella, TRAVESÍA y olvidar.
+    /// With the keyboard: the marked landscape (↑ ↓), which launch, star, JOURNEY and forget act on.
     @Published public var marked: Int?
 
     public init(mode: LandscapesPage.Mode? = nil) {
-        // Lo guardado de antes que ya no existe («circle», «timeEnergy»…) vuelve a «Siguientes».
+        // Stored values from before that no longer exist (“circle”, “timeEnergy”…) go back to “Next”.
         self.mode = mode ?? LandscapesPage.Mode(rawValue: UserDefaults.standard.string(forKey: "scapesMode") ?? "") ?? .next
     }
 
-    /// Los paisajes de la vista, en orden (para marcar con ↑ ↓): el del centro y sus siguientes,
-    /// la lista (con «Solo los mejores») o todos los de la Red.
+    /// The view's landscapes, in order (to mark with ↑ ↓): the centre one and its next ones,
+    /// the list (with “Best only”) or all of those in the Net.
     public func visible(_ all: RemoteLandscapes) -> [Int] {
         switch mode {
         case .next:
@@ -47,7 +47,7 @@ public final class LandscapesUI: ObservableObject {
         }
     }
 
-    /// «Ir hasta aquí con TRAVESÍA»: desde el de ahora hasta `id`, y se abre el panel.
+    /// “Go here with JOURNEY”: from the current one to `id`, and the panel opens.
     public func travel(to id: Int, all: RemoteLandscapes, send: (RemoteCommand) -> Void) {
         if let cur = all.center, cur != id { send(RemoteTravel.from(cur)) }
         send(RemoteTravel.to(id))
@@ -60,9 +60,9 @@ public struct LandscapesPage: View {
         case next, linear, network
         var title: String {
             switch self {
-            case .next: return "Siguientes"
-            case .linear: return "Lineal"
-            case .network: return "Red"
+            case .next: return "Next up"
+            case .linear: return "Linear"
+            case .network: return "Net"
             }
         }
     }
@@ -82,7 +82,7 @@ public struct LandscapesPage: View {
     let external: LandscapesUI?
     @StateObject private var own: LandscapesUI
 
-    /// `ui`: el estado de la pantalla, si es de fuera (el Mac, para el teclado). Sin él, uno propio.
+    /// `ui`: the screen state, if it comes from outside (the Mac, for the keyboard). Without it, its own.
     public init(scapes: RemoteLandscapes, slots: [[RemoteState.Slot]], trackNames: [String], metrics: Metrics,
                 ui: LandscapesUI? = nil, send: @escaping (RemoteCommand) -> Void) {
         self.scapes = scapes
@@ -122,7 +122,7 @@ struct LandscapesPageBody: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if scapes.scapes.isEmpty {
-                Text("Todavía no hay paisajes. Las canciones los traen ya hechos en cuanto cargan sus clips; en una sesión nueva se guardan solos cuando lo que suena se mantiene \(4) compases, al aplicar una sugerencia de «¿Y ahora?» y al poner estrellas en AUTO.")
+                Text("No landscapes yet. Songs bring theirs ready-made as soon as their clips load; in a new session they save themselves when what is playing holds for \(4) bars, when you apply a “What next?” suggestion and when you give stars in AUTO.")
                     .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .multilineTextAlignment(.center)
@@ -135,7 +135,7 @@ struct LandscapesPageBody: View {
                 LandscapeLinear(list: shown, all: scapes, slots: slots, trackNames: trackNames, metrics: metrics,
                                 selected: $ui.selected, marked: ui.marked, send: send, travel: travel(to:))
             }
-            // MORPHING (o una travesía con «Crossfade»): el crossfader mientras dura.
+            // MORPHING (or a journey with “Crossfade”): the crossfader while it lasts.
             if let t = scapes.travel, t.playing, t.fader != nil {
                 MorphFader(travel: t, all: scapes, font: metrics.font, send: send).lgManual("morphing")
             }
@@ -148,29 +148,29 @@ struct LandscapesPageBody: View {
         .foregroundColor(PadsColor.text)
     }
 
-    /// Con el teclado (Mac): qué se hace con el paisaje marcado.
+    /// With the keyboard (Mac): what to do with the marked landscape.
     @ViewBuilder private var keysLegend: some View {
         if keys.show, keys.label("scapes.launch") != nil, !scapes.scapes.isEmpty {
             HStack(spacing: 5) {
-                let who = ui.marked.flatMap { scapes.scape($0) }.map { "#\($0.number)" } ?? "ninguno"
-                Text("Marcado: \(who)").font(.lg(size: metrics.font - 1, weight: .semibold))
+                let who = ui.marked.flatMap { scapes.scape($0) }.map { "#\($0.number)" } ?? "none"
+                Text("Marked: \(who)").font(.lg(size: metrics.font - 1, weight: .semibold))
                 LGKeyHint("scapes.mark-")
                 LGKeyHint("scapes.mark+")
-                Text("marcar").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                Text("mark").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 LGKeyHint("scapes.launch").padding(.leading, 6)
-                Text(morphing && mode == .network && scapes.canMorph == true ? "ir con morphing" : "lanzar")
+                Text(morphing && mode == .network && scapes.canMorph == true ? "go with morphing" : "launch")
                     .font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 LGKeyHint("scapes.star").padding(.leading, 6)
-                Text("estrella").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                Text("star").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 LGKeyHint("scapes.travel").padding(.leading, 6)
-                Text("TRAVESÍA hasta él").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                Text("JOURNEY to it").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 LGKeyHint("travel.panel").padding(.leading, 6)
-                Text("panel de TRAVESÍA").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                Text("JOURNEY panel").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 LGKeyHint("scapes.forget").padding(.leading, 6)
-                Text("olvidar").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                Text("forget").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 if mode == .linear {
                     LGKeyHint("scapes.why").padding(.leading, 6)
-                    Text("el porqué del paso hasta él").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
+                    Text("why the step to it").font(.lg(size: metrics.font - 1)).foregroundColor(PadsColor.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -180,23 +180,23 @@ struct LandscapesPageBody: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("PAISAJES").font(.lg(size: metrics.font + 2, weight: .bold))
-                .lgHelp("Un paisaje es una foto de lo que suena: qué clip hay en cada pista. Cada canción trae unos cuantos preparados, y se guardan más cuando algo suena igual 4 compases.")
-            Text("\(scapes.scapes.count) paisaje\(scapes.scapes.count == 1 ? "" : "s")")
+            Text("LANDSCAPES").font(.lg(size: metrics.font + 2, weight: .bold))
+                .lgHelp("A landscape is a snapshot of what is playing: which clip is on each track. Each song brings a few ready-made ones, and more are saved when something plays unchanged for 4 bars.")
+            Text("\(scapes.scapes.count) landscape\(scapes.scapes.count == 1 ? "" : "s")")
                 .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                 .lineLimit(1)
-                .lgHelp("Cuántos paisajes hay guardados de esta canción. Las otras canciones tienen los suyos.")
-            // Te gusta lo que suena: a la parrilla con esos clips sonando.
+                .lgHelp("How many landscapes are saved for this song. Other songs have their own.")
+            // You like what's playing: to the grid with those clips playing.
             if let openClips, let cur = scapes.current {
                 Button { openClips(cur) } label: {
-                    Label("A CLIPS con este", systemImage: "square.grid.3x3.fill")
+                    Label("To CLIPS with this one", systemImage: "square.grid.3x3.fill")
                         .font(.lg(size: metrics.font, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(PadsColor.green.opacity(0.85)).foregroundColor(.black)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
-                .lgHelp("Lleva este paisaje a la parrilla, con sus clips sonando, para seguir desde ahí.")
+                .lgHelp("Takes this landscape to the grid, with its clips playing, to carry on from there.")
             }
             Spacer(minLength: 0)
             if mode == .network && scapes.canMorph == true {
@@ -210,11 +210,11 @@ struct LandscapesPageBody: View {
                 }
                 .buttonStyle(.plain)
                 .lgKey("scapes.morph", .bottomTrailing, below: true)
-                .lgHelp("Encendido, tocar un paisaje va hasta él con fundido cruzado: de 1 compás si se parece a lo que suena; si no, por una travesía de intermedios. Sale un crossfader para llevarlo a mano.")
+                .lgHelp("When it is on, tapping a landscape goes to it with a crossfade: 1 bar if it is similar to what is playing; if not, through a journey of in-between ones. A crossfader appears so you can move it by hand.")
             }
             if mode == .linear {
                 Button { ui.onlyBest.toggle() } label: {
-                    Label("Solo los mejores", systemImage: ui.onlyBest ? "star.fill" : "star")
+                    Label("Best only", systemImage: ui.onlyBest ? "star.fill" : "star")
                         .font(.lg(size: metrics.font, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(ui.onlyBest ? PadsColor.amber : PadsColor.panel)
@@ -223,7 +223,7 @@ struct LandscapesPageBody: View {
                 }
                 .buttonStyle(.plain)
                 .lgKey("scapes.best", .bottomTrailing, below: true)
-                .lgHelp("Solo los paisajes con estrella a mano o con 4★ o más en AUTO")
+                .lgHelp("Only the landscapes you starred or with 4★ or more in AUTO")
             }
             HStack(spacing: 2) {
                 ForEach(Mode.allCases, id: \.self) { m in
@@ -240,14 +240,14 @@ struct LandscapesPageBody: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .lgHelp(m == .next ? "El paisaje de ahora y los que mejor le siguen." : m == .linear ? "Todos los paisajes en fila, en el orden en que se guardaron." : "Todos los paisajes en un mapa, unidos por las mejores transiciones.")
+                    .lgHelp(m == .next ? "The current landscape and the ones that follow it best." : m == .linear ? "All the landscapes in a row, in the order they were saved." : "All the landscapes on a map, joined by the best transitions.")
                 }
             }
             .fixedSize()
             .padding(2)
             .background(PadsColor.panel)
             .clipShape(RoundedRectangle(cornerRadius: 7))
-            .lgKey("scapes.view", .bottomTrailing, suffix: " vista", below: true)
+            .lgKey("scapes.view", .bottomTrailing, suffix: " view", below: true)
         }
     }
 
@@ -264,34 +264,34 @@ struct LandscapesPageBody: View {
     private var footerText: String {
         switch mode {
         case .linear:
-            return "Toca un paisaje para lanzarlo (cuantizado, como una escena). La nota entre dos paisajes es la de pasar del uno al otro: tócala para ver por qué. Mantén pulsado un paisaje para ir hasta él con TRAVESÍA."
+            return "Tap a landscape to launch it (quantized, like a scene). The score between two landscapes is for going from one to the other: tap it to see why. Press and hold a landscape to go to it with JOURNEY."
         case .next:
-            return "Toca uno de la derecha para lanzarlo: pasa al centro y salen sus siguientes. La nota (0-100) dice lo bien que encaja. Mantén pulsado un paisaje para ir hasta él con TRAVESÍA, ver el porqué entero, ponerle estrella u olvidarlo."
+            return "Tap one on the right to launch it: it moves to the center and its next ones appear. The score (0-100) says how well it fits. Press and hold a landscape to go to it with JOURNEY, see the full reason, star it or forget it."
         case .network:
             if morphing && scapes.canMorph == true {
-                return "MORPHING: toca un paisaje para ir hasta él con fundido cruzado (1 compás si se parece a lo que suena; si no, por intermedios, un compás por paso). Mueve el crossfader para llevarlo a mano; suéltalo en A para quedarte en A. Toca el fondo para volver a verlos todos."
+                return "MORPHING: tap a landscape to go to it with a crossfade (1 bar if it is similar to what is playing; if not, through in-between ones, one bar per step). Move the crossfader to take it by hand; let go at A to stay on A. Tap the background to see them all again."
             }
             if let f = ui.focus, let s = scapes.scape(f) {
-                return "#\(s.number) suena; alrededor, sus vecinos con la nota de cada paso. Toca otro para lanzarlo. Mantén pulsado para ir hasta él con TRAVESÍA. Toca el fondo para volver a verlos todos."
+                return "#\(s.number) is playing; around it, its neighbors with the score of each step. Tap another one to launch it. Press and hold to go to it with JOURNEY. Tap the background to see them all again."
             }
-            return "Cada paisaje con sus 3 mejores pasos (llena: vivida; a rayas: posible). Dos dedos: zoom; arrastra para moverte; doble toque en el fondo: verlo todo. Toca un paisaje para ver solo sus vecinos; mantenlo pulsado para lanzarlo o ir con TRAVESÍA."
+            return "Each landscape with its 3 best steps (solid: played; dashed: possible). Two fingers: zoom; drag to move around; double tap the background: see everything. Tap a landscape to see only its neighbors; press and hold it to launch it or go with JOURNEY."
         }
     }
 }
 
-// MARK: - Miniatura
+// MARK: - Thumbnail
 
-/// Un paisaje en pequeño: la parrilla entera, con cada clip en su casilla. En verde, los que suenan;
-/// los demás, apagados con el color de su pista. En grande lleva los nombres. Dibujada (no es una imagen): se ve bien en claro y oscuro.
+/// A landscape in small: the whole grid, each clip in its cell. In green, the ones playing;
+/// the rest, dimmed with their track's colour. Large, it shows names. Drawn (not an image): looks good in light and dark.
 public struct LandscapeThumb: View {
     let scape: RemoteLandscapes.Scape
     let slots: [[RemoteState.Slot]]
     let width: CGFloat
-    /// 0 nada, 1 actual (lanzado, aún no suena), 2 actual y sonando.
+    /// 0 none, 1 current (launched, not playing yet), 2 current and playing.
     let mark: Int
-    /// Marcado con el teclado (↑ ↓ en el Mac).
+    /// Marked with the keyboard (↑ ↓ on the Mac).
     var keyMarked = false
-    /// Nombres de las pistas, para el globo de ayuda de cada columna.
+    /// Track names, for each column's help bubble.
     var trackNames: [String] = []
     let star: () -> Void
 
@@ -315,11 +315,11 @@ public struct LandscapeThumb: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 3) {
                 Text("#\(scape.number)").font(.lg(size: font, weight: .bold).monospacedDigit())
-                    .lgHelp("Número del paisaje: el orden en que se guardó en esta canción.")
+                    .lgHelp("Landscape number: the order in which it was saved in this song.")
                 Spacer(minLength: 0)
                 if scape.stars > 0 {
                     Text("\(scape.stars)★").font(.lg(size: font - 1, weight: .semibold)).foregroundColor(PadsColor.amber)
-                        .lgHelp("Las estrellas que le pusiste con AUTO, de 1 a 5.")
+                        .lgHelp("The stars you gave it with AUTO, from 1 to 5.")
                 }
                 Button(action: star) {
                     Image(systemName: scape.isFavorite ? "star.fill" : "star")
@@ -329,7 +329,7 @@ public struct LandscapeThumb: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .lgHelp(scape.isFavorite ? "Es de tus mejores. Clic: quitarle la estrella." : "Clic: marcarlo con una estrella, como de los mejores.")
+                .lgHelp(scape.isFavorite ? "It is one of your best. Click: remove the star." : "Click: star it as one of the best.")
             }
             if width >= Self.named {
                 HStack(spacing: 2) {
@@ -342,9 +342,9 @@ public struct LandscapeThumb: View {
             grid.overlay(HStack(spacing: 0) {
                 ForEach(0..<8, id: \.self) { t in Color.clear.contentShape(Rectangle()).lgHelp(columnHelp(t)) }
             })
-            Text(scape.title.map { "\($0) · \(scape.trackCount)" } ?? "\(scape.key) · \(scape.trackCount) pista\(scape.trackCount == 1 ? "" : "s")")
+            Text(scape.title.map { "\($0) · \(scape.trackCount)" } ?? "\(scape.key) · \(scape.trackCount) track\(scape.trackCount == 1 ? "" : "s")")
                 .font(.lg(size: font - 2)).foregroundColor(PadsColor.secondary).lineLimit(1)
-                .lgHelp(scape.title.map { "Preparado por LoopGrid: \($0), con \(scape.trackCount) pistas a la vez, en \(scape.key)." } ?? "El tono en el que sonaba (\(scape.key)) y cuántas pistas sonaban a la vez (\(scape.trackCount) de 8).")
+                .lgHelp(scape.title.map { "Prepared by LoopGrid: \($0), with \(scape.trackCount) tracks at once, in \(scape.key)." } ?? "The key it was playing in (\(scape.key)) and how many tracks were playing at once (\(scape.trackCount) of 8).")
         }
         .padding(5)
         .frame(width: width, height: height)
@@ -358,18 +358,18 @@ public struct LandscapeThumb: View {
 
     private func columnHelp(_ t: Int) -> String {
         let sc = scape.scenes.indices.contains(t) ? scape.scenes[t] : -1
-        let name = trackNames.indices.contains(t) && !trackNames[t].isEmpty ? trackNames[t] : "Pista \(t + 1)"
-        if sc == -2 { return "\(name): el clip que sonaba aquí ya no está en la parrilla." }
-        guard sc >= 0 else { return "\(name): callada en este paisaje. Cada columna es una pista y cada fila, una escena, como en la parrilla." }
-        let clip = slots.indices.contains(t) && slots[t].indices.contains(sc) ? " «\(slots[t][sc].name)»" : ""
-        let fx = (scape.fx ?? 0) & (1 << t) != 0 ? " El punto: sonaba con un efecto." : ""
-        return "\(name): suena\(clip), de la escena \(sc + 1). En verde, el que suena; los demás clips de la parrilla salen apagados.\(fx)"
+        let name = trackNames.indices.contains(t) && !trackNames[t].isEmpty ? trackNames[t] : "Track \(t + 1)"
+        if sc == -2 { return "\(name): the clip that was playing here is no longer in the grid." }
+        guard sc >= 0 else { return "\(name): silent in this landscape. Each column is a track and each row a scene, as in the grid." }
+        let clip = slots.indices.contains(t) && slots[t].indices.contains(sc) ? " “\(slots[t][sc].name)”" : ""
+        let fx = (scape.fx ?? 0) & (1 << t) != 0 ? " The dot: it was playing with an effect." : ""
+        return "\(name): plays\(clip), from scene \(sc + 1). In green, the one that plays; the other clips in the grid are dimmed.\(fx)"
     }
 
-    /// Desde este ancho caben los nombres de las pistas y de los clips.
+    /// From this width on, the track and clip names fit.
     static let named: CGFloat = 380
 
-    /// Las 64 casillas en un solo dibujo: en la Red hay muchas miniaturas a la vez.
+    /// The 64 cells in a single drawing: the Net has many thumbnails at once.
     private var grid: some View {
         Canvas { ctx, size in
             let gap: CGFloat = width >= Self.named ? 2 : 1
@@ -397,12 +397,12 @@ public struct LandscapeThumb: View {
                     guard width >= Self.named else { continue }
                     let name = ctx.resolve(Text(slot.name).font(.lg(size: min(13, h * 0.42), weight: sounds ? .bold : .regular))
                         .foregroundColor(sounds ? .black : PadsColor.text.opacity(0.7)))
-                    // En una línea: si no cabe, acaba en «…».
+                    // On one line: if it doesn't fit, it ends in “…”.
                     let line = name.measure(in: CGSize(width: 1000, height: h)).height
                     ctx.draw(name, in: CGRect(x: rect.minX + 4, y: rect.midY - line / 2, width: w - 6, height: line))
                 }
                 if on == -2 {
-                    // El clip ya no está en la sesión: no se sabe en qué fila estaba.
+                    // The clip is no longer in the session: its row is unknown.
                     let column = CGRect(x: x, y: 0, width: w, height: size.height).insetBy(dx: 0.5, dy: 0.5)
                     ctx.stroke(Path(roundedRect: column, cornerRadius: radius), with: .color(PadsColor.secondary),
                                style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
@@ -415,7 +415,7 @@ public struct LandscapeThumb: View {
     }
 }
 
-/// Forma de onda de una casilla, de izquierda a derecha: cada pico, una barra centrada a lo alto.
+/// Waveform of a cell, left to right: each peak, a bar centred vertically.
 struct MiniWave: Shape {
     let peaks: [UInt8]
 
@@ -425,7 +425,7 @@ struct MiniWave: Shape {
         let cols = max(1, min(peaks.count, Int(rect.width / 2)))
         let step = rect.width / CGFloat(cols)
         for c in 0..<cols {
-            // El máximo de los picos de esta barra.
+            // The maximum of the peaks in this bar.
             let lo = c * peaks.count / cols, hi = max(lo + 1, (c + 1) * peaks.count / cols)
             let v = CGFloat(peaks[lo..<min(hi, peaks.count)].max() ?? 0) / 255
             let h = max(1, rect.height * v)
@@ -435,7 +435,7 @@ struct MiniWave: Shape {
     }
 }
 
-// MARK: - Nota
+// MARK: - Note
 
 enum ScoreColor {
     static func color(_ score: Int) -> Color {
@@ -444,7 +444,7 @@ enum ScoreColor {
     }
 }
 
-/// La nota de una transición, en una pastilla que se puede tocar.
+/// The score of a transition, in a tappable pill.
 struct ScoreBadge: View {
     let link: RemoteLandscapes.Link
     let font: CGFloat
@@ -463,11 +463,11 @@ struct ScoreBadge: View {
                 .overlay(Capsule().stroke(Color.lgInk, lineWidth: selected ? 2 : 0))
         }
         .buttonStyle(.plain)
-        .lgHelp("Nota de 0 a 100: lo bien que se pasa de un paisaje al otro.", more: link.reason)
+        .lgHelp("Score from 0 to 100: how well one landscape leads to the other.", more: link.reason)
     }
 }
 
-/// El porqué de una transición: la frase y la nota de cada parte.
+/// The reason for a transition: the sentence and the score of each part.
 struct LandscapeLinkDetail: View {
     let link: RemoteLandscapes.Link
     let font: CGFloat
@@ -479,11 +479,11 @@ struct LandscapeLinkDetail: View {
                 Text("#\(link.a) → #\(link.b)").font(.lg(size: font + 1, weight: .bold).monospacedDigit())
                 Text("\(link.score)/100").font(.lg(size: font + 1, weight: .bold).monospacedDigit())
                     .foregroundColor(ScoreColor.color(link.score))
-                Text(link.lived > 0 ? "vivida" : "posible (sin vivir)").font(.lg(size: font)).foregroundColor(PadsColor.secondary)
+                Text(link.lived > 0 ? "played" : "possible (not played yet)").font(.lg(size: font)).foregroundColor(PadsColor.secondary)
                 Spacer(minLength: 0)
                 Button(action: close) { Image(systemName: "xmark.circle.fill").font(.lgIcon(size: font + 4)) }
                     .buttonStyle(.plain).foregroundColor(PadsColor.secondary)
-                    .lgHelp("Cierra esta explicación.")
+                    .lgHelp("Closes this explanation.")
             }
             Text(link.reason).font(.lg(size: font)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
@@ -499,12 +499,12 @@ struct LandscapeLinkDetail: View {
                             }
                             .frame(height: 6)
                         } else {
-                            Text("sin medir").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
+                            Text("not measured").font(.lg(size: font - 3)).foregroundColor(PadsColor.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
-                    .lgHelp("Una parte de la nota: \(p.title.lowercased()). Cuanto más llena la barra, mejor.")
+                    .lgHelp("One part of the score: \(p.title.lowercased()). The fuller the bar, the better.")
                 }
             }
         }
@@ -514,7 +514,7 @@ struct LandscapeLinkDetail: View {
     }
 }
 
-// MARK: - Lineal
+// MARK: - Linear
 
 struct LandscapeLinear: View {
     let list: [RemoteLandscapes.Scape]
@@ -535,7 +535,7 @@ struct LandscapeLinear: View {
                       alignment: .leading, spacing: 10) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                     HStack(spacing: 4) {
-                        // La transición desde el anterior, si se vivió.
+                        // The transition from the previous one, if it was lived.
                         Group {
                             if i > 0, let l = all.links.first(where: { $0.a == list[i - 1].id && $0.b == s.id }) {
                                 ScoreBadge(link: l, font: metrics.font - 2, selected: selected == l.id, arrow: true) {
@@ -559,7 +559,7 @@ struct LandscapeLinear: View {
     }
 }
 
-/// La miniatura con sus gestos: tocar lanza, la estrella marca y el menú olvida.
+/// The thumbnail with its gestures: tap launches, the star marks and the menu forgets.
 struct LandscapeCell: View {
     let scape: RemoteLandscapes.Scape
     let all: RemoteLandscapes
@@ -575,32 +575,32 @@ struct LandscapeCell: View {
         LandscapeThumb(scape: scape, slots: slots, width: width, mark: mark, keyMarked: keyMarked, trackNames: trackNames) { send(RemoteLandscapes.star(scape.id)) }
             .contentShape(Rectangle())
             .onTapGesture { send(RemoteLandscapes.launch(scape.id)) }
-            .lgHelp("Un paisaje: clips que han sonado juntos. Clic: volver a lanzarlo.", more: clips)
+            .lgHelp("A landscape: clips that have played together. Click: launch it again.", more: clips)
             .contextMenu {
                 Text(clips)
                 LandscapeMenu(scape: scape, isCurrent: all.current == scape.id, send: send, travel: travel)
             }
     }
 
-    /// «Batería: Groove 2 · Bajo: Walk»: lo que suena en el paisaje.
+    /// «Batería: Groove 2 · Bajo: Walk»: what plays in the landscape.
     private var clips: String { Self.clips(scape, slots: slots, trackNames: trackNames) }
 
     static func clips(_ scape: RemoteLandscapes.Scape, slots: [[RemoteState.Slot]], trackNames: [String]) -> String {
         (0..<min(8, scape.scenes.count)).compactMap { t -> String? in
             let sc = scape.scenes[t]
             let name = trackNames.indices.contains(t) ? trackNames[t] : "\(t + 1)"
-            if sc == -2 { return "\(name): (ya no está)" }
+            if sc == -2 { return "\(name): (no longer there)" }
             guard sc >= 0, slots.indices.contains(t), slots[t].indices.contains(sc) else { return nil }
             return "\(name): \(slots[t][sc].name)"
         }.joined(separator: " · ")
     }
 }
 
-// MARK: - Siguientes
+// MARK: - Next ones
 
-/// El paisaje de ahora en el centro, grande, y a la derecha sus mejores siguientes (como mucho 5,
-/// de mejor a peor nota) con su nota y una palabra del porqué. Tocar uno lo lanza; cuando entra,
-/// pasa al centro. Arriba, el rastro de los últimos por los que se pasó (tocarlos vuelve).
+/// The current landscape in the centre, large, and on the right its best next ones (at most 5,
+/// from best to worst score) with their score and a word on why. Tapping one launches it; when it comes in,
+/// it moves to the centre. At the top, the trail of the last ones passed through (tap them to go back).
 struct LandscapeNextView: View {
     let all: RemoteLandscapes
     let slots: [[RemoteState.Slot]]
@@ -626,7 +626,7 @@ struct LandscapeNextView: View {
                             if let s = all.scape(n.scape) { nextCard(s, n, f.nexts[i], index: i) }
                         }
                         if nexts.isEmpty {
-                            Text("Este paisaje aún no tiene siguientes con nota. Toca otro en «Lineal».")
+                            Text("This landscape has no scored next ones yet. Tap another one in “Linear”.")
                                 .font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
                                 .frame(width: g.size.width, alignment: .center)
                                 .position(x: g.size.width / 2, y: f.center.maxY + 18)
@@ -644,14 +644,14 @@ struct LandscapeNextView: View {
         }
     }
 
-    // MARK: Partes
+    // MARK: Parts
 
-    /// «Venías de #3 › #7 › #12 (ahora)».
+    /// “You came from #3 › #7 › #12 (now)”.
     private func trailRow(_ center: RemoteLandscapes.Scape) -> some View {
         let past = trail.compactMap { all.scape($0) }
         return HStack(spacing: 6) {
-            Text(past.isEmpty ? "Empiezas aquí" : "Venías de").font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
-                .lgHelp("Los últimos paisajes por los que has pasado. Clic en uno: volver.")
+            Text(past.isEmpty ? "You start here" : "You came from").font(.lg(size: metrics.font)).foregroundColor(PadsColor.secondary)
+                .lgHelp("The last landscapes you have been through. Click one: go back.")
             ForEach(Array(past.enumerated()), id: \.element.id) { i, s in
                 Button { send(RemoteLandscapes.launch(s.id)) } label: {
                     Text("#\(s.number)").font(.lg(size: metrics.font, weight: .semibold).monospacedDigit())
@@ -661,19 +661,19 @@ struct LandscapeNextView: View {
                 }
                 .buttonStyle(.plain)
                 .lgKeyBeside("scapes.trail.\(i)")
-                .lgHelp("Volver a #\(s.number)")
+                .lgHelp("Back to #\(s.number)")
                 Image(systemName: "chevron.right").font(.lgIcon(size: metrics.font - 2, weight: .bold)).foregroundColor(PadsColor.secondary)
             }
             Text("#\(center.number)").font(.lg(size: metrics.font, weight: .bold).monospacedDigit())
                 .padding(.horizontal, 10).frame(height: metrics.font * 2.3)
                 .overlay(Capsule().stroke(PadsColor.green, lineWidth: 2))
-                .lgHelp("El paisaje de ahora.")
+                .lgHelp("The current landscape.")
             Spacer(minLength: 0)
         }
         .frame(height: metrics.font * 2.3)
     }
 
-    /// Una línea del centro a cada siguiente: más gruesa cuanto mejor la nota. No se cruzan.
+    /// A line from the centre to each next one: thicker the better the score. They don't cross.
     private func connectors(_ f: NextLayout.Frames, _ nexts: [RemoteLandscapes.Next]) -> some View {
         let from = CGPoint(x: f.center.maxX, y: f.center.y + NextLayout.label + (f.center.h - NextLayout.label) / 2)
         return Canvas { ctx, _ in
@@ -695,17 +695,17 @@ struct LandscapeNextView: View {
 
     private func centerCard(_ s: RemoteLandscapes.Scape, _ b: NextLayout.Box) -> some View {
         let m = mark(s.id)
-        let status = m == 2 ? "Ahora suena" : m == 1 ? "Lanzado: entra en el próximo compás" : "El último (no suena)"
+        let status = m == 2 ? "Playing now" : m == 1 ? "Launched: it comes in on the next bar" : "The last one (not playing)"
         return VStack(alignment: .leading, spacing: 0) {
             Text(status).font(.lg(size: metrics.font + 1, weight: .bold))
                 .foregroundColor(m == 2 ? PadsColor.green : m == 1 ? PadsColor.amber : PadsColor.secondary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(height: NextLayout.label, alignment: .topLeading)
-                .lgHelp("El paisaje grande es el de ahora. A la derecha, los que mejor le siguen.")
+                .lgHelp("The big landscape is the current one. On the right, the ones that follow it best.")
             LandscapeThumb(scape: s, slots: slots, width: b.w, mark: m, keyMarked: ui.marked == s.id, trackNames: trackNames) { send(RemoteLandscapes.star(s.id)) }
                 .contentShape(Rectangle())
                 .onTapGesture { if m != 2 { send(RemoteLandscapes.launch(s.id)) } }
-                .lgHelp("El paisaje de ahora.", more: clips(s))
+                .lgHelp("The current landscape.", more: clips(s))
                 .contextMenu {
                     Text(clips(s))
                     LandscapeMenu(scape: s, isCurrent: true, send: send, travel: travel)
@@ -730,8 +730,8 @@ struct LandscapeNextView: View {
                 HStack(spacing: 10) {
                     thumb
                     VStack(alignment: .leading, spacing: 2) {
-                        score.lgHelp("Nota de 0 a 100: lo bien que suena pasar del paisaje de ahora a este.", more: n.link.reason)
-                        word.lineLimit(2).minimumScaleFactor(0.8).lgHelp("Lo que más pesa en la nota.", more: n.link.reason)
+                        score.lgHelp("Score from 0 to 100: how good it sounds to go from the current landscape to this one.", more: n.link.reason)
+                        word.lineLimit(2).minimumScaleFactor(0.8).lgHelp("What weighs most in the score.", more: n.link.reason)
                     }
                     Spacer(minLength: 0)
                 }
@@ -749,13 +749,13 @@ struct LandscapeNextView: View {
         .frame(width: b.w, height: b.h, alignment: .leading)
         .background(Color.lgShade(0.1))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        // Tecla: lanzarlo (y con ⇧, TRAVESÍA hasta él).
+        // Key: launch it (and with ⇧, JOURNEY to it).
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) { LGKeyHint("scapes.next.\(index)"); LGKeyHint("scapes.nextTravel.\(index)") }.padding(4)
         }
         .contentShape(Rectangle())
         .onTapGesture { send(RemoteLandscapes.launch(s.id)) }
-        .lgHelp("Un paisaje que puede seguir a este. Clic: lanzarlo.", more: n.link.reason + "\n" + clips(s))
+        .lgHelp("A landscape that can follow this one. Click: launch it.", more: n.link.reason + "\n" + clips(s))
         .contextMenu {
             Text("\(n.link.score)/100: \(n.link.reason)")
             LandscapeMenu(scape: s, isCurrent: false, send: send, travel: travel)
@@ -766,17 +766,17 @@ struct LandscapeNextView: View {
     private func clips(_ s: RemoteLandscapes.Scape) -> String { LandscapeCell.clips(s, slots: slots, trackNames: trackNames) }
 }
 
-// MARK: - Red
+// MARK: - Net
 
-/// Todos los paisajes en una red por fuerzas (`NetworkGraphView`), con las 3 mejores transiciones
-/// de cada uno. Color fijo por orden de aparición (azul el primero, rojo el último, como PyMOL).
+/// All the landscapes in a force-directed net (`NetworkGraphView`), with the 3 best transitions
+/// of each. Fixed colour by order of appearance (first one blue, last one red, like PyMOL).
 struct LandscapeGraph: View {
     let all: RemoteLandscapes
     let slots: [[RemoteState.Slot]]
     let trackNames: [String]
     let metrics: LandscapesPage.Metrics
     @Binding var focus: Int?
-    /// Tocar va con fundido cruzado (MORPHING) en vez de lanzar.
+    /// Tapping goes with a crossfade (MORPHING) instead of launching.
     var morphing = false
     var marked: Int? = nil
     let send: (RemoteCommand) -> Void
@@ -797,7 +797,7 @@ struct LandscapeGraph: View {
             }
         } menu: { node in
             if let s = all.scape(node.id) {
-                // Con un foco, la nota del paso desde él.
+                // With a focus, the score of the step from it.
                 if let f = focus, f != s.id, let l = links.first(where: { ($0.a == f && $0.b == s.id) || ($0.b == f && $0.a == s.id) }) {
                     Text("\(l.score)/100: \(l.reason)")
                 }
@@ -805,24 +805,24 @@ struct LandscapeGraph: View {
                 LandscapeMenu(scape: s, isCurrent: all.current == s.id, send: send, travel: travel)
             }
         } onSelect: { id in
-            // Como en Siguientes: tocar lo lanza (y queda enfocado con sus vecinos). Con MORPHING, va
-            // hasta él con fundido cruzado.
+            // As in Next: tapping launches it (and it gets focused with its neighbours). With MORPHING, it
+            // goes to it with a crossfade.
             send(morphing ? RemoteLandscapes.morph(id) : RemoteLandscapes.launch(id))
         } nodeHelp: { node in
             guard let s = all.scape(node.id) else { return nil }
-            let now = all.current != s.id ? "" : all.sounding ? " Con borde verde: es lo que suena ahora." : " Con borde verde o ámbar: el último que has lanzado."
-            return LGHelpText("Paisaje #\(s.number)\(s.title.map { " (\($0))" } ?? ""): clips que suenan juntos. Clic: \(morphing ? "ir hasta él poco a poco" : "que vuelva a sonar").\(now)",
+            let now = all.current != s.id ? "" : all.sounding ? " Green border: it is what is playing now." : " Green or amber border: the last one you launched."
+            return LGHelpText("Landscape #\(s.number)\(s.title.map { " (\($0))" } ?? ""): clips that play together. Click: \(morphing ? "go to it little by little" : "play it again").\(now)",
                               more: LandscapeCell.clips(s, slots: slots, trackNames: trackNames))
         } edgeHelp: { e in
             guard let a = all.scape(e.a), let b = all.scape(e.b) else { return nil }
             let l = links.first { $0.a == e.a && $0.b == e.b }
-            return LGHelpText("El paso entre #\(a.number) y #\(b.number): nota \(e.score) de 100, lo bien que suena ir de uno a otro. "
-                              + (e.solid ? "Línea llena: ya lo has hecho." : "Línea a rayas: aún no lo has hecho."), more: l?.reason)
+            return LGHelpText("The step between #\(a.number) and #\(b.number): score \(e.score) out of 100, how good it sounds to go from one to the other. "
+                              + (e.solid ? "Solid line: you have already done it." : "Dashed line: you haven't done it yet."), more: l?.reason)
         }
     }
 }
 
-/// Volver a la parrilla CLIPS con un paisaje sonando (lo pone el iPad; en el Mac no hay otra página).
+/// Go back to the CLIPS grid with a landscape playing (set by the iPad; the Mac has no other page).
 private struct OpenClipsKey: EnvironmentKey { static let defaultValue: ((Int) -> Void)? = nil }
 public extension EnvironmentValues {
     var lgOpenClips: ((Int) -> Void)? {
@@ -831,7 +831,7 @@ public extension EnvironmentValues {
     }
 }
 
-/// Lo que se puede hacer con un paisaje al mantenerlo pulsado (o con el botón derecho en el Mac).
+/// What can be done with a landscape on holding it (or with right click on the Mac).
 struct LandscapeMenu: View {
     @Environment(\.lgOpenClips) private var openClips
     let scape: RemoteLandscapes.Scape
@@ -840,16 +840,16 @@ struct LandscapeMenu: View {
     let travel: (Int) -> Void
 
     var body: some View {
-        Button { send(RemoteLandscapes.launch(scape.id)) } label: { Label("Lanzar", systemImage: "play.fill") }
+        Button { send(RemoteLandscapes.launch(scape.id)) } label: { Label("Launch", systemImage: "play.fill") }
         if let openClips {
-            Button { openClips(scape.id) } label: { Label("Lanzar e ir a CLIPS", systemImage: "square.grid.3x3.fill") }
+            Button { openClips(scape.id) } label: { Label("Launch and go to CLIPS", systemImage: "square.grid.3x3.fill") }
         }
         if !isCurrent {
-            Button { travel(scape.id) } label: { Label("Ir hasta aquí con TRAVESÍA", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+            Button { travel(scape.id) } label: { Label("Go here with JOURNEY", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
         }
         Button { send(RemoteLandscapes.star(scape.id)) } label: {
-            Label(scape.isFavorite ? "Quitar la estrella" : "Marcar como de los mejores", systemImage: "star")
+            Label(scape.isFavorite ? "Remove the star" : "Star as one of the best", systemImage: "star")
         }
-        Button(role: .destructive) { send(RemoteLandscapes.forget(scape.id)) } label: { Label("Olvidar este paisaje", systemImage: "trash") }
+        Button(role: .destructive) { send(RemoteLandscapes.forget(scape.id)) } label: { Label("Forget this landscape", systemImage: "trash") }
     }
 }

@@ -3,20 +3,20 @@ import CoreMIDI
 import Foundation
 import LoopGridRemote
 
-/// Novation Launch Control XL 3 como mando de LoopGrid, en su modo DAW.
+/// Novation Launch Control XL 3 as a LoopGrid controller, in its DAW mode.
 ///
-/// Mapa (guía del programador de Novation, v1.0, págs. 8-17):
-/// - Faders: CC 5-12, canal 16 → volumen de cada pista.
-/// - Knobs: CC 13-36, canal 16 → libres para los efectos (por llegar); se iluminan con el color de su pista.
-/// - Fila de arriba (CC 37-44, canal 1) → solo.
-/// - Fila de abajo (CC 45-52, canal 1) → mute, o select si se pulsa "Mute/Select" (CC 66).
-/// - Play (CC 116) → arrancar/parar. Page ↑/↓ (CC 106/107) → escena elegida; Record (CC 118) → lanzarla.
-/// - Track ‹/› (CC 103/102) → pista elegida.
-/// - Shift + fila de arriba → AUTO y sus meta-botones; Shift + fila de abajo 1-5 → estrellas
-///   (ver `LaunchControl+Auto.swift`).
-/// - Shift + Mute/Select → cambiar entre el Mac y el iPad; Shift + Track ‹/› → plato A / B
-///   (los coge `LaunchControlHub`, que decide a quién maneja el aparato).
-/// Los LEDs se colorean devolviendo el mismo CC (canal 1) o por SysEx RGB; la pantalla, por SysEx.
+/// Map (Novation programmer's guide, v1.0, pp. 8-17):
+/// - Faders: CC 5-12, channel 16 → volume of each track.
+/// - Knobs: CC 13-36, channel 16 → free for effects (to come); lit with their track's color.
+/// - Top row (CC 37-44, channel 1) → solo.
+/// - Bottom row (CC 45-52, channel 1) → mute, or select if "Mute/Select" (CC 66) is pressed.
+/// - Play (CC 116) → start/stop. Page ↑/↓ (CC 106/107) → selected scene; Record (CC 118) → launch it.
+/// - Track ‹/› (CC 103/102) → selected track.
+/// - Shift + top row → AUTO and its meta-buttons; Shift + bottom row 1-5 → stars
+///   (see `LaunchControl+Auto.swift`).
+/// - Shift + Mute/Select → switch between Mac and iPad; Shift + Track ‹/› → deck A / B
+///   (handled by `LaunchControlHub`, which decides whom the device controls).
+/// LEDs are colored by echoing the same CC (channel 1) or by RGB SysEx; the screen, by SysEx.
 public final class LaunchControlXL3 {
     public enum LowerRow { case mute, select }
 
@@ -27,14 +27,14 @@ public final class LaunchControlXL3 {
     public private(set) var lowerRow = LowerRow.mute
     public private(set) var selectedTrack = 0
     public private(set) var selectedScene = 0
-    /// Shift pulsado: los knobs eligen efecto en vez de mover su mando.
+    /// Shift held: the knobs choose an effect instead of moving their knob.
     var shiftHeld = false
-    /// Lo último enviado a cada LED, para no repetir.
+    /// Last thing sent to each LED, to avoid repeats.
     private var sentLED: [UInt8: [UInt8]] = [:]
-    /// Manejando esta sesión: sus cambios salen por los LEDs.
+    /// Controlling this session: its changes show on the LEDs.
     public private(set) var isActive = false
-    /// Faders por «recoger»: al pasar a manejar otro sitio, el fader físico no está donde el volumen.
-    /// Hasta que no pasa por él, no mueve nada (si no, el volumen daría un salto).
+    /// Faders awaiting "pickup": on switching to control another place, the physical fader isn't at the volume.
+    /// Until it passes through it, it moves nothing (otherwise the volume would jump).
     private var pickup = Set<Int>()
     private var lastFader: [Int: Double] = [:]
 
@@ -43,10 +43,10 @@ public final class LaunchControlXL3 {
         self.title = title
     }
 
-    // MARK: - Empezar y dejar de manejar
+    // MARK: - Starting and ending control
 
-    /// Pasa a manejar la sesión: LEDs y pantalla de nuevo. `pickup`: los faders esperan a pasar por
-    /// el volumen de cada pista.
+    /// Takes control of the session: LEDs and screen anew. `pickup`: faders wait to pass through
+    /// each track's volume.
     public func activate(pickup soft: Bool = false) {
         isActive = true
         shiftHeld = false
@@ -65,7 +65,7 @@ public final class LaunchControlXL3 {
         subscriptions = []
     }
 
-    /// Cambia de plato (u otra sesión) sin dejar de manejar.
+    /// Switches deck (or session) without releasing control.
     public func use(_ s: SessionController) {
         guard s !== session else { return }
         session = s
@@ -78,7 +78,7 @@ public final class LaunchControlXL3 {
         session.objectWillChange.sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &subscriptions)
     }
 
-    /// El volumen de la pista, o nil si el fader aún no ha pasado por él.
+    /// The track's volume, or nil if the fader hasn't passed through it yet.
     private func picked(_ t: Int, _ db: Double) -> Bool {
         guard pickup.contains(t) else { return true }
         let now = session.mix[t].volumeDb
@@ -89,9 +89,9 @@ public final class LaunchControlXL3 {
         return true
     }
 
-    // MARK: - Lo que llega del aparato
+    // MARK: - What comes from the device
 
-    /// Un mensaje de 3 bytes. Público para las pruebas: se puede simular el aparato.
+    /// A 3-byte message. Public for tests: the device can be simulated.
     public func handle(_ m: [UInt8]) {
         guard m.count == 3 else { return }
         let status = m[0] & 0xF0, channel = m[0] & 0x0F, cc = Int(m[1]), value = Int(m[2])
@@ -103,32 +103,32 @@ public final class LaunchControlXL3 {
             let db = Self.faderDb(Double(value) / 127)
             guard picked(t, db) else {
                 let now = session.mix[t].volumeDb
-                showTemporary(target: UInt8(cc), name: session.mix[t].name, value: (db > now ? "baja a " : "sube a ") + (now <= -60 ? "-inf" : String(format: "%.1f", now)))
+                showTemporary(target: UInt8(cc), name: session.mix[t].title, value: (db > now ? "down to " : "up to ") + (now <= -60 ? "-inf" : String(format: "%.1f", now)))
                 break
             }
             session.setVolume(t, db: db)
-            showTemporary(target: UInt8(cc), name: session.mix[t].name, value: db <= -60 ? "-inf" : String(format: "%.1f dB", db))
+            showTemporary(target: UInt8(cc), name: session.mix[t].title, value: db <= -60 ? "-inf" : String(format: "%.1f dB", db))
         case (6, 63):
-            // Shift (canal 7 en modo DAW): mientras está pulsado, los knobs eligen efecto.
+            // Shift (channel 7 in DAW mode): while held, the knobs choose an effect.
             shiftHeld = pressed
-            refresh(force: false) // con Shift, la fila de solos enseña los meta-botones de AUTO
+            refresh(force: false) // with Shift, the solo row shows AUTO's meta-buttons
         case (15, 13...36) where shiftHeld:
             let t = (cc - 13) % 8, slot = (cc - 13) / 8
             let options: [EffectKind] = [.none] + EffectKind.selectable
             let kind = options[min(options.count - 1, value * options.count / 128)]
             session.setEffect(t, slot: slot, kind: kind)
-            showTemporary(target: UInt8(cc), name: "\(session.mix[t].name) FX\(slot + 1)", value: kind == .none ? "sin efecto" : kind.short)
+            showTemporary(target: UInt8(cc), name: "\(session.mix[t].title) FX\(slot + 1)", value: kind == .none ? "no effect" : kind.short)
         case (15, 13...36):
-            // Knobs: fila 1, 2 y 3 = los tres huecos de efecto de cada pista.
+            // Knobs: rows 1, 2 and 3 = the three effect slots of each track.
             let t = (cc - 13) % 8, slot = (cc - 13) / 8
             let fx = session.effects[t][slot]
             if fx.kind == .none {
-                showTemporary(target: UInt8(cc), name: "\(session.mix[t].name) FX\(slot + 1)", value: "Shift+knob: efecto")
+                showTemporary(target: UInt8(cc), name: "\(session.mix[t].title) FX\(slot + 1)", value: "Shift+knob: effect")
             } else {
                 let a = Double(value) / 127
                 sentKnob[UInt8(cc)] = UInt8(value)
                 session.setEffectAmount(t, slot: slot, amount: a)
-                showTemporary(target: UInt8(cc), name: "\(session.mix[t].name) \(fx.kind.short)", value: "\(Int((a * 100).rounded()))%")
+                showTemporary(target: UInt8(cc), name: "\(session.mix[t].title) \(fx.kind.short)", value: "\(Int((a * 100).rounded()))%")
             }
         case (0, 37...44) where shiftHeld:
             if pressed { autoButton(cc - 37) }
@@ -145,30 +145,30 @@ public final class LaunchControlXL3 {
             }
         case (0, 66) where pressed:
             lowerRow = lowerRow == .mute ? .select : .mute
-            trace("midi", "fila de abajo", ["modo": lowerRow == .mute ? "mute" : "select"])
-            showTemporary(target: 0x36, name: "Fila de abajo", value: lowerRow == .mute ? "Mute" : "Select")
+            trace("midi", "bottom row", ["modo": lowerRow == .mute ? "mute" : "select"])
+            showTemporary(target: 0x36, name: "Bottom row", value: lowerRow == .mute ? "Mute" : "Select")
             refresh(force: true)
         case (0, 116) where pressed:
             togglePlay()
         case (0, 106) where pressed, (0, 107) where pressed:
             selectedScene = max(0, min(SessionController.scenes - 1, selectedScene + (cc == 107 ? 1 : -1)))
-            showTemporary(target: 0x36, name: "Escena", value: "\(selectedScene + 1)")
+            showTemporary(target: 0x36, name: "Scene", value: "\(selectedScene + 1)")
         case (0, 118) where pressed:
             session.launchScene(selectedScene)
-            showTemporary(target: 0x36, name: "Lanzar escena", value: "\(selectedScene + 1)")
+            showTemporary(target: 0x36, name: "Launch scene", value: "\(selectedScene + 1)")
         case (0, 103) where pressed, (0, 102) where pressed:
             select(track: max(0, min(7, selectedTrack + (cc == 102 ? 1 : -1))))
         default:
             break
         }
-        trace("midi", "entrada", ["ch": Int(channel) + 1, "cc": cc, "value": value])
+        trace("midi", "input", ["ch": Int(channel) + 1, "cc": cc, "value": value])
     }
 
-    /// Lo que sonaba al parar con Play, para que el siguiente Play lo retome.
+    /// What was playing when stopping with Play, so the next Play resumes it.
     private var resume: [Int?] = Array(repeating: nil, count: 8)
 
-    /// Play: si suena algo, para (y recuerda qué sonaba). Si no, retoma lo de antes o, si no
-    /// había nada, lanza la escena elegida. Arrancar solo el reloj, sin clips, no sonaba a nada.
+    /// Play: if something is playing, stops (and remembers what). If not, resumes it or, if there
+    /// was nothing, launches the selected scene. Starting only the clock, with no clips, sounded like nothing.
     private func togglePlay() {
         if session.playingSlot.contains(where: { $0 != nil }) {
             resume = session.playingSlot
@@ -180,7 +180,7 @@ public final class LaunchControlXL3 {
             .filter { session.slot(SlotID(track: $0.0, scene: $0.1)).status == .ready }
         if toResume.isEmpty {
             session.launchScene(selectedScene)
-            showTemporary(target: 0x36, name: "Play", value: "Escena \(selectedScene + 1)")
+            showTemporary(target: 0x36, name: "Play", value: "Scene \(selectedScene + 1)")
         } else {
             for (t, s) in toResume { session.launch(SlotID(track: t, scene: s)) }
             showTemporary(target: 0x36, name: "Play", value: "\(toResume.count) clips")
@@ -189,18 +189,18 @@ public final class LaunchControlXL3 {
 
     private func select(track t: Int) {
         selectedTrack = t
-        showTemporary(target: 0x36, name: "Pista", value: "\(t + 1) \(session.mix[t].name)")
+        showTemporary(target: 0x36, name: "Track", value: "\(t + 1) \(session.mix[t].title)")
         refresh(force: true)
     }
 
-    /// La misma curva que los faders del iPad: los últimos 30 dB ocupan el 80 % del recorrido.
+    /// The same curve as the iPad faders: the last 30 dB take up 80 % of the travel.
     public static func faderDb(_ p: Double) -> Double {
         if p <= 0.004 { return -60 }
         if p < 0.2 { return ((p / 0.2 * 36 - 60) * 2).rounded() / 2 }
         return (((p - 0.2) / 0.8 * 30 - 24) * 2).rounded() / 2
     }
 
-    // MARK: - LEDs y pantalla
+    // MARK: - LEDs and screen
 
     private var lastStationary = ""
 
@@ -220,8 +220,8 @@ public final class LaunchControlXL3 {
         }
     }
 
-    /// RGB de 7 bits a partir del tono de la pista (los mismos tonos que en pantalla), saturado del
-    /// todo: en los LEDs, lo que importa es distinguir cada columna de un vistazo.
+    /// 7-bit RGB from the track's hue (the same hues as on screen), fully
+    /// saturated: on the LEDs, what matters is telling each column apart at a glance.
     private static func rgb(hue: Double, brightness: Double) -> [UInt8] {
         let h = hue * 6, i = Int(h) % 6, f = h - Double(Int(h)), s = 1.0, v = brightness
         let p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f))
@@ -229,7 +229,7 @@ public final class LaunchControlXL3 {
         return [r, g, b].map { UInt8(max(0, min(127, ($0 * 127).rounded()))) }
     }
 
-    /// Posición de cada knob en el aparato: si se cambia desde el Mac o el iPad, el knob no salta.
+    /// Position of each knob on the device: if changed from the Mac or iPad, the knob doesn't jump.
     private var sentKnob: [UInt8: UInt8] = [:]
 
     private func knobPosition(_ index: UInt8, _ value: UInt8, force: Bool) {
@@ -252,17 +252,17 @@ public final class LaunchControlXL3 {
             let m = session.mix[t]
             let bright = Self.rgb(hue: hue, brightness: 1)
             let dim = Self.rgb(hue: hue, brightness: 0.28)
-            // Knobs: los tres del color de su columna, más vivos cuanto más mando; tenues si el hueco
-            // no tiene efecto (así se ve de un vistazo qué columna es cada uno).
+            // Knobs: the three in their column's color, brighter the higher the knob; dim if the slot
+            // has no effect (so you can see at a glance which column each one is).
             for slot in 0..<3 {
                 let fx = session.effects[t][slot]
                 let index = UInt8(13 + slot * 8 + t)
                 led(index, fx.kind == .none ? dim : Self.rgb(hue: hue, brightness: 0.35 + 0.65 * fx.effectiveAmount), force: force)
                 knobPosition(index, UInt8((fx.amount * 127).rounded()), force: force)
             }
-            // Arriba: solo (amarillo encendido); con Shift, los meta-botones de AUTO.
+            // Top: solo (lit yellow); with Shift, AUTO's meta-buttons.
             led(UInt8(37 + t), shiftHeld ? autoLED(t) : (m.solo ? [127, 100, 0] : [8, 8, 8]), force: force)
-            // Abajo: mute (color de la pista si suena, apagado si está en mute) o select.
+            // Bottom: mute (track color if it plays, off if muted) or select.
             switch lowerRow {
             case _ where shiftHeld && t < 5: led(UInt8(45 + t), starLED(t + 1), force: force)
             case .mute: led(UInt8(45 + t), m.mute ? off : bright, force: force)
@@ -275,13 +275,13 @@ public final class LaunchControlXL3 {
         led(66, lowerRow == .select ? [127, 127, 127] : [20, 20, 20], force: force)
     }
 
-    /// Pantalla fija: título de la sesión, tempo y tonalidad.
+    /// Fixed screen: session title, tempo and key.
     public func showStationary() {
         sysexText(target: 0x35, arrangement: 1, fields: [title(), "\(Int(session.bpm.rounded())) BPM  \(session.key.short)"])
         send([0xF0, 0x00, 0x20, 0x29, 0x02, 0x15, 0x04, 0x35, 0x7F, 0xF7])
     }
 
-    /// Pantalla temporal de un control: nombre y valor, y se enseña.
+    /// Temporary screen for a control: name and value, and it is shown.
     func showTemporary(target: UInt8, name: String, value: String) {
         sysexText(target: target, arrangement: 1, fields: [name, value])
         send([0xF0, 0x00, 0x20, 0x29, 0x02, 0x15, 0x04, target, 0x7F, 0xF7])
@@ -289,40 +289,40 @@ public final class LaunchControlXL3 {
 
     private func sysexText(target: UInt8, arrangement: UInt8, fields: [String]) {
         guard sink != nil else { return }
-        // Configurar: disposición sin pantallas automáticas (las pone LoopGrid).
+        // Configure: layout without automatic screens (LoopGrid draws them).
         send([0xF0, 0x00, 0x20, 0x29, 0x02, 0x15, 0x04, target, arrangement, 0xF7])
         for (i, text) in fields.enumerated() {
             send([0xF0, 0x00, 0x20, 0x29, 0x02, 0x15, 0x06, target, UInt8(i)] + Self.ascii(text) + [0xF7])
         }
     }
 
-    /// La pantalla solo entiende ASCII: "Batería" → "Bateria".
+    /// The screen only understands ASCII: "Batería" → "Bateria".
     public static func ascii(_ s: String) -> [UInt8] {
         let plain = s.folding(options: [.diacriticInsensitive], locale: Locale(identifier: "es"))
         return Array(plain.unicodeScalars.compactMap { $0.value >= 0x20 && $0.value <= 0x7E ? UInt8($0.value) : nil }.prefix(18))
     }
 
-    // MARK: - Envío
+    // MARK: - Sending
 
-    /// Por dónde salen los LEDs y la pantalla: el aparato de aquí (`LaunchControlPort`), el enlace
-    /// hasta donde esté enchufado o, en las pruebas, una lista.
+    /// Where LEDs and screen go out: the device here (`LaunchControlPort`), the link
+    /// to wherever it is plugged in or, in tests, a list.
     public var sink: (([UInt8]) -> Void)?
 
     private func send(_ bytes: [UInt8]) { sink?(bytes) }
 }
 
-/// El aparato: lo que entra y lo que sale. En las pruebas, uno simulado.
+/// The device: what comes in and what goes out. In tests, a simulated one.
 public protocol LaunchControlDevice: AnyObject {
     var connected: Bool { get }
     var onInput: (([UInt8]) -> Void)? { get set }
-    /// Se enchufó o se desenchufó.
+    /// It was plugged in or unplugged.
     var onChange: (() -> Void)? { get set }
     func start()
     func stop()
     func send(_ bytes: [UInt8])
 }
 
-/// El Launch Control XL 3 enchufado por USB a este aparato (Mac o iPad), por CoreMIDI.
+/// The Launch Control XL 3 plugged by USB into this device (Mac or iPad), via CoreMIDI.
 public final class LaunchControlPort: LaunchControlDevice {
     private var client = MIDIClientRef()
     private var inPort = MIDIPortRef()
@@ -331,6 +331,7 @@ public final class LaunchControlPort: LaunchControlDevice {
     private var destination: MIDIEndpointRef = 0
     public var connected: Bool { source != 0 && destination != 0 }
     public var onInput: (([UInt8]) -> Void)?
+    private let inbox = MidiInbox()
     public var onChange: (() -> Void)?
 
     public init() {}
@@ -344,11 +345,11 @@ public final class LaunchControlPort: LaunchControlDevice {
         MIDIInputPortCreateWithProtocol(client, "LCXL3 in" as CFString, ._1_0, &inPort) { [weak self] list, _ in
             var messages: [[UInt8]] = []
             for packet in list.unsafeSequence() {
-                for w in packet.words() where (w >> 28) == 0x2 { // MIDI 1.0 de canal
+                for w in packet.words() where (w >> 28) == 0x2 { // Channel MIDI 1.0
                     messages.append([UInt8((w >> 16) & 0xFF), UInt8((w >> 8) & 0xFF), UInt8(w & 0xFF)])
                 }
             }
-            DispatchQueue.main.async { messages.forEach { self?.onInput?($0) } }
+            self?.inbox.add(messages) { self?.onInput?($0) }
         }
         MIDIOutputPortCreate(client, "LCXL3 out" as CFString, &outPort)
         connect()
@@ -360,7 +361,7 @@ public final class LaunchControlPort: LaunchControlDevice {
         return (s?.takeRetainedValue() as String?) ?? ""
     }
 
-    /// Busca los puertos "LCXL3 … DAW". Se llama al arrancar y cada vez que cambia el MIDI.
+    /// Looks for the "LCXL3 … DAW" ports. Called at startup and every time MIDI changes.
     private func connect() {
         let src = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource).first {
             let n = Self.name($0); return n.contains("LCXL3") && n.contains("DAW")
@@ -373,30 +374,30 @@ public final class LaunchControlPort: LaunchControlDevice {
         source = src
         destination = dst
         guard src != 0, dst != 0 else {
-            if src == 0 && dst == 0 { trace("midi", "Launch Control XL 3 desconectado") }
+            if src == 0 && dst == 0 { trace("midi", "Launch Control XL 3 disconnected") }
             onChange?()
             return
         }
         MIDIPortConnectSource(inPort, src, nil)
-        // Modo DAW, mezclador, y "pickup" en los faders: no saltan si el fader físico no coincide.
+        // DAW mode, mixer, and "pickup" on the faders: no jumps if the physical fader doesn't match.
         send([0x9F, 0x0C, 0x7F])
         send([0xB6, 0x1E, 0x01])
         send([0xB6, 0x46, 0x7F])
-        trace("midi", "Launch Control XL 3 conectado en modo DAW",
+        trace("midi", "Launch Control XL 3 connected in DAW mode",
               ["in": Self.name(src), "out": Self.name(dst)])
         onChange?()
     }
 
-    /// Al cerrar LoopGrid, el aparato vuelve a su modo normal.
+    /// When LoopGrid closes, the device returns to its normal mode.
     public func stop() {
         guard destination != 0 else { return }
         send([0x9F, 0x0C, 0x00])
-        trace("midi", "Launch Control XL 3 fuera del modo DAW")
+        trace("midi", "Launch Control XL 3 out of DAW mode")
     }
 
     public func send(_ bytes: [UInt8]) {
         guard destination != 0 else { return }
-        // MIDIPacketList de Swift tiene sitio fijo: un búfer de verdad para los SysEx de la pantalla.
+        // Swift's MIDIPacketList has a fixed size: a real buffer for the screen SysEx.
         let size = 1024
         let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
         defer { raw.deallocate() }
@@ -404,5 +405,42 @@ public final class LaunchControlPort: LaunchControlDevice {
         let packet = MIDIPacketListInit(list)
         _ = bytes.withUnsafeBufferPointer { MIDIPacketListAdd(list, size, packet, 0, bytes.count, $0.baseAddress!) }
         MIDISend(outPort, destination, list)
+    }
+}
+
+/// What comes from the device, bound for the main thread. If it's busy, values of the same fader or knob
+/// don't queue up: the last one wins. Buttons all get in, in order.
+public final class MidiInbox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [[UInt8]] = []
+
+    public init() {}
+
+    static func continuous(_ m: [UInt8]) -> Bool { m.count == 3 && m[0] == 0xBF && (5...36).contains(m[1]) }
+
+    /// `handle` is called on the main thread.
+    public func add(_ messages: [[UInt8]], handle: @escaping ([UInt8]) -> Void) {
+        guard !messages.isEmpty else { return }
+        lock.lock()
+        let first = waiting.isEmpty
+        for m in messages {
+            // Backwards up to a button: a value never overtakes it (Shift changes what a knob does).
+            if Self.continuous(m), let i = waiting.lastIndex(where: { !Self.continuous($0) || $0[1] == m[1] }), Self.continuous(waiting[i]) {
+                waiting[i] = m
+            } else {
+                waiting.append(m)
+            }
+        }
+        lock.unlock()
+        guard first else { return }
+        DispatchQueue.main.async { self.take().forEach(handle) }
+    }
+
+    func take() -> [[UInt8]] {
+        lock.lock()
+        defer { lock.unlock() }
+        let all = waiting
+        waiting = []
+        return all
     }
 }

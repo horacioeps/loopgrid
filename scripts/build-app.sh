@@ -1,32 +1,29 @@
 #!/usr/bin/env bash
-# Compila LoopGrid, pasa el selftest y empaqueta la app versionada.
+# Builds LoopGrid, runs the selftest and packages the versioned app.
 #
-#   build/LoopGrid_vN.zip            nunca se sobrescribe; número nuevo solo si el binario cambia
-#   ~/Downloads/LoopGrid_vN.zip      copia
-#   /Applications/LoopGrid.app       instalada encima de la anterior
+#   build/LoopGrid_vN.zip            never overwritten; new number only if the binary changes
+#   ~/Downloads/LoopGrid_vN.zip      copy
+#   /Applications/LoopGrid.app       installed over the previous one
 #
-# Si el selftest falla, no se empaqueta nada.
+# If the selftest fails, nothing is packaged.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
-OUT="$REPO/build"
-SCRATCH="$HOME/Library/Caches/loopgrid-build"   # fuera de iCloud
+OUT="$HERE/build"
+SCRATCH="$HOME/Library/Caches/loopgrid-build"   # outside iCloud
 STAGE="$HOME/Library/Caches/loopgrid-stage"
 
-# El exportador a Live vive en `mashup/` (lo usan también los scripts de canciones) y aquí va una copia:
-# así `loopgrid/` se compila solo en su propio repositorio.
+# The Live exporter lives in `mashup/` (the song scripts use it too); the app carries this copy.
+# The public repository only has the copy.
 ALS="$HERE/Resources/als"
-if [[ -f "$REPO/mashup/als.py" ]]; then
+if [[ -f "$HERE/mashup/als.py" ]]; then
   mkdir -p "$ALS/template"
-  cp "$REPO/mashup/als.py" "$REPO/mashup/loopgrid_to_als.py" "$ALS/"
-  cp "$REPO/mashup/template/mashup-template.xml" "$ALS/template/"
-else
-  OUT="$HERE/build"   # LoopGrid en su propio repositorio: todo queda dentro
+  cp "$HERE/mashup/als.py" "$HERE/mashup/loopgrid_to_als.py" "$ALS/"
+  cp "$HERE/mashup/template/mashup-template.xml" "$ALS/template/"
 fi
 
 cd "$HERE"
-# La fecha y hora de la versión nueva en la lista de cambios: la primera entrada, si aún no está empaquetada.
+# The new version's date and time in the changelog: the first entry, if not yet packaged.
 NOTES="$HERE/Sources/LoopGridRemote/ReleaseNotes.swift"
 TOP="$(sed -nE 's/^ *Entry\(id: "v([0-9]+)".*/\1/p' "$NOTES" | head -1)"
 NOW="$(date '+%d-%m-%Y %H:%M')"
@@ -38,25 +35,25 @@ BIN="$SCRATCH/release/LoopGrid"
 
 echo "→ selftest"
 if ! "$BIN" selftest > "$SCRATCH/selftest.txt" 2>&1; then
-  grep -E "FAIL|comprobaciones" "$SCRATCH/selftest.txt" || true
-  echo "selftest falla: no se empaqueta" >&2
+  grep -E "FAIL|checks" "$SCRATCH/selftest.txt" || true
+  echo "the selftest fails: not packaged" >&2
   exit 1
 fi
-grep -E "comprobaciones" "$SCRATCH/selftest.txt"
+grep -E "checks passed" "$SCRATCH/selftest.txt"
 
 mkdir -p "$OUT"
-# La versión cambia si cambia el binario o lo que viaja con él (icono, exportador a Live).
-HASH="$(cat "$BIN" "$HERE/Resources/AppIcon.icns" "$HERE/manual/MANUAL.md" "$ALS/als.py" "$ALS/loopgrid_to_als.py" \
+# The version changes if the binary or what travels with it (icon, Live exporter) changes.
+HASH="$(cat "$BIN" "$HERE/Resources/AppIcon.icns" "$HERE/manual/MANUAL.md" "$HERE/scripts/imitate_loops.py" "$ALS/als.py" "$ALS/loopgrid_to_als.py" \
         "$ALS/template/mashup-template.xml" | shasum -a 256 | cut -d' ' -f1)"
 LAST="$(ls "$OUT"/LoopGrid_v*.sha 2>/dev/null | sed -E 's/.*_v([0-9]+)\.sha/\1/' | sort -n | tail -1 || true)"
 if [[ -n "$LAST" && "$(cat "$OUT/LoopGrid_v$LAST.sha")" == "$HASH" ]]; then
-  echo "Sin cambios en el binario: sigue valiendo LoopGrid_v$LAST"
+  echo "No changes in the binary: still LoopGrid_v$LAST"
   VERSION="$LAST"
 else
   VERSION=$(( ${LAST:-0} + 1 ))
 fi
 
-# Cuándo se compiló (se ve en la app): lo mismo que dice la lista de cambios de esa versión.
+# When it was compiled (shown in the app): the same as the changelog says for that version.
 BUILT="$(sed -nE "s/.*Entry\(id: \"v$VERSION\".* date: \"([^\"]*)\".*/\1/p" "$NOTES" | head -1)"
 [[ -n "$BUILT" ]] || BUILT="$NOW"
 
@@ -78,18 +75,20 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSMicrophoneUsageDescription</key><string>Para las órdenes por voz. No se graba ni se guarda nada.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>Para entender las órdenes por voz. Se reconocen en este Mac, sin enviar nada fuera.</string>
+  <key>NSMicrophoneUsageDescription</key><string>For voice commands. Nothing is recorded or saved.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>To understand voice commands. They are recognized on this Mac; nothing is sent out.</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
 </dict></plist>
 PLIST
-# Icono (se genera con scripts/make-icon.swift; el .icns está versionado en Resources/).
+# Icon (generated with scripts/make-icon.swift; the .icns is versioned in Resources/).
 mkdir -p "$APP/Contents/Resources"
 cp "$HERE/Resources/AppIcon.icns" "$APP/Contents/Resources/"
-# El libro de la página MANUAL.
+# The book for the MANUAL page.
 cp "$HERE/manual/MANUAL.md" "$APP/Contents/Resources/"
+# “Clone this clip” (Python with numpy).
+cp "$HERE/scripts/imitate_loops.py" "$APP/Contents/Resources/"
 
-# El exportador a Live (Python sin dependencias) viaja dentro de la app.
+# The Live exporter (Python without dependencies) travels inside the app.
 cp -R "$ALS" "$APP/Contents/Resources/als"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1
 
@@ -100,13 +99,13 @@ if [[ ! -f "$ZIP" ]]; then
 fi
 cp "$ZIP" "$HOME/Downloads/"
 
-# Instalar encima de la anterior sin cerrarla: si está abierta sigue sonando con la
-# versión que cargó, y la nueva entra la próxima vez que se abra.
+# Install over the previous one without closing it: if open it keeps playing with the
+# version it loaded, and the new one comes in the next time it is opened.
 RUNNING=""
 pgrep -x LoopGrid >/dev/null && RUNNING=1
 rm -rf /Applications/LoopGrid.app
 ditto "$APP" /Applications/LoopGrid.app
-[[ -n "$RUNNING" ]] && echo "LoopGrid estaba abierta: la v$VERSION se usará al volver a abrirla"
+[[ -n "$RUNNING" ]] && echo "LoopGrid was open: v$VERSION loads when it is opened again"
 
 echo "LoopGrid v$VERSION → $ZIP"
-echo "copia: ~/Downloads/LoopGrid_v$VERSION.zip · instalada: /Applications/LoopGrid.app"
+echo "copy: ~/Downloads/LoopGrid_v$VERSION.zip · installed: /Applications/LoopGrid.app"

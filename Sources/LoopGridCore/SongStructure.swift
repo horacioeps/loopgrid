@@ -1,10 +1,10 @@
 import Foundation
 
-/// La estructura de una canción (intro, estrofa, estribillo…) y de qué parte sale cada loop. La mide
-/// `mashup/song_structure.py` y la deja en `estructura.json`, en la carpeta de los loops de la canción.
+/// The structure of a song (intro, verse, chorus…) and which part each loop comes from. It is measured by
+/// `mashup/song_structure.py`, which leaves it in `estructura.json`, in the song's loops folder.
 public struct SongStructure: Codable, Equatable, Sendable {
     public struct Section: Codable, Equatable, Sendable {
-        /// "intro", "estrofa", "estribillo", "puente", "final" o "parte".
+        /// "intro", "estrofa", "estribillo", "puente", "final" or "parte".
         public var name: String
         public var start: Double
         public var end: Double
@@ -13,27 +13,27 @@ public struct SongStructure: Codable, Equatable, Sendable {
     public var song: String
     public var duration: Double
     public var sections: [Section]
-    /// Nombre del fichero del loop → parte de la canción de la que sale.
+    /// Loop file name → part of the song it comes from.
     public var clips: [String: String]
 
     public static let fileName = "estructura.json"
-    /// En el orden en que se enseñan.
+    /// In the order they are shown.
     public static let order = ["intro", "estrofa", "estribillo", "puente", "parte", "final"]
 
-    /// Las partes que hay, sin repetir.
+    /// The parts present, without repeats.
     public var names: [String] { Self.order.filter { n in sections.contains { $0.name == n } } }
 
     private final class Box { let value: SongStructure?; init(_ v: SongStructure?) { value = v } }
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
 
-    /// La de la carpeta de ese fichero. Se lee una vez por carpeta (`forget` la olvida).
+    /// That of that file's folder. Read once per folder (`forget` forgets it).
     public static func of(path: String) -> SongStructure? {
         let dir = (path as NSString).deletingLastPathComponent
         if let b = cache.object(forKey: dir as NSString) { return b.value }
         let url = URL(fileURLWithPath: dir).appendingPathComponent(fileName)
         let v = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SongStructure.self, from: $0) }.map { s in
             var s = s
-            // Las tildes, siempre igual: el disco las da a veces descompuestas.
+            // Accents, always the same: the disk sometimes gives them decomposed.
             s.clips = Dictionary(s.clips.map { ($0.key.precomposedStringWithCanonicalMapping, $0.value) }) { a, _ in a }
             return s
         }
@@ -43,7 +43,7 @@ public struct SongStructure: Codable, Equatable, Sendable {
 
     public static func forget() { cache.removeAllObjects() }
 
-    /// La parte de la canción de la que sale ese loop.
+    /// The part of the song that loop comes from.
     public static func section(path: String) -> String? {
         let name = (path as NSString).lastPathComponent.precomposedStringWithCanonicalMapping
         guard let s = of(path: path) else { return nil }
@@ -52,7 +52,7 @@ public struct SongStructure: Codable, Equatable, Sendable {
 }
 
 extension SessionController {
-    /// Partes de canción que hay entre los clips listos de la parrilla, en orden.
+    /// Song parts present among the ready clips of the grid, in order.
     public var songSections: [String] {
         var found = Set<String>()
         for t in 0..<Self.tracks { for s in 0..<Self.scenes {
@@ -62,10 +62,10 @@ extension SessionController {
         return SongStructure.order.filter(found.contains)
     }
 
-    /// Lanza a la vez un clip de esa parte en cada pista que tenga; las que no tienen, callan. Si la
-    /// pista ya suena con uno de esa parte, pasa al siguiente: otra pulsación, otra combinación.
+    /// Launches a clip of that part at once on every track that has one; those without go silent. If the
+    /// track already plays one of that part, it moves to the next: another press, another combination.
     public func launchSection(_ name: String) {
-        // El filtro de parte no manda aquí: el botón ya dice cuál.
+        // The part filter does not apply here: the button already says which.
         var f = filter
         f.part = nil
         let pass = filterPass(f)
@@ -82,7 +82,7 @@ extension SessionController {
                 entries.append(.init(track: t, slot: -1, clip: nil))
             }
         }
-        trace("ui", "lanzar parte de la canción", ["section": name, "clips": entries.filter { $0.clip != nil }.count])
+        trace("ui", "launch part of the song", ["section": name, "clips": entries.filter { $0.clip != nil }.count])
         if !entries.isEmpty { mixer.send(.launchScene(SceneBatch(scene: -1, entries: entries))) }
     }
 }

@@ -1,12 +1,12 @@
 import Foundation
 
-/// Sonidos con notas para el teclado de la tableta: hechos aquí, sin ficheros. Se apagan solos, así que
-/// basta con tocarlos. Hay una toma por octava (en do) y las demás notas se sacan de la más cercana.
+/// Pitched sounds for the tablet keyboard: made here, without files. They die out by themselves, so
+/// just touching them is enough. One take per octave (on C); other notes come from the nearest one.
 public enum Tones {
-    public static let names = ["Piano eléctrico", "Marimba", "Campana", "Guitarra", "Bajo"]
+    public static let names = ["Electric piano", "Marimba", "Bell", "Guitar", "Bass"]
     static let lowest = 24, octaves = 7
 
-    /// Qué toma y cuántos semitonos para una nota MIDI.
+    /// Which take and how many semitones for a MIDI note.
     static func pick(_ tone: Int, midi: Int) -> (index: Int, semis: Int) {
         let o = max(0, min(octaves - 1, (midi - lowest + 6) / 12))
         return (tone * octaves + o, midi - (lowest + 12 * o))
@@ -16,7 +16,7 @@ public enum Tones {
         var all: [StereoBuffer?] = []
         for t in names.indices { for o in 0..<octaves { all.append(render(t, midi: lowest + 12 * o, sr)) } }
         let n = all.count
-        return DrumKitBuffer(name: "Teclado", buffers: all, names: Array(repeating: "", count: n), chokes: Array(repeating: 0, count: n),
+        return DrumKitBuffer(name: "Keyboard", buffers: all, names: Array(repeating: "", count: n), chokes: Array(repeating: 0, count: n),
                              semis: Array(repeating: 0, count: n), gains: Array(repeating: 1, count: n), pitched: false)
     }
 
@@ -25,11 +25,11 @@ public enum Tones {
         let seconds = [2.6, 1.0, 2.6, 2.2, 1.8][tone] * (1 - 0.45 * high)
         let n = Int(seconds * sr), w = 2 * Double.pi * f / sr
         var x = [Float](repeating: 0, count: n)
-        /// Un parcial solo si cabe por debajo de lo que se oye (y aún tras subirlo media octava).
+        /// A partial only if it fits below what can be heard (even after raising it half an octave).
         func fits(_ ratio: Double) -> Double { f * ratio < sr * 0.3 ? 1 : 0 }
         if tone == 3 {
-            // Cuerda pulsada: un ruido que da vueltas, cada vez más redondo. La vuelta son P muestras y la
-            // media de dos vecinas añade otra media: entre las dos, un periodo exacto.
+            // Plucked string: a noise that goes round, rounder each time. One round is P samples and the
+            // mean of two neighbors adds another half: between the two, an exact period.
             let period = sr / f - 0.5, whole = Int(period), part = period - Double(whole)
             let keep = pow(0.001, 1 / (f * seconds))
             var y = [Double](repeating: 0, count: n), seed = UInt64(midi) &* 0x9E37_79B9_7F4A_7C15, soft = 0.0
@@ -43,7 +43,7 @@ public enum Tones {
                     y[i] = keep * 0.5 * (y[j] * (1 - part) + y[j - 1] + y[j - 2] * part)
                 }
             }
-            // Sin el escalón de continua que deja el ruido.
+            // Without the DC step the noise leaves.
             var dc = 0.0
             for i in 0..<n { dc += (y[i] - dc) * 0.002; x[i] = Float(y[i] - dc) }
         } else {
@@ -51,7 +51,7 @@ public enum Tones {
                 let t = Double(i) / sr, p = w * Double(i)
                 let v: Double
                 switch tone {
-                case 0: // modulación de fase: cuerpo y un golpe de lengüeta
+                case 0: // phase modulation: body and a reed hit
                     v = sin(p + 1.1 * (1 - 0.7 * high) * exp(-t * 3) * sin(p)) * exp(-t * (1.6 + 2 * high)) + 0.12 * fits(14) * sin(14 * p) * exp(-t * 22)
                 case 1:
                     v = sin(p) * exp(-t * (5 + 5 * high)) + 0.35 * fits(3.93) * sin(3.93 * p) * exp(-t * 16) + 0.12 * fits(9.2) * sin(9.2 * p) * exp(-t * 40)
@@ -63,7 +63,7 @@ public enum Tones {
                 x[i] = Float(v)
             }
         }
-        // Principio y final sin clic, y todos con el mismo tope.
+        // Click-free start and end, and all with the same ceiling.
         let up = Int(0.002 * sr), down = min(n / 3, Int(0.15 * sr)), top = max(1e-6, x.map(abs).max() ?? 1)
         for i in 0..<n {
             var g: Float = 0.6 / top
@@ -76,7 +76,7 @@ public enum Tones {
 }
 
 extension DrumController {
-    /// Prepara los sonidos del teclado (una vez, fuera del hilo principal).
+    /// Prepares the keyboard sounds (once, off the main thread).
     public func openTones() {
         guard !tonesAsked else { return }
         tonesAsked = true

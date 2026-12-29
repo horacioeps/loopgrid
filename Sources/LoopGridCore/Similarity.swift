@@ -1,8 +1,8 @@
 import Foundation
 
-/// Distancia entre dos samples, pensada para LoopGrid: como todo se estira y se transpone al
-/// tempo y la tonalidad de la sesión, el tempo a la mitad o al doble no cuenta, y la
-/// tonalidad pesa poco si es la misma escala (relativa) o una vecina (quinta o cuarta).
+/// Distance between two samples, designed for LoopGrid: since everything is stretched and transposed to the
+/// session tempo and key, half or double tempo does not count, and the
+/// key weighs little if it is the same scale (relative) or a neighbor (fifth or fourth).
 public enum Similarity {
     public struct Weights: Sendable {
         public var timbre = 1.0
@@ -21,7 +21,7 @@ public enum Similarity {
 
     public static var weights = Weights()
 
-    /// Cada término vale ~1 cuando la diferencia ya se nota.
+    /// Each term is worth ~1 when the difference is already noticeable.
     public struct Terms: Sendable {
         public var timbre = 0.0, brightness = 0.0, bass = 0.0, density = 0.0, level = 0.0, tonalness = 0.0, flatness = 0.0
         public var tempo = 0.0, key = 0.0, role = 0.0, length = 0.0
@@ -34,17 +34,17 @@ public enum Similarity {
         }
     }
 
-    // MARK: - Tonalidad y tempo
+    // MARK: - Key and tempo
 
     public enum KeyRelation: Equatable, Sendable {
-        /// Uno de los dos no tiene tonalidad fiable (batería, ruido): da igual.
+        /// One of the two has no reliable key (drums, noise): it does not matter.
         case atonal
         case same
-        /// La misma escala: C y Am.
+        /// The same scale: C and Am.
         case relative
-        /// Vecinas en el círculo de quintas (también la cuarta), o la relativa de una vecina.
+        /// Neighbors on the circle of fifths (the fourth too), or the relative of a neighbor.
         case fifth
-        /// Otra: LoopGrid la transpone esos semitonos.
+        /// Other: LoopGrid transposes it by those semitones.
         case other(Int)
 
         public var penalty: Double {
@@ -61,7 +61,7 @@ public enum Similarity {
     public static func keyRelation(_ a: MusicalKey?, _ b: MusicalKey?) -> KeyRelation {
         guard let a, let b else { return .atonal }
         if a == b { return .same }
-        // Tónica mayor equivalente: Am → C.
+        // Equivalent major tonic: Am → C.
         let ma = a.mode == .minor ? (a.tonic + 3) % 12 : a.tonic
         let mb = b.mode == .minor ? (b.tonic + 3) % 12 : b.tonic
         if ma == mb { return .relative }
@@ -75,14 +75,14 @@ public enum Similarity {
         return keyRelation(a.musicalKey, b.musicalKey)
     }
 
-    /// `factor` 1, 2 o 0,5 (doble o mitad) y lo que queda por estirar después (`stretch`, 1 = nada).
+    /// `factor` 1, 2 or 0.5 (double or half) and what remains to stretch afterwards (`stretch`, 1 = none).
     public struct TempoRelation: Sendable {
         public var factor: Double
         public var stretch: Double
         public var cost: Double { abs(log2(stretch)) / log2(1.15) }
     }
 
-    /// Cómo cuadra el tempo `b` con el `a`.
+    /// How tempo `b` fits with `a`.
     public static func tempoRelation(_ a: Double, _ b: Double) -> TempoRelation {
         var best = TempoRelation(factor: 1, stretch: b / a)
         for k in [2.0, 0.5] {
@@ -92,7 +92,7 @@ public enum Similarity {
         return best
     }
 
-    // MARK: - Distancia
+    // MARK: - Distance
 
     static func logRatio(_ a: Double, _ b: Double, floor: Double) -> Double { abs(log2((a + floor) / (b + floor))) }
 
@@ -134,45 +134,45 @@ public enum Similarity {
         terms(a, b).total(weights, audioOnly: audioOnly)
     }
 
-    // MARK: - Por qué se parecen
+    // MARK: - Why they are similar
 
-    static func num(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func num(_ v: Double) -> String { String(format: "%.1f", v) }
 
-    /// Frases cortas: primero lo que más se parece, luego lo que cambia.
+    /// Short phrases: first what is most alike, then what differs.
     public static func reasons(_ q: SampleFeatures, _ m: SampleFeatures) -> [String] {
         let t = terms(q, m)
         var same: [String] = []
         var diff: [String] = []
-        if q.role == m.role, q.role != .otro { same.append("también \(m.role.title.lowercased())") }
-        if t.timbre < 0.35 { same.append("timbre casi igual") } else if t.timbre < 0.7 { same.append("timbre parecido") }
+        if q.role == m.role, q.role != .otro { same.append("also \(m.role.title.lowercased())") }
+        if t.timbre < 0.35 { same.append("almost the same timbre") } else if t.timbre < 0.7 { same.append("similar timbre") }
         switch keyRelation(q, m) {
-        case .same: same.append("misma tonalidad (\(m.key ?? "?"))")
-        case .relative: same.append("tonalidad relativa (\(q.key ?? "?") ↔ \(m.key ?? "?"))")
-        case .fifth: same.append("tonalidad vecina (\(q.key ?? "?") → \(m.key ?? "?"))")
-        case .other(let st): diff.append("se transpone \(st > 0 ? "+" : "")\(st) st (\(m.key ?? "?"))")
+        case .same: same.append("same key (\(m.key ?? "?"))")
+        case .relative: same.append("relative key (\(q.key ?? "?") ↔ \(m.key ?? "?"))")
+        case .fifth: same.append("neighboring key (\(q.key ?? "?") → \(m.key ?? "?"))")
+        case .other(let st): diff.append("transposed \(st > 0 ? "+" : "")\(st) st (\(m.key ?? "?"))")
         case .atonal: break
         }
         if let a = q.bpm, let b = m.bpm {
             let r = tempoRelation(a, b)
             let pct = (r.stretch - 1) * 100
             if r.factor != 1 {
-                same.append("tempo \(r.factor > 1 ? "a la mitad" : "al doble") (\(Int(b.rounded())) ↔ \(Int(a.rounded())))")
+                same.append("tempo \(r.factor > 1 ? "at half time" : "at double time") (\(Int(b.rounded())) ↔ \(Int(a.rounded())))")
             } else if abs(pct) < 3 {
-                same.append("mismo tempo")
+                same.append("same tempo")
             } else {
-                diff.append("se estira \(pct > 0 ? "+" : "")\(Int(pct.rounded())) %")
+                diff.append("stretched \(pct > 0 ? "+" : "")\(Int(pct.rounded()))%")
             }
         }
         if let a = q.density, let b = m.density {
-            if t.density < 0.25 { same.append("densidad parecida (\(num(b)) ataques por tiempo)") }
-            else { diff.append("\(b > a ? "más" : "menos") densa (\(num(b)) frente a \(num(a)))") }
+            if t.density < 0.25 { same.append("similar density (\(num(b)) hits per beat)") }
+            else { diff.append("\(b > a ? "more" : "less") dense (\(num(b)) vs. \(num(a)))") }
         }
-        if t.brightness > 0.8 { diff.append(m.centroid > q.centroid ? "más brillante" : "más oscura") }
-        if t.bass > 0.8 { diff.append(m.bass > q.bass ? "con más graves" : "con menos graves") }
+        if t.brightness > 0.8 { diff.append(m.centroid > q.centroid ? "brighter" : "darker") }
+        if t.bass > 0.8 { diff.append(m.bass > q.bass ? "bassier" : "less bassy") }
         return same + diff
     }
 
-    // MARK: - Vecinos
+    // MARK: - Neighbors
 
     public struct Match: Sendable {
         public var entry: SampleFeatures
@@ -180,7 +180,7 @@ public enum Similarity {
         public var reasons: [String]
     }
 
-    /// Los `count` más cercanos a `query` entre `entries` que pasan el filtro.
+    /// The `count` closest to `query` among `entries` that pass the filter.
     public static func nearest(to query: SampleFeatures, in entries: [SampleFeatures], count: Int, audioOnly: Bool = false,
                                where keep: (SampleFeatures) -> Bool = { _ in true }) -> [Match] {
         var scored: [(Double, Int)] = []

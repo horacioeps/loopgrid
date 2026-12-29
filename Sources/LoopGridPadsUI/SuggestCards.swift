@@ -1,17 +1,17 @@
 import LoopGridRemote
 import SwiftUI
 
-/// «¿Y ahora?»: las tarjetas con los caminos para seguir y el botón para pedir otras. La misma
-/// vista en el Mac (tira bajo el mezclador), el iPad y el iPhone (ventana flotante). Habla solo
-/// el protocolo: un toque manda `RemoteSuggestions.apply(id)`.
+/// “What next?”: the cards with the ways to carry on and the button to ask for others. The same
+/// view on the Mac (strip under the mixer), the iPad and the iPhone (floating window). It speaks only
+/// the protocol: one tap sends `RemoteSuggestions.apply(id)`.
 public struct SuggestCards: View {
     let suggestions: RemoteSuggestions
     let horizontal: Bool
     let font: CGFloat
     let send: (RemoteCommand) -> Void
-    /// En el Mac: la tecla de cada tarjeta (0, 1, 2…) y la de «otros caminos» (-1), en una esquina.
+    /// On the Mac: the key of each card (0, 1, 2…) and of “other paths” (-1), in a corner.
     let badge: ((Int) -> AnyView)?
-    /// Tarjeta recién tocada: se marca un momento para que se vea que ha hecho algo.
+    /// Card just tapped: marked for a moment to show it has done something.
     @State private var tapped: Int?
 
     public init(suggestions: RemoteSuggestions, horizontal: Bool, font: CGFloat = 13,
@@ -27,7 +27,7 @@ public struct SuggestCards: View {
         let layout = horizontal ? AnyLayout(HStackLayout(alignment: .top, spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
         layout {
             if suggestions.cards.isEmpty {
-                Text("Nada que sugerir todavía: carga clips o arranca algo.")
+                Text("Nothing to suggest yet: load clips or start something.")
                     .font(.lg(size: font)).foregroundColor(PadsColor.secondary)
                     .frame(maxWidth: .infinity, minHeight: font * 4)
             }
@@ -41,12 +41,12 @@ public struct SuggestCards: View {
                 }
                 .buttonStyle(.plain)
                 .overlay(alignment: .topTrailing) { badge?(index).padding(5) }
-                .lgHelp("Una idea para seguir. Clic: hacerla.")
+                .lgHelp("An idea for what to do next. Click: do it.")
             }
             Button { send(RemoteSuggestions.more) } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.clockwise").font(.lgIcon(size: font + 3, weight: .semibold))
-                    Text("¿Y ahora?").font(.lg(size: font, weight: .semibold))
+                    Text("What next?").font(.lg(size: font, weight: .semibold))
                 }
                 .padding(.horizontal, 10)
                 .frame(minWidth: font * 7, maxWidth: horizontal ? font * 7 : .infinity, minHeight: font * 4, maxHeight: .infinity)
@@ -55,7 +55,7 @@ public struct SuggestCards: View {
             }
             .buttonStyle(.plain)
             .overlay(alignment: .topTrailing) { badge?(-1).padding(5) }
-            .lgHelp("Busca otras ideas.")
+            .lgHelp("Looks for other ideas.")
         }
         .foregroundColor(PadsColor.text)
         .fixedSize(horizontal: false, vertical: horizontal)
@@ -71,8 +71,8 @@ public struct SuggestCards: View {
                 .foregroundColor(Color.lg(light: Color(hue: hue, saturation: 0.7, brightness: 0.5), dark: Color(hue: hue, saturation: 0.55, brightness: 0.95)))
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.title).font(.lg(size: font, weight: .semibold)).lineLimit(2)
-                // El porqué entero a la vista: qué falta o sobra y, debajo, energía, densidad,
-                // tonalidad, tiempo sin cambiar, parecido y estrellas. En vertical, sin cortar.
+                // The whole reason in view: what is missing or surplus and, underneath, energy, density,
+                // key, time without change, similarity and stars. Vertically, without truncating.
                 Text(card.reason).font(.lg(size: font - 1)).foregroundColor(PadsColor.text.opacity(0.85))
                     .lineLimit(horizontal ? 2 : nil).fixedSize(horizontal: false, vertical: !horizontal)
                 if let detail = card.detail, !detail.isEmpty {

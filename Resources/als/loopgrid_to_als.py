@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Sesión de LoopGrid → Live Set (.als) con la vista Session montada igual.
+"""LoopGrid session → Live Set (.als) with the Session view laid out the same.
 
     python3 loopgrid_to_als.py export.json "~/Music/LoopGrid/Ableton/Mi sesión"
 
-`export.json` lo escribe LoopGrid (botón "Exportar a Ableton Live" o
-`LoopGrid export-als`): pistas, escenas y, por clip, el sample ORIGINAL con lo que
-LoopGrid midió de él (tempo, longitud en tiempos, transposición).
+`export.json` is written by LoopGrid ("Export to Ableton Live" button or
+`LoopGrid export-als`): tracks, scenes and, per clip, the ORIGINAL sample with what
+LoopGrid measured from it (tempo, length in beats, transposition).
 
-Va el audio original, no el que LoopGrid ha estirado: el ajuste lo hace Live con sus
-marcadores de warp y su Transpose, así que en Live se puede seguir cambiando todo y
-con su motor de estirado. Solo usa la biblioteca estándar: corre con el python3 del
-sistema, sin entornos.
+The original audio goes in, not what LoopGrid stretched: Live does the fitting with its
+warp markers and its Transpose, so in Live you can keep changing everything, and
+with its stretching engine. Uses only the standard library: runs with the system's
+python3, no environments.
 
-Cada exportación es una versión nueva (`Nombre_v1.als`, `_v2`...) dentro de la misma
-carpeta de proyecto; nunca se sobrescribe una anterior. Los samples se copian a
-`Samples/Imported/` del proyecto, así el set no depende de dónde estaban.
+Each export is a new version (`Nombre_v1.als`, `_v2`...) inside the same
+project folder; a previous one is never overwritten. The samples are copied to
+the project's `Samples/Imported/`, so the set doesn't depend on where they were.
 """
 
 import json
@@ -30,16 +30,16 @@ from als import AlsBuilder, _set, _num, db_to_fader  # noqa: E402
 # Live: 0 Beats, 1 Tones, 2 Texture, 3 Re-Pitch, 4 Complex, 6 Complex Pro.
 WARP_BEATS = 0
 WARP_COMPLEX = 4
-# Escala del set (Live 12): Root es la nota (Do = 0) y Name el índice de escala.
-# Comprobado en sets reales: "C Minor Splice piao" guarda Root=0, Name=1.
+# Set scale (Live 12): Root is the note (C = 0) and Name the scale index.
+# Checked in real sets: "C Minor Splice piao" stores Root=0, Name=1.
 SCALE_MAJOR, SCALE_MINOR = 0, 1
 
-# Una columna de la paleta de Live por pista (ver als.PALETTE_COLS).
+# One column of Live's palette per track (see als.PALETTE_COLS).
 TRACK_COLUMNS = [0, 2, 4, 5, 7, 9, 11, 12]
 
 
 class LoopGridAls(AlsBuilder):
-    """AlsBuilder con samples en cualquier formato, warp de verdad y Transpose por clip."""
+    """AlsBuilder with samples in any format, real warp and Transpose per clip."""
 
     def _fill_clip(self, clip, name, wav, start_beats, length_beats, warp, loop=False, loop_beats=None):
         spec = self._current
@@ -73,8 +73,8 @@ class LoopGridAls(AlsBuilder):
         _set(clip, "SampleRef/DefaultDuration", int(spec["fileFrames"]))
         _set(clip, "SampleRef/DefaultSampleRate", int(spec["fileRate"]))
 
-        # Siempre con warp: es lo que hace que el clip siga el tempo del set. A los golpes
-        # sueltos se les pone su duración real en tiempos, así suenan a su velocidad.
+        # Always with warp: it's what makes the clip follow the set's tempo. One-shot
+        # hits are given their real length in beats, so they play at their own speed.
         _set(clip, "IsWarped", "true")
         _set(clip, "WarpMode", WARP_BEATS if spec.get("percussive") else WARP_COMPLEX)
         _set(clip, "MarkersGenerated", "false")
@@ -84,9 +84,9 @@ class LoopGridAls(AlsBuilder):
         _set(clip, "PitchCoarse", coarse)
         _set(clip, "PitchFine", float(round(cents - 100 * coarse, 3)))
 
-        # Dos marcadores: el principio y el final del tramo que LoopGrid usa (un loop con
-        # cola se recorta a tiempos enteros). Live interpola en medio: así el original
-        # suena exactamente a su tempo medido, estirado al del set.
+        # Two markers: the start and end of the section LoopGrid uses (a loop with a
+        # tail is trimmed to whole beats). Live interpolates in between: so the original
+        # plays exactly at its measured tempo, stretched to the set's.
         markers = clip.find("WarpMarkers")
         for m in list(markers):
             markers.remove(m)
@@ -95,7 +95,7 @@ class LoopGridAls(AlsBuilder):
                                               "BeatTime": f"{beats:.9f}"})
 
     def add_session_track(self, name, clips_by_scene, column, volume_db, muted):
-        """Una pista solo de Session: el Arrangement queda vacío."""
+        """A Session-only track: the Arrangement stays empty."""
         session = {}
         for scene, spec in clips_by_scene.items():
             session[scene] = {"wav": spec["projectPath"], "length_beats": float(spec["beats"]),
@@ -105,7 +105,7 @@ class LoopGridAls(AlsBuilder):
         return track
 
     def _fill_slots(self, track, proto_clip, session, name, warp):
-        """Como el de AlsBuilder, pero cada clip lleva su ficha de LoopGrid (`_spec`)."""
+        """Like AlsBuilder's, but each clip carries its LoopGrid record (`_spec`)."""
         from copy import deepcopy
         from als import SLOT_LISTS
         for path in SLOT_LISTS:
@@ -151,7 +151,7 @@ def main():
     samples = project / "Samples" / "Imported"
     samples.mkdir(parents=True, exist_ok=True)
 
-    # Copia de cada sample original una sola vez (mismo fichero, misma copia).
+    # Copy of each original sample only once (same file, same copy).
     copied = {}
     for c in spec["clips"]:
         src = Path(c["path"])

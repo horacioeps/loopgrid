@@ -1,8 +1,8 @@
 import LoopGridRemote
 import SwiftUI
 
-/// Dónde va el crossfader en directo (0 = A … 1 = B), leído de los medidores: el iPad lo saca de
-/// `RemoteMeters.morph` y el Mac del motor. Sin él, la vista usa la foto del estado (`RemoteTravel.fader`).
+/// Where the crossfader is live (0 = A … 1 = B), read from the meters: the iPad gets it from
+/// `RemoteMeters.morph` and the Mac from the engine. Without it, the view uses the state snapshot (`RemoteTravel.fader`).
 private struct MorphLiveKey: EnvironmentKey { static let defaultValue: (() -> Double?)? = nil }
 public extension EnvironmentValues {
     var lgMorphLive: (() -> Double?)? {
@@ -11,16 +11,16 @@ public extension EnvironmentValues {
     }
 }
 
-/// MORPHING: el crossfader, como el de una mesa de DJ. Va de A (izquierda) a B (derecha) pasando por
-/// los pasos del camino (las marcas). Solo, avanza al compás; con el dedo, el fundido cruzado sigue
-/// al dedo al momento. Al soltarlo en A se queda A; en cualquier otro sitio sigue solo hasta B.
+/// MORPHING: the crossfader, like on a DJ mixer. It goes from A (left) to B (right) through
+/// the steps of the path (the marks). Alone, it advances with the bars; with a finger, the crossfade follows
+/// the finger instantly. Released at A it stays at A; anywhere else it carries on by itself to B.
 struct MorphFader: View {
     let travel: RemoteTravel
     let all: RemoteLandscapes
     let font: CGFloat
     let send: (RemoteCommand) -> Void
     @Environment(\.lgMorphLive) private var live
-    /// Con el dedo encima: su posición (y un momento después de soltar, hasta que llega la del motor).
+    /// With the finger on it: its position (and a moment after release, until the engine's arrives).
     @State private var drag: Double?
     @State private var releasedAt: Date?
     @State private var lastSent = -1.0
@@ -28,7 +28,7 @@ struct MorphFader: View {
     private var steps: [RemoteTravel.Step] { travel.steps }
 
     private func name(_ s: RemoteTravel.Step?) -> String {
-        s?.scape.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "ahora"
+        s?.scape.flatMap { all.scape($0) }.map { "#\($0.number)" } ?? "now"
     }
 
     var body: some View {
@@ -38,30 +38,30 @@ struct MorphFader: View {
                 HStack(spacing: 10) {
                     Label("MORPHING", systemImage: "slider.horizontal.below.rectangle")
                         .font(.system(size: font, weight: .bold))
-                        .lgHelp("Morphing: lo que suena se va convirtiendo en el paisaje que has elegido.")
+                        .lgHelp("Morphing: what is playing gradually turns into the landscape you have chosen.")
                     Text(status(pos)).font(.system(size: font - 1).monospacedDigit()).foregroundColor(PadsColor.secondary)
                         .lineLimit(1)
-                        .lgHelp("Por qué paso va, y si se mueve solo o lo llevas tú.")
+                        .lgHelp("Which step it is on, and whether it moves by itself or you move it.")
                     Spacer(minLength: 0)
                     barsPicker
                     Button { send(RemoteTravel.stop) } label: {
-                        Label("Parar", systemImage: "stop.fill").font(.system(size: font - 1, weight: .semibold))
+                        Label("Stop", systemImage: "stop.fill").font(.system(size: font - 1, weight: .semibold))
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(Color.lgShade(0.25)).clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
                     .lgKey("morph.stop", .bottom, below: true)
-                    .lgHelp("Se queda lo que más suena ahora")
+                    .lgHelp("Keeps whatever is playing loudest now")
                 }
                 HStack(spacing: 10) {
                     end("A", name(steps.first), on: pos < 0.5)
                         .lgKey("morph.left", .bottom, suffix: "◀", below: true)
-                        .lgHelp("A: el paisaje del que sales.")
+                        .lgHelp("A: the landscape you are leaving.")
                     track(pos)
-                        .lgHelp("Arrastra para mezclar a mano: a la izquierda suena A; a la derecha, B. Al soltar sigue solo hasta B. Los puntos son los pasos.")
+                        .lgHelp("Drag to mix by hand: on the left A plays; on the right, B. When you let go it carries on to B by itself. The dots are the steps.")
                     end("B", name(steps.last), on: pos >= 0.5)
                         .lgKey("morph.right", .bottom, suffix: "▶", below: true)
-                        .lgHelp("B: el paisaje al que vas.")
+                        .lgHelp("B: the landscape you are going to.")
                 }
             }
         }
@@ -72,7 +72,7 @@ struct MorphFader: View {
 
     private func position(_ now: Date) -> Double {
         if let d = drag {
-            // Recién soltado: la del dedo hasta que la del motor la alcanza (o pasa medio segundo).
+            // Just released: the finger's until the engine's catches up (or half a second passes).
             if let r = releasedAt {
                 let engine = live?() ?? travel.fader
                 if now.timeIntervalSince(r) > 0.5 || engine.map({ abs($0 - d) < 0.03 }) == true {
@@ -87,8 +87,8 @@ struct MorphFader: View {
     private func status(_ pos: Double) -> String {
         let n = max(2, steps.count)
         let k = min(n - 1, Int((pos * Double(n - 1)).rounded()))
-        let who = drag != nil || travel.hand == true ? "a mano" : "solo, al compás"
-        return "paso \(k + 1) de \(n) · \(who)"
+        let who = drag != nil || travel.hand == true ? "by hand" : "by itself, on the beat"
+        return "step \(k + 1) of \(n) · \(who)"
     }
 
     private func end(_ side: String, _ label: String, on: Bool) -> some View {
@@ -103,7 +103,7 @@ struct MorphFader: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 
-    /// La guía con una marca por paso, la parte recorrida en verde y el mando.
+    /// The rail with a mark per step, the part travelled in green and the knob.
     private func track(_ pos: Double) -> some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
@@ -172,12 +172,12 @@ struct MorphFader: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("comp./paso").font(.system(size: font - 3)).foregroundColor(PadsColor.secondary).padding(.trailing, 4)
+            Text("bars/step").font(.system(size: font - 3)).foregroundColor(PadsColor.secondary).padding(.trailing, 4)
         }
         .padding(2)
         .background(Color.lgShade(0.2))
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .lgKey("morph.bars", .bottom, below: true)
-        .lgHelp("Compases por paso del próximo morphing")
+        .lgHelp("Bars per step of the next morphing")
     }
 }

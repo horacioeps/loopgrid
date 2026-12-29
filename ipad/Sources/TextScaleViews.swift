@@ -1,13 +1,13 @@
 import LoopGridPadsUI
 import SwiftUI
 
-// TAMAÑO DE LA LETRA de toda la app (`LGTextScale`, en `TextScale.swift` de LoopGridPadsUI).
-// «Aa» en la barra de arriba (iPad), «Tamaño de letra» en el menú de la sesión (iPad e iPhone) y
-// A− / A+ en la Ayuda: los tres cambian la misma escala, del 80 % al 200 %, y se recuerda.
-// Pruebas: `-showtextsize` abre el panel al arrancar.
+// TEXT SIZE for the whole app (`LGTextScale`, in `TextScale.swift` of LoopGridPadsUI).
+// "Aa" in the top bar (iPad), "Text size" in the session menu (iPad and iPhone) and
+// A− / A+ in Help: all three change the same scale, 80% to 200%, and it is remembered.
+// Tests: `-showtextsize` opens the panel at startup.
 
-/// A− · 120 % · A+. `fixed`: con letra de tamaño fijo (barras de herramientas del sistema), para
-/// que los botones no crezcan al pulsarlos.
+/// A− · 120% · A+. `fixed`: with fixed-size text (system toolbars), so
+/// that the buttons don't grow when pressed.
 struct TextScaleControls: View {
     var fixed = false
     private let text = LGTextScale.shared
@@ -18,7 +18,7 @@ struct TextScaleControls: View {
                 Text("A−").font(font(15, .semibold)).frame(minWidth: 36, minHeight: 32)
             }
             .disabled(text.user <= LGTextScale.range.lowerBound)
-            .accessibilityLabel("Letra más pequeña")
+            .accessibilityLabel("Smaller text")
             Text(text.percentText)
                 .font(font(13).monospacedDigit())
                 .foregroundColor(PadColor.secondary)
@@ -27,7 +27,7 @@ struct TextScaleControls: View {
                 Text("A+").font(font(19, .semibold)).frame(minWidth: 36, minHeight: 32)
             }
             .disabled(text.user >= LGTextScale.range.upperBound)
-            .accessibilityLabel("Letra más grande")
+            .accessibilityLabel("Larger text")
         }
     }
 
@@ -36,13 +36,13 @@ struct TextScaleControls: View {
     }
 }
 
-/// El panel: A− / A+, una barra para ir de golpe, «100 %» y una muestra.
+/// The panel: A− / A+, a slider to jump straight there, "100%" and a sample.
 struct TextScalePanel: View {
     private let text = LGTextScale.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Tamaño de letra").font(.system(size: 17, weight: .semibold))
+            Text("Text size").font(.system(size: 17, weight: .semibold))
             HStack(spacing: 10) {
                 TextScaleControls(fixed: true)
                 Spacer(minLength: 8)
@@ -52,23 +52,23 @@ struct TextScalePanel: View {
             }
             Slider(value: Binding(get: { text.user }, set: { text.set($0) }),
                    in: LGTextScale.range, step: LGTextScale.step) {
-                Text("Tamaño de letra")
+                Text("Text size")
             } minimumValueLabel: {
                 Text("A").font(.system(size: 12))
             } maximumValueLabel: {
                 Text("A").font(.system(size: 22))
             }
-            // La muestra va a la escala elegida: así se ve lo que cambia antes de cerrar.
+            // The sample is at the chosen scale: so you see what changes before closing.
             VStack(alignment: .leading, spacing: 2) {
-                Text("Kick 808 · Bajo sucio").font(.lg(size: 13, weight: .semibold))
-                Text("4 compases · 124 BPM").font(.lg(size: 10)).foregroundColor(PadColor.secondary)
+                Text("Kick 808 · Dirty bass").font(.lg(size: 13, weight: .semibold))
+                Text("4 bars · 124 BPM").font(.lg(size: 10)).foregroundColor(PadColor.secondary)
             }
             .lineLimit(1)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(PadColor.panel)
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            Text("Cambia toda la letra de la app: clips, mezclador, barra, PAISAJES, PADS, ayuda… Donde no cabe, encoge o se corta con «…».")
+            Text("Changes all the text in the app: clips, mixer, bar, LANDSCAPES, PADS, help… Where it does not fit, it shrinks or is cut off with “…”.")
                 .font(.system(size: 12))
                 .foregroundColor(PadColor.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -80,7 +80,7 @@ struct TextScalePanel: View {
     }
 }
 
-/// «Aa» junto a «?» y ⓘ en la barra de arriba del iPad.
+/// "Aa" next to "?" and ⓘ in the iPad's top bar.
 struct TextScaleButton: View {
     var width: CGFloat = 30
     @State private var show = ProcessInfo.processInfo.arguments.contains("-showtextsize")
@@ -92,12 +92,12 @@ struct TextScaleButton: View {
                 .foregroundColor(PadColor.secondary)
                 .frame(width: width, height: 40)
         }
-        .accessibilityLabel("Tamaño de letra")
+        .accessibilityLabel("Text size")
         .modifier(TextScalePopover(show: $show))
     }
 }
 
-/// El panel en un globo, también en el iPhone (sin ocupar la pantalla entera).
+/// The panel in a popover, on the iPhone too (without taking the whole screen).
 struct TextScalePopover: ViewModifier {
     @Binding var show: Bool
 
@@ -108,11 +108,11 @@ struct TextScalePopover: ViewModifier {
     }
 }
 
-/// Para el AutoTest: ancho de un texto con letra `.lg` dibujado de verdad (crece con la escala).
+/// For the AutoTest: width of a text with `.lg` font as actually drawn (grows with scale).
 @MainActor
 enum TextScaleProbe {
     static func width() -> CGFloat {
-        let r = ImageRenderer(content: Text("Kick 808 · Bajo").font(.lg(size: 20)).fixedSize())
+        let r = ImageRenderer(content: Text("Kick 808 · Bass").font(.lg(size: 20)).fixedSize())
         r.scale = 1
         return r.uiImage?.size.width ?? 0
     }

@@ -1,24 +1,24 @@
 #if os(macOS)
 import Foundation
 
-/// Conexión con el iPad por el cable USB, a través de `usbmuxd` (el servicio que usa
-/// Xcode para hablar con los aparatos). Más rápido y, sobre todo, sin los picos de la wifi:
-/// medido por wifi, entre 4 y 375 ms de ida y vuelta.
+/// Connection with the iPad over the USB cable, through `usbmuxd` (the service that Xcode
+/// uses to talk to devices). Faster and, above all, without the Wi-Fi spikes:
+/// measured over Wi-Fi, between 4 and 375 ms round trip.
 ///
-/// Protocolo de usbmuxd: socket Unix en /var/run/usbmuxd, cada mensaje con una cabecera de
-/// 16 bytes (longitud total, versión 1, tipo 8 = plist, etiqueta) y un plist XML. "Listen"
-/// avisa de los aparatos que se enchufan; "Connect" convierte el socket en un canal TCP
-/// hasta un puerto del aparato.
+/// usbmuxd protocol: Unix socket at /var/run/usbmuxd, each message with a header of
+/// 16 bytes (total length, version 1, type 8 = plist, tag) and an XML plist. "Listen"
+/// reports the devices being plugged in; "Connect" turns the socket into a TCP channel
+/// to a port on the device.
 public final class USBMuxConnector: @unchecked Sendable {
     public var onLink: ((RemoteLink) -> Void)?
     public var onLog: ((String, [String: Any]) -> Void)?
     private let port: UInt16
-    private var attached: [Int: String] = [:]   // DeviceID → número de serie
+    private var attached: [Int: String] = [:]   // DeviceID → serial number
     private var connected: Set<Int> = []
     private var listenFD: Int32 = -1
     private var timer: Timer?
-    /// Las conexiones van en su propia cola: la escucha es un bucle que no termina nunca y
-    /// tiene su hilo. (Al principio compartían cola y las conexiones no llegaban a salir.)
+    /// Connections go on their own queue: listening is a loop that never ends and
+    /// has its own thread. (At first they shared a queue and connections never got out.)
     private let queue = DispatchQueue(label: "loopgrid.usbmux.connect")
 
     public init(port: UInt16 = RemoteProtocol.usbPort) {
@@ -32,7 +32,7 @@ public final class USBMuxConnector: @unchecked Sendable {
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tryConnectAll() }
     }
 
-    // MARK: - Mensajes de usbmuxd
+    // MARK: - usbmuxd messages
 
     static func openSocket() -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -81,7 +81,7 @@ public final class USBMuxConnector: @unchecked Sendable {
 
     static let client: [String: Any] = ["ClientVersionString": "LoopGrid", "ProgName": "LoopGrid", "kLibUSBMuxVersion": 3]
 
-    /// Hilo propio: avisos de aparatos que se enchufan y desenchufan.
+    /// Own thread: notices of devices being plugged and unplugged.
     private func listenLoop() {
         while true {
             let fd = Self.openSocket()
@@ -99,13 +99,13 @@ public final class USBMuxConnector: @unchecked Sendable {
                     let serial = props["SerialNumber"] as? String ?? "?"
                     DispatchQueue.main.async {
                         self.attached[id] = serial
-                        self.onLog?("iPad enchufado por USB", ["device": id, "serial": serial])
+                        self.onLog?("iPad plugged in over USB", ["device": id, "serial": serial])
                         self.tryConnectAll()
                     }
                 } else if type == "Detached", let id = reply["DeviceID"] as? Int {
                     DispatchQueue.main.async {
                         if self.attached.removeValue(forKey: id) != nil {
-                            self.onLog?("iPad desenchufado", ["device": id])
+                            self.onLog?("iPad unplugged", ["device": id])
                         }
                         self.connected.remove(id)
                     }
@@ -116,8 +116,8 @@ public final class USBMuxConnector: @unchecked Sendable {
         }
     }
 
-    /// Cada 2 s: a cada iPad enchufado sin canal abierto, se le intenta abrir (la app puede
-    /// no estar abierta todavía).
+    /// Every 2 s: for each plugged iPad with no open channel, try to open one (the app may
+    /// not be open yet).
     private func tryConnectAll() {
         for (id, serial) in attached where !connected.contains(id) {
             connected.insert(id)
@@ -131,9 +131,9 @@ public final class USBMuxConnector: @unchecked Sendable {
                         return
                     }
                     let link = RemoteLink(socket: fd, description: "USB \(serial)")
-                    self.onLog?("canal USB abierto", ["device": id, "port": Int(port)])
+                    self.onLog?("USB channel open", ["device": id, "port": Int(port)])
                     self.onLink?(link)
-                    // Cuando el canal se cierre, se vuelve a intentar en el siguiente turno.
+                    // When the channel closes, try again on the next turn.
                     let watch = link.onState
                     link.onState = { [weak self] state in
                         watch?(state)
@@ -150,8 +150,8 @@ public final class USBMuxConnector: @unchecked Sendable {
         var msg = client
         msg["MessageType"] = "Connect"
         msg["DeviceID"] = id
-        msg["PortNumber"] = Int(((port & 0xFF) << 8) | (port >> 8)) // en orden de red
-        // Number: 0 = abierto; 3 = rechazado (la app del iPad no está abierta todavía).
+        msg["PortNumber"] = Int(((port & 0xFF) << 8) | (port >> 8)) // in network order
+        // Number: 0 = open; 3 = refused (the iPad app is not open yet).
         guard send(fd, msg), let reply = receive(fd), reply["MessageType"] as? String == "Result",
               (reply["Number"] as? Int) == 0 else {
             close(fd)

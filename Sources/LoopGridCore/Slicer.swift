@@ -1,31 +1,31 @@
 import Foundation
 import LoopGridRemote
 
-/// Trocea un clip por sus ataques para tocarlo en los pads (y reconstruirlo).
+/// Slices a clip at its onsets to play it on the pads (and rebuild it).
 ///
-/// 1. Envolvente de ataques (flujo espectral, ventana de 512 y salto de 64: ~1,3 ms).
-/// 2. Picos de la envolvente: candidatos.
-/// 3. Cada candidato se afina en la forma de onda: primer punto donde el máximo de los 10 ms
-///    anteriores pasa del 5 % de la subida; el corte, 0,5 ms antes y en el cruce por cero
-///    anterior más cercano. Su fuerza es lo que sube la forma de onda.
-/// 4. Se juntan los que quedan muy cerca (el más tardío se va), se deja el 0 siempre y, si
-///    sobran, se quitan los más flojos hasta 16.
-/// Sin ataques claros (menos de tres trozos), el clip va en partes iguales.
+/// 1. Onset envelope (spectral flux, window of 512 and hop of 64: ~1.3 ms).
+/// 2. Envelope peaks: candidates.
+/// 3. Each candidate is refined on the waveform: first point where the maximum of the previous
+///    10 ms passes 5 % of the rise; the cut, 0.5 ms earlier and at the nearest previous
+///    zero crossing. Its strength is how much the waveform rises.
+/// 4. Those very close together are merged (the later one goes), 0 is always kept and, if there
+///    are too many, the weakest are removed down to 16.
+/// Without clear onsets (fewer than three slices), the clip is split into equal parts.
 public enum Slicer {
     public struct Result: Sendable {
-        /// Fotograma donde empieza cada trozo (el primero, 0), en orden.
+        /// Frame where each slice starts (the first, 0), in order.
         public var cuts: [Int]
-        /// Partes iguales: sin ataques claros o pedido así.
+        /// Equal parts: no clear onsets, or requested that way.
         public var even: Bool
     }
 
-    /// Antes del ataque (para no comerse el principio del golpe).
+    /// Before the onset (so as not to eat the start of the hit).
     static let preroll = 0.0005
-    /// Como mucho tan atrás para buscar el cruce por cero.
+    /// How far back at most to look for the zero crossing.
     static let zeroSearch = 0.001
 
-    /// Cortes por ataques de `mono`. `beatFrames`: fotogramas por tiempo del clip (para no
-    /// partir más fino que una décima de tiempo).
+    /// Onset cuts of `mono`. `beatFrames`: frames per beat of the clip (so as not to
+    /// split finer than a tenth of a beat).
     public static func attacks(_ mono: [Float], sampleRate sr: Double, beatFrames: Double,
                                maxSlices: Int = DrumCatalog.padCount) -> Result {
         let n = mono.count
@@ -33,7 +33,7 @@ public enum Slicer {
         let hop = 64, size = 512
         let (env, fr) = TempoDetector.onsetEnvelope(mono, sampleRate: sr, fftSize: size, hop: hop)
         guard let mx = env.max(), mx > 0 else { return even(frames: n, count: maxSlices, beatFrames: beatFrames) }
-        // Picos: por encima del 8 % del mayor y máximos en ±40 ms.
+        // Peaks: above 8 % of the largest and maxima within ±40 ms.
         let threshold = mx * 0.08
         let w = max(1, Int(0.04 * fr))
         var cands: [(frame: Int, strength: Double)] = []
@@ -44,14 +44,14 @@ public enum Slicer {
                 break
             }
             guard isMax else { continue }
-            // El centro de la ventana es donde el flujo sube más con un golpe seco.
+            // The window center is where the flux rises most with a sharp hit.
             let center = i * hop + size / 2
-            // Fuerza: lo que sube la forma de onda (un bombo fuerte vale más que un charles flojo).
+            // Strength: how much the waveform rises (a loud kick is worth more than a soft hi-hat).
             if let r = refine(mono, around: center, sampleRate: sr) { cands.append((r.cut, Double(r.rise))) }
         }
         cands.sort { $0.frame < $1.frame }
         let minGap = Int(max(0.05 * sr, 0.1 * beatFrames))
-        // Juntar: el que llega demasiado pronto tras otro se queda dentro de ese trozo.
+        // Merge: one arriving too soon after another stays inside that slice.
         var kept: [(frame: Int, strength: Double)] = []
         for c in cands {
             if let last = kept.last, c.frame - last.frame < minGap {
@@ -60,14 +60,14 @@ public enum Slicer {
             }
             kept.append(c)
         }
-        // El primer trozo empieza en 0: un ataque muy cerca del principio se lleva allí.
+        // The first slice starts at 0: an onset very near the start is moved there.
         if let first = kept.first, first.frame < minGap {
             kept[0].frame = 0
             kept[0].strength = .infinity
         } else {
             kept.insert((0, .infinity), at: 0)
         }
-        // Del final no puede salir un trozo de nada.
+        // No tiny slice can come out of the end.
         while kept.count > 1, n - kept[kept.count - 1].frame < minGap / 2 { kept.removeLast() }
         while kept.count > maxSlices {
             let weakest = kept.indices.dropFirst().min { kept[$0].strength < kept[$1].strength }!
@@ -77,17 +77,17 @@ public enum Slicer {
         return Result(cuts: kept.map(\.frame), even: false)
     }
 
-    /// Partes iguales: 16 (o menos si el clip es muy corto: trozos de 50 ms como poco).
+    /// Equal parts: 16 (or fewer if the clip is very short: slices of at least 50 ms).
     public static func even(frames n: Int, count: Int = DrumCatalog.padCount, beatFrames: Double) -> Result {
         let k = max(1, min(count, n / 2400))
         return Result(cuts: (0..<k).map { $0 * n / k }, even: true)
     }
 
-    /// Primer punto del ataque cerca de `center`. Envolvente: el máximo de |x| en los 10 ms
-    /// anteriores (sube en la misma muestra del golpe y no tiene valles en la cola de un bombo
-    /// grave, que si no parecen silencios). El ataque es donde pasa del nivel de antes más el
-    /// 5 % de la subida. Devuelve el corte (un poco antes, en un cruce por cero) y la subida,
-    /// o nil si ahí no sube nada.
+    /// First point of the onset near `center`. Envelope: the maximum of |x| in the previous
+    /// 10 ms (it rises on the very sample of the hit and has no dips in the tail of a low
+    /// kick, which would otherwise look like silences). The onset is where it passes the prior level plus
+    /// 5 % of the rise. Returns the cut (a bit earlier, at a zero crossing) and the rise,
+    /// or nil if nothing rises there.
     static func refine(_ x: [Float], around center: Int, sampleRate sr: Double) -> (cut: Int, rise: Float)? {
         let n = x.count
         let ms = sr / 1000
@@ -95,7 +95,7 @@ public enum Slicer {
         guard hi - lo > 16 else { return nil }
         let hold = Int(10 * ms)
         let from = max(0, lo - hold)
-        // Máximo deslizante (cola doble): O(n).
+        // Sliding maximum (deque): O(n).
         var env = [Float](repeating: 0, count: hi - from)
         var dq: [Int] = []
         dq.reserveCapacity(hold + 1)
@@ -110,7 +110,7 @@ public enum Slicer {
         func e(_ i: Int) -> Float { env[i - from] }
         var peak: Float = 0, peakAt = lo
         for i in lo..<hi where e(i) > peak { peak = e(i); peakAt = i }
-        // Nivel de antes: lo más bajo de la envolvente antes del pico (la cola del golpe anterior).
+        // Prior level: the lowest of the envelope before the peak (the tail of the previous hit).
         var base = peak, minAt = lo
         for i in lo..<peakAt where e(i) <= base { base = e(i); minAt = i }
         guard peak > base * 1.6 + 1e-4 else { return nil }
@@ -120,7 +120,7 @@ public enum Slicer {
         return (zeroCrossing(x, before: max(0, onset - Int(preroll * sr)), within: Int(zeroSearch * sr)), peak - base)
     }
 
-    /// El cruce por cero más cercano antes de `f` (o `f` si no hay ninguno cerca).
+    /// The nearest zero crossing before `f` (or `f` if there is none nearby).
     static func zeroCrossing(_ x: [Float], before f: Int, within: Int) -> Int {
         guard f > 0, f < x.count else { return max(0, min(f, x.count - 1)) }
         var i = f
@@ -131,10 +131,10 @@ public enum Slicer {
         return f
     }
 
-    /// Pone `starts` (en tiempos del clip) en fotogramas de un clip de `frames` fotogramas y
-    /// `beats` tiempos. Para volver a cortar el mismo clip tras un cambio de tempo: el corte va
-    /// justo en su tiempo (no en un cruce por cero), para que la lección siga cuadrando con el
-    /// clip al fotograma; el fundido de entrada de 0,2 ms evita el chasquido.
+    /// Places `starts` (in clip beats) on frames of a clip with `frames` frames and
+    /// `beats` beats. To cut the same clip again after a tempo change: the cut goes
+    /// right on its beat (not on a zero crossing), so the lesson keeps matching the
+    /// clip to the frame; the 0.2 ms fade-in avoids the click.
     public static func frames(atBeats starts: [Double], frames n: Int, beats: Double) -> [Int] {
         guard beats > 0, n > 0 else { return [0] }
         let per = Double(n) / beats
@@ -146,8 +146,8 @@ public enum Slicer {
         return out
     }
 
-    /// Los trozos de un clip entre cortes (el último, hasta el final), con un fundido de entrada
-    /// mínimo y uno de salida corto: el corte está justo antes del ataque siguiente.
+    /// The slices of a clip between cuts (the last, to the end), with a minimal fade-in
+    /// and a short fade-out: the cut is right before the next onset.
     public static func cut(_ clip: ClipBuffer, at cuts: [Int], sampleRate sr: Double) -> [StereoBuffer] {
         var out: [StereoBuffer] = []
         for (i, a) in cuts.enumerated() {
@@ -162,7 +162,7 @@ public enum Slicer {
         return out
     }
 
-    /// Forma de onda de un trozo: `points` picos de 0 a 255 (relativos al pico del clip).
+    /// Waveform of a slice: `points` peaks from 0 to 255 (relative to the clip peak).
     public static func waveform(_ b: StereoBuffer, points: Int = 24, reference: Float) -> [UInt8] {
         guard b.frames > 0, reference > 0 else { return [] }
         let per = max(1, b.frames / points)
@@ -177,22 +177,22 @@ public enum Slicer {
 }
 
 extension ClipBuffer {
-    /// Mezcla mono del clip (para analizarlo).
+    /// Mono mix of the clip (to analyze it).
     var mono: [Float] {
         var out = [Float](repeating: 0, count: frames)
         for i in 0..<frames { out[i] = 0.5 * (left[i] + right[i]) }
         return out
     }
 
-    /// Largo en tiempos: el del loop o, en un golpe, lo que dura al tempo `bpm`.
+    /// Length in beats: that of the loop or, for a one-shot hit, how long it lasts at tempo `bpm`.
     func lengthBeats(bpm: Double, sampleRate: Double) -> Double {
         isLoop && beats > 0 ? beats : Double(frames) / sampleRate * bpm / 60
     }
 }
 
 extension DrumKits {
-    /// Un banco con los trozos de un clip: el pad i es el trozo i (en orden), todos en el mismo
-    /// grupo de choke, así tocados en orden suenan como el clip.
+    /// A kit with the slices of a clip: pad i is slice i (in order), all in the same
+    /// choke group, so played in order they sound like the clip.
     public static func sliceKit(of clip: ClipBuffer, cuts: [Int], name: String, sampleRate sr: Double)
         -> (kit: DrumKitBuffer, waves: [[UInt8]]) {
         let n = DrumCatalog.padCount
@@ -205,7 +205,7 @@ extension DrumKits {
             buffers[i] = p
             waves[i] = Slicer.waveform(p, reference: ref)
         }
-        let names = (0..<n).map { $0 < parts.count ? "Trozo \($0 + 1)" : "" }
+        let names = (0..<n).map { $0 < parts.count ? "Slice \($0 + 1)" : "" }
         let kit = DrumKitBuffer(name: slicePrefix + name, buffers: buffers, names: names,
                                 chokes: Array(repeating: 1, count: n), semis: Array(repeating: 0, count: n),
                                 gains: Array(repeating: 1, count: n), pitched: false)

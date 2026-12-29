@@ -1,25 +1,25 @@
 import Foundation
 
-/// La vista «Siguientes» de PAISAJES, en cuentas (sin interfaz, para probarla): el paisaje del
-/// centro, sus mejores siguientes con una palabra del porqué, el rastro de los últimos por los que
-/// se pasó y dónde va cada cosa. Con 5 o con 150 paisajes se ven siempre como mucho 5 siguientes.
+/// The “Next” view of LANDSCAPES, as maths (no interface, to test it): the centre
+/// landscape, its best next ones with a word on why, the trail of the last ones
+/// passed through and where each thing goes. With 5 or 150 landscapes there are always at most 5 next ones.
 public extension RemoteLandscapes {
-    /// Un paisaje al que ir desde el del centro.
+    /// A landscape to go to from the centre one.
     struct Next: Sendable, Equatable {
         public var scape: Int
         public var link: Link
-        /// El porqué en dos o tres palabras («misma tonalidad», «sube la energía»…).
+        /// The reason in two or three words (“same key”, “energy rises”…).
         public var word: String
     }
 
-    /// El del centro: el actual o, si no hay, el último guardado.
+    /// The centre one: the current one or, if none, the last saved.
     var center: Int? {
         if let c = current, scape(c) != nil { return c }
         return scapes.last?.id
     }
 
-    /// Los `limit` mejores siguientes de `id`, de mejor a peor nota: las transiciones vividas que
-    /// salen de él y las posibles en cualquier sentido (una por destino, la de mejor nota).
+    /// The `limit` best next ones of `id`, from best to worst score: the lived transitions
+    /// leaving it and the possible ones in either direction (one per destination, the best-scored).
     func nexts(from id: Int, limit: Int = 5) -> [Next] {
         var best: [Int: Link] = [:]
         for l in links {
@@ -34,30 +34,30 @@ public extension RemoteLandscapes {
             .map { Next(scape: $0.key, link: $0.value, word: word($0.value, from: id, to: $0.key)) }
     }
 
-    /// La parte que más pesa en la nota, en pocas palabras (la frase entera es `Link.reason`).
+    /// The part weighing most in the score, in few words (the whole sentence is `Link.reason`).
     func word(_ l: Link, from a: Int, to b: Int) -> String {
-        // La tonalidad suele ser la misma en todos: solo se dice si choca.
-        if let k = l.part(.key), k < 50 { return l.fact(.keyRelation) == 3 ? "tono lejano" : "choca el tono" }
+        // The key is usually the same in all: only mentioned if it clashes.
+        if let k = l.part(.key), k < 50 { return l.fact(.keyRelation) == 3 ? "distant key" : "keys clash" }
         let parts: [Part] = [.energy, .timbre, .splice, .history, .tracks]
         guard let top = parts.compactMap({ p in l.part(p).map { (p, $0) } }).max(by: { $0.1 < $1.1 })?.0 else {
-            return l.part(.key) != nil ? "encaja el tono" : l.lived > 0 ? "ya la tocaste" : "posible"
+            return l.part(.key) != nil ? "key fits" : l.lived > 0 ? "already played" : "possible"
         }
         switch top {
-        case .key: return "encaja el tono"
+        case .key: return "key fits"
         case .energy:
-            guard let ea = scape(a)?.energy, let eb = scape(b)?.energy else { return "energía pareja" }
-            return eb - ea >= 4 ? "sube la energía" : eb - ea <= -4 ? "baja la energía" : "misma energía"
+            guard let ea = scape(a)?.energy, let eb = scape(b)?.energy else { return "steady energy" }
+            return eb - ea >= 4 ? "energy rises" : eb - ea <= -4 ? "energy drops" : "same energy"
         case .tracks:
             let c = l.fact(.changed) ?? 1
-            return c <= 1 ? "cambia 1 pista" : "cambian \(c) pistas"
-        case .timbre: return "timbre continuo"
-        case .history: return "ya la tocaste"
-        case .splice: return "empalme limpio"
+            return c <= 1 ? "1 track changes" : "\(c) tracks change"
+        case .timbre: return "same timbre"
+        case .history: return "already played"
+        case .splice: return "clean splice"
         }
     }
 
-    /// Por dónde se llegó a `id` (del más antiguo al más reciente), para cuando la vista no lo ha
-    /// visto pasar: hacia atrás por las transiciones vividas, cogiendo el paisaje más reciente.
+    /// How `id` was reached (from oldest to most recent), for when the view hasn't
+    /// seen it happen: backwards through the lived transitions, taking the most recent landscape.
     func trail(to id: Int, limit: Int = 4) -> [Int] {
         var out: [Int] = [], seen: Set<Int> = [id], at = id
         let number = Dictionary(scapes.map { ($0.id, $0.number) }, uniquingKeysWith: { a, _ in a })
@@ -72,9 +72,9 @@ public extension RemoteLandscapes {
     }
 }
 
-/// Dónde va cada cosa en «Siguientes»: el del centro a la izquierda y los siguientes en una
-/// columna a la derecha, de mejor (arriba) a peor, un poco en abanico. Las líneas van del centro
-/// a cada uno y no se cruzan (el orden vertical se mantiene); ninguna caja pisa a otra.
+/// Where each thing goes in “Next”: the centre one on the left and the next ones in a
+/// column on the right, from best (top) to worst, slightly fanned out. Lines go from the centre
+/// to each one and don't cross (vertical order is kept); no box overlaps another.
 public enum NextLayout {
     public struct Box: Sendable, Equatable {
         public var x: Double, y: Double, w: Double, h: Double
@@ -93,34 +93,34 @@ public enum NextLayout {
     }
 
     public struct Frames: Sendable, Equatable {
-        /// El del centro: miniatura de ancho `center.w` y alto `center.w * aspect`, con su rótulo encima.
+        /// The centre one: thumbnail of width `center.w` and height `center.w * aspect`, with its caption above.
         public var center: Box
         public var nexts: [Box]
     }
 
-    /// Alto del rótulo encima de la miniatura del centro.
+    /// Height of the caption above the centre thumbnail.
     public static let label = 30.0
     public static let gap = 12.0
 
-    /// `aspect`: alto/ancho de una miniatura.
+    /// `aspect`: height/width of a thumbnail.
     public static func frames(nexts n: Int, width W: Double, height H: Double, aspect: Double = 0.78) -> Frames {
         let narrow = W < 640
         let nextsW = n == 0 ? 0 : narrow ? W * 0.5 : min(W * 0.42, 440)
         let linkW = n == 0 ? 0 : narrow ? max(24, W * 0.07) : max(60, W * 0.1)
         let centerSpace = max(40, W - nextsW - linkW)
-        // El del centro: lo más grande que quepa (y no más de la mitad del ancho).
+        // The centre one: the largest that fits (and no more than half the width).
         let cw = max(40, min(centerSpace, W * 0.4, (H - label) / aspect))
         let ch = cw * aspect + label
         let center = Box(x: n == 0 ? (W - cw) / 2 : max(0, (centerSpace - cw) / 2), y: max(0, (H - ch) / 2), w: cw, h: ch)
         guard n > 0 else { return Frames(center: center, nexts: []) }
-        // Los siguientes: cada uno un hueco igual, sin pasar de un tercio del alto (con 1 o 2 no se hacen enormes).
+        // The next ones: each an equal space, at most a third of the height (with 1 or 2 they don't get huge).
         let slot = min((H - gap * Double(n - 1)) / Double(n), H * 0.34)
         let total = slot * Double(n) + gap * Double(n - 1)
         let top = (H - total) / 2
         let fan = min(36, linkW * 0.45)
         let x0 = W - nextsW
         let nexts = (0..<n).map { i -> Box in
-            // En abanico: los de los extremos, un poco más cerca del centro.
+            // Fanned: those at the ends, a little closer to the centre.
             let rel = n == 1 ? 0 : Double(i) / Double(n - 1) * 2 - 1
             let dx = fan * rel * rel
             return Box(x: x0 - dx, y: top + Double(i) * (slot + gap), w: nextsW, h: slot)

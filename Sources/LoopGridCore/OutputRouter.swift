@@ -4,34 +4,34 @@ import Combine
 import CoreAudio
 import Foundation
 
-/// Las dos salidas del Mac: la principal (altavoces) y los auriculares. De serie las dos son la del sistema,
-/// y entonces todo sale junto, como siempre. Si son aparatos distintos, lo que se manda a los auriculares va solo por ellos.
+/// The Mac's two outputs: main (speakers) and headphones. By default both are the system one,
+/// and everything comes out together, as usual. If they are different devices, what is sent to headphones goes only there.
 public final class OutputRouter: ObservableObject {
-    /// UID del aparato; "" = la del sistema.
+    /// Device UID; "" = the system one.
     @Published public private(set) var mainUID = ""
     @Published public private(set) var phonesUID = ""
     @Published public private(set) var devices: [SystemWiring.Device] = []
-    /// Volumen de los auriculares (0...1).
+    /// Headphone volume (0...1).
     @Published public private(set) var volume = 0.8
-    /// Los altavoces esperan a los auriculares (o al revés), para oírlos a la vez.
+    /// The speakers wait for the headphones (or the reverse), to hear both at once.
     @Published public private(set) var aligned = true
-    /// Ajuste fino a oído, en ms: más, los altavoces esperan más.
+    /// Fine adjustment by ear, in ms: more, the speakers wait longer.
     @Published public private(set) var trimMs = 0
-    /// Lo que espera cada lado ahora, en ms.
+    /// What each side waits now, in ms.
     @Published public private(set) var waitMs = (main: 0, phones: 0)
-    /// Los auriculares van de verdad por otro aparato.
+    /// The headphones really go through another device.
     @Published public private(set) var separate = false
     @Published public private(set) var problem: String?
 
     private let host: AudioHost
     private let defaults: UserDefaults?
-    /// Aparato que se le ha puesto a mano al motor principal (nil: sigue él solo al del sistema).
+    /// Device set by hand on the main engine (nil: it follows the system one by itself).
     private var forced: AudioDeviceID?
     private var output: PhonesOutput?
     private var listener: AudioObjectPropertyListenerBlock?
     private static let watched = [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice]
 
-    /// `defaults` nil: pruebas; ni lee ni guarda.
+    /// `defaults` nil: tests; neither reads nor saves.
     public init(host: AudioHost, defaults: UserDefaults?) {
         self.host = host
         self.defaults = defaults
@@ -65,11 +65,11 @@ public final class OutputRouter: ObservableObject {
         AudioObjectPropertyAddress(mSelector: s, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     }
 
-    // MARK: Lo que se elige
+    // MARK: What is chosen
 
     public func setMain(_ uid: String) { mainUID = uid; save(); apply() }
     public func setPhones(_ uid: String) { phonesUID = uid; save(); apply() }
-    /// Al siguiente aparato de la lista (y, tras el último, la del sistema).
+    /// To the next device in the list (and, after the last, the system one).
     public func cycle(phones: Bool) {
         let all = [""] + devices.map(\.uid), now = phones ? phonesUID : mainUID
         let next = all[((all.firstIndex(of: now) ?? 0) + 1) % all.count]
@@ -86,11 +86,11 @@ public final class OutputRouter: ObservableObject {
     public func setTrim(_ ms: Int) { trimMs = max(-400, min(400, ms)); save(); align() }
 
     public func name(_ uid: String) -> String {
-        if uid.isEmpty { return "La del sistema" + (devices.first { $0.id == SystemWiring.defaultOutput }.map { " (\($0.name))" } ?? "") }
-        return devices.first { $0.uid == uid }?.name ?? defaults?.string(forKey: "outputName.\(uid)") ?? "Aparato desconectado"
+        if uid.isEmpty { return "The system output" + (devices.first { $0.id == SystemWiring.defaultOutput }.map { " (\($0.name))" } ?? "") }
+        return devices.first { $0.uid == uid }?.name ?? defaults?.string(forKey: "outputName.\(uid)") ?? "Device not connected"
     }
 
-    /// Por dónde sale lo principal ahora.
+    /// Where the main output goes now.
     public var mainDevice: AudioDeviceID? { devices.first { $0.uid == mainUID }?.id ?? SystemWiring.defaultOutput }
     public var phonesDevice: AudioDeviceID? { phonesUID.isEmpty ? SystemWiring.defaultOutput : devices.first { $0.uid == phonesUID }?.id }
     public var reserveAndGaps: (Int, Int) { (host.phones.ring.reserve, host.phones.ring.underruns) }
@@ -105,37 +105,37 @@ public final class OutputRouter: ObservableObject {
         d.set(trimMs, forKey: "phonesTrim")
     }
 
-    // MARK: Aplicarlo
+    // MARK: Applying it
 
     private func apply() {
         let list = SystemWiring.outputs()
         if list != devices { devices = list }
         var trouble: String?
         if let main = mainDevice {
-            // Sin elegir nada, el motor sigue solo a la salida del sistema: no se toca.
+            // With nothing chosen, the engine follows the system output by itself: left alone.
             if !mainUID.isEmpty || forced != nil, forced != main {
-                if host.setDevice(main) { forced = main } else { trouble = "No se pudo usar «\(name(mainUID))» como salida principal." }
+                if host.setDevice(main) { forced = main } else { trouble = "Could not use “\(name(mainUID))” as the main output." }
             }
-            if !mainUID.isEmpty, !devices.contains(where: { $0.uid == mainUID }) { trouble = "«\(name(mainUID))» no está conectado: lo principal sale por la del sistema." }
+            if !mainUID.isEmpty, !devices.contains(where: { $0.uid == mainUID }) { trouble = "“\(name(mainUID))” is not connected: the main sound goes out through the system output." }
         }
         let to = phonesDevice
         if let to, to != mainDevice {
             if output?.device != to {
                 output?.stop()
                 output = PhonesOutput(device: to, ring: host.phones.ring, silent: host.isSilent)
-                if output == nil { trouble = "No se pudo abrir «\(name(phonesUID))» para los auriculares." }
+                if output == nil { trouble = "Could not open “\(name(phonesUID))” for the headphones." }
             }
         } else {
             output?.stop()
             output = nil
-            // Elegidos y desconectados: lo suyo calla. Nunca salta de golpe a los altavoces.
-            if to == nil { trouble = "«\(name(phonesUID))» no está conectado: lo que mandes a los auriculares no se oye." }
+            // Chosen and disconnected: its audio goes silent. It never suddenly jumps to the speakers.
+            if to == nil { trouble = "“\(name(phonesUID))” is not connected: what you send to the headphones can't be heard." }
         }
         separate = output != nil
         host.phones.setSeparate(to != mainDevice)
         problem = trouble
         align()
-        trace("engine", "salidas", ["main": name(mainUID), "phones": name(phonesUID), "separate": separate, "problem": trouble ?? ""])
+        trace("engine", "outputs", ["main": name(mainUID), "phones": name(phonesUID), "separate": separate, "problem": trouble ?? ""])
     }
 
     private func align() {
@@ -146,7 +146,7 @@ public final class OutputRouter: ObservableObject {
             waitMs = (0, 0)
             return
         }
-        // El paso de un aparato a otro ya espera dos bloques y un margen.
+        // Switching from one device to another already waits two blocks and a margin.
         let ring = (2 * Double(max(m.bufferFrames, p.bufferFrames)) + 512) / sr * 1000
         let late = p.latencyMs + ring - m.latencyMs + Double(trimMs)
         host.phones.setMainDelay(Int(max(0, late) * sr / 1000))
@@ -155,7 +155,7 @@ public final class OutputRouter: ObservableObject {
     }
 }
 
-/// El segundo aparato: su propio motor, que lee lo que el mezclador deja en `PhonesRing`.
+/// The second device: its own engine, reading what the mixer leaves in `PhonesRing`.
 final class PhonesOutput {
     let device: AudioDeviceID
     private let engine = AVAudioEngine()
@@ -176,13 +176,13 @@ final class PhonesOutput {
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         setSilent(silent)
         do { try engine.start() } catch {
-            trace("error", "auriculares: no arranca", ["error": "\(error)"])
+            trace("error", "headphones: won't start", ["error": "\(error)"])
             return nil
         }
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self, !engine.isRunning else { return }
             engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
-            do { try engine.start() } catch { trace("error", "auriculares: no rearranca", ["error": "\(error)"]) }
+            do { try engine.start() } catch { trace("error", "headphones: won't restart", ["error": "\(error)"]) }
         }
     }
 
@@ -196,7 +196,7 @@ final class PhonesOutput {
 }
 
 extension AVAudioOutputNode {
-    /// Este nodo sale por ese aparato. El motor tiene que estar parado.
+    /// This node plays through that device. The engine has to be stopped.
     func use(_ device: AudioDeviceID) -> Bool {
         guard let unit = audioUnit else { return false }
         var id = device
@@ -205,16 +205,16 @@ extension AVAudioOutputNode {
 }
 
 extension AudioHost {
-    /// Cambia el aparato de lo principal. El sonido se corta un instante.
+    /// Changes the main output device. The sound cuts out for an instant.
     func setDevice(_ device: AudioDeviceID) -> Bool {
         engine.stop()
         let ok = engine.outputNode.use(device)
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         do { try engine.start() } catch {
-            trace("error", "no se pudo arrancar en ese aparato", ["error": "\(error)"])
+            trace("error", "could not start on that device", ["error": "\(error)"])
             return false
         }
-        trace("engine", "salida principal", ["device": Int(device), "ok": ok, "rate": engine.outputNode.outputFormat(forBus: 0).sampleRate])
+        trace("engine", "main output", ["device": Int(device), "ok": ok, "rate": engine.outputNode.outputFormat(forBus: 0).sampleRate])
         return ok
     }
 }

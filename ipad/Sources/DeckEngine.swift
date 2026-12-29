@@ -2,13 +2,13 @@ import Foundation
 import LoopGridCore
 import LoopGridRemote
 
-/// Dos platos en el modo Autónomo, lo que ve la interfaz: los dos temas, el crossfader, la
-/// tonalidad y la carga del B (`LocalEngine.decksInfo`).
+/// Two decks in Standalone mode, what the interface sees: the two songs, the crossfader, the
+/// key and the load of B (`LocalEngine.decksInfo`).
 struct DecksInfo: Equatable {
     var titleA = ""
-    /// nil: el plato B está vacío.
+    /// nil: deck B is empty.
     var titleB: String?
-    /// Tema que se está abriendo en el B y lo que pasa mientras (bajando, error…).
+    /// Song being opened on B and what happens meanwhile (downloading, error…).
     var loadingB: String?
     var message: String?
     /// 0 = A, 1 = B.
@@ -16,19 +16,24 @@ struct DecksInfo: Equatable {
     var crossfader = 0.5
     var curve = DeckPair.Curve.power
     var keyChoice = DeckPair.KeyChoice.a
-    /// Tonalidad de cada tema en su sesión y la que suena.
+    /// Key of each song in its session and the one playing.
     var homeKeyA = ""
     var homeKeyB: String?
     var keyA = ""
     var keyB: String?
     var bpm = 120.0
+    /// The crossfader that moves by itself (`AutoFader`).
+    var autoOn = false
+    var autoMode = AutoFader.Mode.listen
+    var autoBars = 4
+    var autoWhy = ""
 
     var hasB: Bool { titleB != nil }
 }
 
-/// Mashups de dos platos en el hub: `mashups/<nombre>.json` con `"kind": "platos"`. Siempre en
-/// el servidor (no hay copia que valga solo en el iPad), sin pisar nunca: si el nombre ya existe,
-/// la siguiente _vN.
+/// Two-deck mashups in the hub: `mashups/<nombre>.json` with `"kind": "platos"`. Always on
+/// the server (no copy counts if it is only on the iPad), never overwriting: if the name exists,
+/// the next _vN.
 enum PlatosHub {
     static let folder = "mashups"
 
@@ -39,14 +44,14 @@ enum PlatosHub {
         var id: String { rel }
     }
 
-    /// Dónde está en el hub la sesión `name` (abierta en el iPad) y con qué huella.
+    /// Where the session `name` (open on the iPad) is in the hub and with what hash.
     static func ref(forSession name: String) -> PlatosMashup.SessionRef? {
         let idx = HubLocal.load()
-        // Hecha en el iPad y ya subida.
+        // Made on the iPad and already uploaded.
         if let rel = idx.uploadedAs[name], let sha = idx.made[name], !sha.isEmpty {
             return .init(hub: rel, sha256: sha, name: name)
         }
-        // Bajada del hub: la huella es la del fichero tal cual está allí.
+        // Downloaded from the hub: the hash is that of the file exactly as it is there.
         if idx.made[name] == nil, let sha = idx.sessions[name],
            let rel = idx.files.keys.sorted().first(where: { HubWorker.isSession($0) && HubWorker.sessionName($0) == name }) {
             return .init(hub: rel, sha256: sha, name: name)
@@ -60,7 +65,7 @@ enum PlatosHub {
         return (s.isEmpty ? "Mashup" : s).precomposedStringWithCanonicalMapping
     }
 
-    /// Sube el mashup con un nombre libre (el pedido o su siguiente _vN). Devuelve el nombre final.
+    /// Uploads the mashup with a free name (the requested one or its next _vN). Returns final name.
     static func put(_ m: PlatosMashup, api: HubAPI) async throws -> String {
         let manifest = try await api.manifest()
         var taken = Set(manifest.keys.filter { $0.hasPrefix(folder + "/") && $0.hasSuffix(".json") }
@@ -75,24 +80,24 @@ enum PlatosHub {
             let code = try await api.put(rel, data: data)
             if code == 200 || code == 201 {
                 cache(rel, data)
-                trace("platos", "mashup subido al hub", ["path": rel, "bytes": data.count])
+                trace("platos", "mashup uploaded to the hub", ["path": rel, "bytes": data.count])
                 return name
             }
-            // Otro aparato acaba de usar ese nombre: el siguiente.
+            // Another device has just used that name: the next one.
             taken.insert(name)
             name = HubLocal.nextVersion(of: name, taken: taken)
         }
-        throw HubError("no hay nombre libre para «\(m.name)»")
+        throw HubError("there is no free name for “\(m.name)”")
     }
 
-    /// Copia tal cual en Hub/mashups/, para abrirlo sin volver a bajarlo.
+    /// Exact copy in Hub/mashups/, to open it without downloading it again.
     static func cache(_ rel: String, _ data: Data) {
         let url = HubLocal.hubDir.appendingPathComponent(rel)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
     }
 
-    /// Los mashups de platos del hub (los de columnas se saltan), del más nuevo al más viejo.
+    /// The deck mashups in the hub (column ones are skipped), from newest to oldest.
     static func list(api: HubAPI) async throws -> [Listed] {
         let manifest = try await api.manifest()
         var out: [Listed] = []
@@ -126,12 +131,13 @@ extension LocalEngine {
         d.keyA = deckA.key.short
         d.keyB = pair.b?.key.short
         d.bpm = deckA.bpm
+        (d.autoOn, d.autoMode, d.autoBars, d.autoWhy) = (pair.auto.on, pair.auto.mode, pair.auto.bars, pair.auto.why)
         return d
     }
 
-    /// Abre `name` en el plato B, a la vez que suena el A.
+    /// Opens `name` on deck B, while A keeps playing.
     func loadB(_ name: String, then: ((Bool) -> Void)? = nil) {
-        trace("ui", "tema en el plato B", ["name": name])
+        trace("ui", "song in deck B", ["name": name])
         if dirty(1) { save(1) }
         open(name, deck: 1, then: then)
     }
@@ -151,12 +157,12 @@ extension LocalEngine {
     func setCurve(_ c: DeckPair.Curve) { pair.setCurve(c) }
     func setKeyChoice(_ c: DeckPair.KeyChoice) { pair.setKeyChoice(c) }
 
-    /// ¿Cambiaron las casillas del plato desde que se abrió? (la mezcla va en el mashup; las
-    /// casillas no: si cambiaron, antes se guarda la sesión con _vN).
+    /// Have the deck's cells changed since it was opened? (the mix goes in the mashup; the
+    /// cells don't: if they changed, the session is saved first with _vN).
     private func slotsChanged(_ d: Int) -> Bool {
         guard let saved = decks[d].savedFile, let now = fullSnapshot(d) else { return false }
-        // Con «ordenar siempre por densidad», el orden dentro de cada columna lo pone LoopGrid
-        // al abrir (y saldrá igual la próxima vez): solo cuenta qué hay en cada pista.
+        // With “always sort by density”, the order within each column is set by LoopGrid
+        // on opening (and it will be the same next time): only what is in each track counts.
         func content(_ f: SessionController.File) -> [String] {
             f.normalized().slots.map { e in
                 "\(e.track)|\(f.autoSort == true ? "" : "\(e.scene)")|\(e.path)|\(e.kind?.rawValue ?? "")|\(e.autoPitch ?? true)"
@@ -165,25 +171,25 @@ extension LocalEngine {
         return content(now) != content(saved)
     }
 
-    /// Guarda la combinación de los dos platos en el hub. Devuelve el nombre con que quedó.
+    /// Saves the combination of the two decks to the hub. Returns the name it ended up with.
     @MainActor
     func savePlatos(name: String? = nil) async throws -> String {
         guard let b = pair.b, !decks[0].title.isEmpty, !decks[1].title.isEmpty else {
-            throw HubError("hacen falta dos temas: uno en cada plato")
+            throw HubError("two songs are needed: one in each deck")
         }
-        guard let api = HubConfig.api() else { throw HubError("falta el token del hub") }
+        guard let api = HubConfig.api() else { throw HubError("the hub token is missing") }
         for d in 0...1 where slotsChanged(d) { save(d) }
         var refA = PlatosHub.ref(forSession: decks[0].title), refB = PlatosHub.ref(forSession: decks[1].title)
         if refA == nil || refB == nil {
-            // Sesiones hechas en el iPad que aún no han subido: una pasada las sube.
+            // Sessions made on the iPad not yet uploaded: one pass uploads them.
             let r = await HubSync.shared.sync()
             for d in 0...1 { if let n = r.renamed[decks[d].title] { decks[d].title = n } }
             refA = PlatosHub.ref(forSession: decks[0].title)
             refB = PlatosHub.ref(forSession: decks[1].title)
-            if let e = r.error, refA == nil || refB == nil { throw HubError("no se pudo subir la sesión: \(e)") }
+            if let e = r.error, refA == nil || refB == nil { throw HubError("could not upload the session: \(e)") }
         }
         guard let refA, let refB else {
-            throw HubError("«\(PlatosHub.ref(forSession: decks[0].title) == nil ? decks[0].title : decks[1].title)» no está en el hub")
+            throw HubError("“\(PlatosHub.ref(forSession: decks[0].title) == nil ? decks[0].title : decks[1].title)” is not on the hub")
         }
         let f = ISO8601DateFormatter()
         let m = PlatosMashup(name: name ?? "\(decks[0].title) + \(decks[1].title)", bpm: deckA.bpm, keyChoice: pair.keyChoice,
@@ -196,23 +202,23 @@ extension LocalEngine {
         return final
     }
 
-    /// Abre un mashup de platos: el A y el B con sus temas (los samples bajan al vuelo, como al
-    /// abrir una sesión), su mezcla, el tempo, la tonalidad y el crossfader; y vuelve a lanzar lo
-    /// que sonaba en cuanto sus clips están listos, los dos platos en el mismo compás.
+    /// Opens a deck mashup: A and B with their songs (samples download on the fly, as when
+    /// opening a session), their mix, the tempo, the key and the crossfader; and relaunches what
+    /// was playing as soon as its clips are ready, both decks on the same bar.
     @MainActor
     func openPlatos(_ m: PlatosMashup) async throws {
-        trace("platos", "abrir mashup", ["name": m.name, "a": m.a.session.hub, "b": m.b.session.hub])
+        trace("platos", "open mashup", ["name": m.name, "a": m.a.session.hub, "b": m.b.session.hub])
         let names = [m.a.session.name, m.b.session.name]
         if !names.allSatisfy(LocalStore.sessionNames.contains) {
-            // Sesiones del hub que este iPad aún no tiene en su lista: una pasada las trae.
+            // Hub sessions this iPad doesn't have in its list yet: one pass brings them.
             _ = await HubSync.shared.sync()
         }
         if let missing = names.first(where: { !LocalStore.sessionNames.contains($0) }) {
-            throw HubError("la sesión «\(missing)» no está ni en el hub ni en el \(Device.name)")
+            throw HubError("the session “\(missing)” is neither on the hub nor on the \(Device.name)")
         }
         for r in [m.a.session, m.b.session] {
             if let now = PlatosHub.ref(forSession: r.name), now.sha256 != r.sha256 {
-                trace("warn", "la sesión del mashup ha cambiado desde que se guardó", ["session": r.hub])
+                trace("warn", "the mashup’s session has changed since it was saved", ["session": r.hub])
             }
         }
         pair.stopBoth()
@@ -222,14 +228,14 @@ extension LocalEngine {
         let okA = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             open(m.a.session.name, deck: 0) { c.resume(returning: $0) }
         }
-        guard okA else { throw HubError("no se pudo abrir «\(m.a.session.name)» en el plato A") }
+        guard okA else { throw HubError("could not open “\(m.a.session.name)” in deck A") }
         PlatosMashup.apply(m.a, to: deckA)
         deckA.setBpm(m.bpm)
         if dirty(1) { save(1) }
         let okB = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             open(m.b.session.name, deck: 1) { c.resume(returning: $0) }
         }
-        guard okB, let b = pair.b else { throw HubError("no se pudo abrir «\(m.b.session.name)» en el plato B") }
+        guard okB, let b = pair.b else { throw HubError("could not open “\(m.b.session.name)” in deck B") }
         PlatosMashup.apply(m.b, to: b)
         pair.setKeyChoice(m.keyChoice)
         scheduleState(0)
@@ -238,8 +244,8 @@ extension LocalEngine {
         relaunch(m, a: deckA, b: b)
     }
 
-    /// Lanza lo que sonaba cuando estén sus clips (como mucho 90 s esperando a que bajen):
-    /// primero los del B (en cola para el tiempo 0) y luego los del A, que arranca el transporte.
+    /// Launches what was playing once its clips are there (waiting at most 90 s for downloads):
+    /// first B's (queued for time 0) and then A's, which starts the transport.
     private func relaunch(_ m: PlatosMashup, a: SessionController, b: SessionController) {
         let all = m.a.playing.map { (a, $0) } + m.b.playing.map { (b, $0) }
         guard !all.isEmpty else { return }
@@ -250,7 +256,7 @@ extension LocalEngine {
             timer.invalidate()
             for id in m.b.playing where b.slot(id).status == .ready { b.launch(id) }
             for id in m.a.playing where a.slot(id).status == .ready { a.launch(id) }
-            trace("platos", "mashup sonando", ["a": m.a.playing.count, "b": m.b.playing.count, "waitMs": Int(Date().timeIntervalSince(t0) * 1000)])
+            trace("platos", "mashup playing", ["a": m.a.playing.count, "b": m.b.playing.count, "waitMs": Int(Date().timeIntervalSince(t0) * 1000)])
         }
     }
 }

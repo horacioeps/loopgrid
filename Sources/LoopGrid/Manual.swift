@@ -4,21 +4,21 @@ import LoopGridPadsUI
 import LoopGridRemote
 import SwiftUI
 
-/// El manual: un libro en Markdown (`manual/MANUAL.md`, dentro de la app en Resources). Los globos de ayuda
-/// llevan a sus apartados por el nombre que va entre llaves en cada título: `### Crossfader {#crossfader}`.
+/// The manual: a book in Markdown (`manual/MANUAL.md`, inside the app in Resources). Help bubbles
+/// lead to its sections by the name in braces in each title: `### Crossfader {#crossfader}`.
 struct ManualBook {
     enum Block: Equatable {
         case paragraph(String), quote(String), code(String)
         case item(String, number: String?, level: Int)
         case table([[String]])
     }
-    /// Un capítulo (##) o un apartado suyo (###).
+    /// A chapter (##) or one of its sections (###).
     struct Section: Identifiable, Equatable {
         let id: String
         let title: String
         let chapter: Bool
         var blocks: [Block] = []
-        /// Todo el texto, para buscar.
+        /// All the text, for searching.
         var plain = ""
     }
     struct Chapter: Identifiable {
@@ -38,7 +38,7 @@ struct ManualBook {
 
     static let url: URL? = {
         if let u = Bundle.main.url(forResource: "MANUAL", withExtension: "md") { return u }
-        // `swift run` y las pruebas: el del código.
+        // `swift run` and tests: that of the code.
         let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../manual/MANUAL.md").standardizedFileURL
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }()
@@ -100,12 +100,12 @@ struct ManualBook {
     }
 }
 
-/// La página MANUAL: por dónde va, lo que se busca y de qué página se vino.
+/// The MANUAL page: where you are, what you search for and which page you came from.
 final class ManualUI: ObservableObject {
     let book = ManualBook.shared
     @Published var at: String
     @Published var query = ""
-    /// Sube al pedir el cursor en el buscador.
+    /// Goes up when the cursor is requested in the search box.
     @Published var findTick = 0
     var back = AppModel.Page.clips
 
@@ -126,7 +126,7 @@ final class ManualUI: ObservableObject {
 }
 
 extension AppModel {
-    /// Abre el manual por un apartado (el enlace de un globo, el menú Ayuda).
+    /// Opens the manual at a section (a bubble's link, the Help menu).
     func openManual(_ topic: String? = nil) {
         if page != .manual { manual.back = page }
         if let topic, manual.book.section(topic) != nil {
@@ -161,26 +161,26 @@ struct ManualPage: View {
         .onChange(of: ui.findTick) { finding = true }
     }
 
-    // MARK: Índice
+    // MARK: Index
 
     private var index: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                button("manual.back", "Volver")
-                button("manual.file", "Ver el fichero")
+                button("manual.back", "Back")
+                button("manual.file", "View the file")
             }
             HStack(spacing: 6) {
-                TextField("Buscar en el manual", text: $ui.query)
+                TextField("Search the manual", text: $ui.query)
                     .textFieldStyle(.plain).font(.lg(size: 12)).focused($finding)
                     .onSubmit { if let f = ui.found.first { ui.at = f.id }; finding = false }
                     .onExitCommand { ui.query = ""; finding = false }
                 if ui.query.isEmpty { KeyHint(.ui("manual.find")) } else {
-                    Button { ui.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Palette.secondary) }.buttonStyle(.plain).lgHelp("Borra lo buscado.")
+                    Button { ui.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Palette.secondary) }.buttonStyle(.plain).lgHelp("Clears the search.")
                 }
             }
             .padding(.horizontal, 8).frame(height: lgs(26))
             .background(RoundedRectangle(cornerRadius: 5).fill(Palette.panel))
-            .lgHelp("Busca palabras en todo el manual. ⏎: ir al primero que salga.")
+            .lgHelp("Searches for words in the whole manual. ⏎: go to the first match.")
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
@@ -191,7 +191,7 @@ struct ManualPage: View {
                                 if open { ForEach(c.sections.dropFirst()) { entry($0, $0.title, bold: false) } }
                             }
                         } else {
-                            Text(ui.found.isEmpty ? "No sale en el manual" : "\(ui.found.count) apartado\(ui.found.count == 1 ? "" : "s")")
+                            Text(ui.found.isEmpty ? "Not in the manual" : "\(ui.found.count) section\(ui.found.count == 1 ? "" : "s")")
                                 .font(.lg(size: 11)).foregroundColor(Palette.secondary).padding(.bottom, 4)
                             ForEach(ui.found) { entry($0, $0.title, bold: $0.chapter) }
                         }
@@ -215,7 +215,7 @@ struct ManualPage: View {
         }
         .buttonStyle(.plain)
         .id("i." + s.id)
-        .lgHelp("Va al apartado «\(s.title)» (↑ ↓).")
+        .lgHelp("Goes to the section “\(s.title)” (↑ ↓).")
     }
 
     private func button(_ id: String, _ title: String) -> some View {
@@ -223,9 +223,9 @@ struct ManualPage: View {
             .buttonStyle(.plain).lgHelp(ControlHelp.text(id))
     }
 
-    // MARK: Texto
+    // MARK: Text
 
-    /// El capítulo entero, colocado en su apartado.
+    /// The whole chapter, positioned at its section.
     private var text: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -243,13 +243,13 @@ struct ManualPage: View {
                             ForEach(Array(s.blocks.enumerated()), id: \.offset) { ManualBlock(block: $1) }
                         }
                     } else {
-                        Text("Falta el fichero del manual.")
+                        Text("The manual file is missing.")
                     }
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: lgs(760), alignment: .leading)
                 .padding(.horizontal, 24).padding(.vertical, 14)
-                .padding(.bottom, lgs(320)) // que el último apartado también pueda quedar arriba
+                .padding(.bottom, lgs(320)) // so the last section can also end up at the top
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(ui.book.chapter(of: ui.at)?.id ?? "")
@@ -257,11 +257,11 @@ struct ManualPage: View {
             .onAppear { go(proxy) }
             .onChange(of: ui.at) { go(proxy) }
         }
-        .lgHelpArea("El texto del manual. A la izquierda, el índice.")
+        .lgHelpArea("The text of the manual. On the left, the table of contents.")
     }
 
     private func go(_ proxy: ScrollViewProxy) {
-        // El capítulo puede acabar de cambiar: se coloca cuando ya está puesto.
+        // The chapter may have just changed: it is positioned once it is in place.
         DispatchQueue.main.async { proxy.scrollTo(ui.at, anchor: .top) }
     }
 }
@@ -309,9 +309,9 @@ private struct ManualBlock: View {
     }
 }
 
-// MARK: - Ajustes
+// MARK: - Settings
 
-/// El engranaje de arriba a la derecha (⌥< o ⌘,).
+/// The gear at the top right (⌥< or ⌘,).
 struct SettingsButton: View {
     let model: AppModel
     @ObservedObject private var keys = KeyboardMap.shared
@@ -321,8 +321,8 @@ struct SettingsButton: View {
             .buttonStyle(BarButtonStyle(on: keys.panel == .settings))
             .keyHintBelow(.ui("settings"))
             .lgAnchor("settings")
-            .accessibilityLabel("Ajustes")
-            .lgHelp("Ajustes: cuánto tarda en salir la ayuda, el tamaño de la letra, las teclas pintadas y el orden de los clips.")
+            .accessibilityLabel("Settings")
+            .lgHelp("Settings: how long the help takes to come out, the text size, the keys drawn on controls and the order of the clips.")
     }
 }
 
@@ -335,25 +335,25 @@ struct SettingsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PanelHeader(title: "Ajustes")
-            row("Globos de ayuda") { chip("set.help", help.on ? "Encendidos" : "Apagados", on: help.on) }
-            row("Salen al dejar el ratón quieto") {
+            PanelHeader(title: "Settings")
+            row("Help bubbles") { chip("set.help", help.on ? "On" : "Off", on: help.on) }
+            row("They come out when you keep the mouse still") {
                 chip("set.delay-", "−")
                 Text("\(Int(help.delay)) s").font(.lg(size: 13, weight: .semibold).monospacedDigit()).frame(width: lgs(40))
-                    .lgHelp("Segundos que hay que dejar el ratón quieto para que salga el globo.")
+                    .lgHelp("Seconds you have to keep the mouse still for the bubble to come out.")
                 chip("set.delay+", "+")
             }
             .opacity(help.on ? 1 : 0.5)
             Divider()
-            row("Tamaño de la letra") {
+            row("Text size") {
                 chip("set.text-", "A−")
                 Text(scale.percentText).font(.lg(size: 12).monospacedDigit()).frame(width: lgs(46))
                 chip("set.text+", "A+")
             }
-            row("Teclas pintadas en los controles") { chip("set.hints", keys.showHints ? "A la vista" : "Escondidas", on: keys.showHints) }
+            row("Keys drawn on the controls") { chip("set.hints", keys.showHints ? "Visible" : "Hidden", on: keys.showHints) }
             Divider()
-            row("Clips de cada columna, de suave a intenso") { chip("set.sort", session.autoSort ? "Siempre" : "No", on: session.autoSort) }
-            Text("El orden se guarda con cada sesión; lo demás vale para todas.").font(.lg(size: 11)).foregroundColor(Palette.secondary)
+            row("Clips in each column, from soft to loud") { chip("set.sort", session.autoSort ? "Always" : "No", on: session.autoSort) }
+            Text("The order is saved with each session; the rest applies to all of them.").font(.lg(size: 11)).foregroundColor(Palette.secondary)
         }
         .font(.lg(size: 12))
         .padding(14)

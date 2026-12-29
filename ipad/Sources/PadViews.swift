@@ -13,7 +13,7 @@ struct LoopGridPadApp: App {
                                 .statusBarHidden()
                 .onAppear {
                     let args = ProcessInfo.processInfo.arguments
-                    // Registro en Library/Caches/Logs/pad-<fecha>.jsonl (se saca con devicectl copy from).
+                    // Log in Library/Caches/Logs/pad-<fecha>.jsonl (retrieved with devicectl copy from).
                     Trace.shared.open(tag: "pad")
                     if args.contains("-autotest-standalone") || args.contains("-autotest-hub") || args.contains("-autotest-platos") { model.mode = .standalone }
                     model.start()
@@ -21,11 +21,11 @@ struct LoopGridPadApp: App {
                     if args.contains("-autotest-standalone"), let host = UserDefaults.standard.string(forKey: "host") {
                         AutoTest.runStandalone(model, host: host, port: UserDefaults.standard.integer(forKey: "port"))
                     }
-                    // `-autotest-hub -hub URL -hubtoken T`: contra un hub de prueba (`HubAutoTest.swift`).
+                    // `-autotest-hub -hub URL -hubtoken T`: against a test hub (`HubAutoTest.swift`).
                     if args.contains("-autotest-hub") { AutoTest.runHub(model) }
-                    // Capturas: `-open NOMBRE` abre en Autónomo (mudo) una sesión del aparato;
-                    // con `-rec`, empieza a grabar a los 4 s (● REC con su tiempo). `-grabaciones`
-                    // abre la lista de grabaciones.
+                    // Screenshots: `-open NOMBRE` opens in Standalone (muted) a session on the device;
+                    // with `-rec`, it starts recording after 4 s (● REC with its time). `-grabaciones`
+                    // opens the list of recordings.
                     if args.contains("-grabaciones") {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Recorder.shared.showList = true }
                     }
@@ -36,16 +36,16 @@ struct LoopGridPadApp: App {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Recorder.shared.start() }
                         }
                     }
-                    // `-autotest-platos -hub URL -hubtoken T [-shots]`: solo los dos platos (`PlatosAutoTest.swift`).
+                    // `-autotest-platos -hub URL -hubtoken T [-shots]`: only the two decks (`PlatosAutoTest.swift`).
                     if args.contains("-autotest-platos") { AutoTest.runPlatos(model) }
                 }
         }
     }
 }
 
-/// Paleta: neutros oscuros; el color de cada pista solo en sus clips; verde lo que suena.
+/// Palette: dark neutrals; each track's colour only on its clips; green for what's playing.
 enum PadColor {
-    // Grises que siguen al sistema (claro u oscuro): `Adaptive.swift` en LoopGridPadsUI.
+    // Greys that follow the system (light or dark): `Adaptive.swift` in LoopGridPadsUI.
     static let background = Color.lgShade(0.07)
     static let panel = Color.lgShade(0.13)
     static let empty = Color.lgShade(0.11)
@@ -56,8 +56,8 @@ enum PadColor {
     static let mute = Color(red: 0.98, green: 0.70, blue: 0.25)
     static let solo = Color(red: 0.38, green: 0.64, blue: 0.98)
 
-    /// Un tono por pista, sin verdes: el verde es "suena".
-    static func hue(_ track: Int) -> Double { LoopGridPalette.hue(track) } // misma tabla que el Mac
+    /// One hue per track, with no greens: green means "playing".
+    static func hue(_ track: Int) -> Double { LoopGridPalette.hue(track) } // same table as the Mac
 }
 
 struct RootView: View {
@@ -77,7 +77,7 @@ struct RootView: View {
             }
         }
         .modifier(HubSheetHost())
-        // El texto sin letra propia también sigue al tamaño de letra elegido (`TextScale.swift`).
+        // Text without its own font also follows the chosen text size (`TextScale.swift`).
         .font(.lg(.body))
         .modifier(MashupSheetHost(model: model))
         .modifier(RecordingsSheetHost())
@@ -85,13 +85,13 @@ struct RootView: View {
     }
 }
 
-// MARK: - Conexión
+// MARK: - Connection
 
 struct ConnectView: View {
     @ObservedObject var model: PadModel
 
     var body: some View {
-        // Con muchas sesiones copiadas, la lista no cabe: se desplaza.
+        // With many copied sessions, the list doesn't fit: it scrolls.
         ScrollView {
             content
         }
@@ -101,7 +101,7 @@ struct ConnectView: View {
         VStack(alignment: .leading, spacing: 28) {
             Text(Device.appName).font(.lg(size: Device.isPhone ? 26 : 34, weight: .bold))
             VStack(alignment: .leading, spacing: 10) {
-                Text("Modo").font(.lg(.headline)).foregroundColor(PadColor.secondary)
+                Text("Mode").font(.lg(.headline)).foregroundColor(PadColor.secondary)
                 ForEach(PadMode.allCases) { mode in
                     Button { model.mode = mode } label: {
                         HStack(alignment: .firstTextBaseline) {
@@ -122,9 +122,9 @@ struct ConnectView: View {
                 StandaloneSection(model: model)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Macs con LoopGrid en esta red").font(.lg(.headline)).foregroundColor(PadColor.secondary)
+                    Text("Macs with LoopGrid on this network").font(.lg(.headline)).foregroundColor(PadColor.secondary)
                     if model.found.isEmpty {
-                        Text("Buscando… Abre LoopGrid en el Mac y conecta los dos a la misma wifi.")
+                        Text("Searching… Open LoopGrid on the Mac and connect both to the same Wi-Fi.")
                             .foregroundColor(PadColor.secondary)
                     }
                     ForEach(model.found) { mac in
@@ -157,31 +157,31 @@ struct ConnectView: View {
         switch model.status {
         case .failed(let e) where model.mode == .standalone: Label(e, systemImage: "exclamationmark.triangle").foregroundColor(PadColor.queued)
         case _ where model.mode == .standalone: EmptyView()
-        case .connecting(let name): Label("Conectando con \(name)…", systemImage: "antenna.radiowaves.left.and.right")
-        case .failed(let e): Label("No se pudo conectar: \(e)", systemImage: "exclamationmark.triangle").foregroundColor(PadColor.queued)
-        case .connected(let name): Label("Conectado a \(name), esperando la sesión…", systemImage: "checkmark.circle")
+        case .connecting(let name): Label("Connecting to \(name)…", systemImage: "antenna.radiowaves.left.and.right")
+        case .failed(let e): Label("Could not connect: \(e)", systemImage: "exclamationmark.triangle").foregroundColor(PadColor.queued)
+        case .connected(let name): Label("Connected to \(name), waiting for the session…", systemImage: "checkmark.circle")
         default: EmptyView()
         }
     }
 }
 
-/// Modo Autónomo: sesiones ya copiadas (tocar) y Macs de los que copiar.
+/// Standalone mode: sessions already copied (tap) and Macs to copy from.
 struct StandaloneSection: View {
     @ObservedObject var model: PadModel
 
     var body: some View {
-        // TEMAS, SESIONES y MASHUPS (`StartViews.swift`).
+        // SONGS, SESSIONS and MASHUPS (`StartViews.swift`).
         SessionPicker(model: model)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Copiar sesiones y samples del Mac").font(.lg(.headline)).foregroundColor(PadColor.secondary)
+            Text("Copy sessions and samples from the Mac").font(.lg(.headline)).foregroundColor(PadColor.secondary)
             if model.usbAvailable {
-                row("Mac por cable", icon: "cable.connector", trailing: "arrow.down.circle") { model.sync(from: nil, name: "el Mac") }
+                row("Mac by cable", icon: "cable.connector", trailing: "arrow.down.circle") { model.sync(from: nil, name: "the Mac") }
             }
             ForEach(model.found) { mac in
                 row(mac.name, icon: "desktopcomputer", trailing: "arrow.down.circle") { model.sync(from: mac.endpoint, name: mac.name) }
             }
             if model.found.isEmpty && !model.usbAvailable {
-                Text("Abre LoopGrid en el Mac (misma wifi o con el cable) para copiar lo que tenga guardado.")
+                Text("Open LoopGrid on the Mac (same Wi-Fi or with the cable) to copy what it has saved.")
                     .foregroundColor(PadColor.secondary)
             }
             if let p = model.syncProgress {
@@ -196,7 +196,7 @@ struct StandaloneSection: View {
             }
         }
         Button { model.showLink = true } label: {
-            Label("Mac y Launch Control: tocar juntos el mismo tema…", systemImage: "link").font(.lg(.title3))
+            Label("Mac and Launch Control: play the same song together…", systemImage: "link").font(.lg(.title3))
         }
         .foregroundColor(PadColor.text)
         HubSection()
@@ -220,7 +220,7 @@ struct StandaloneSection: View {
     }
 }
 
-// MARK: - Pantalla principal
+// MARK: - Main screen
 
 struct PadView: View {
     @ObservedObject var model: PadModel
@@ -229,12 +229,12 @@ struct PadView: View {
     var body: some View {
         GeometryReader { geo in
             let gap: CGFloat = 6
-            // Margen de 18: las esquinas redondeadas de la pantalla del iPad se comían los bordes.
+            // Margin of 18: the iPad screen's rounded corners were eating the edges.
             let margin: CGFloat = 18
             let sceneW: CGFloat = 86
             let padW = (geo.size.width - 2 * margin - sceneW - 8 * gap) / 8
             let topH: CGFloat = 52, headH: CGFloat = 24, mixerH: CGFloat = 176
-            // Dos platos (Autónomo): «A: tema · B: tema» arriba y, con los dos, el crossfader abajo.
+            // Two decks (Standalone): "A: song · B: song" on top and, with both, the crossfader below.
             let stripH: CGFloat = model.decksEnabled ? 24 + gap : 0
             let xfH: CGFloat = model.decksEnabled && model.decks.hasB && model.gridPage ? 32 + gap : 0
             let padH = (geo.size.height - topH - headH - mixerH - 3 * gap - 2 * margin - 7 * gap - stripH - xfH) / 8
@@ -247,7 +247,7 @@ struct PadView: View {
                         .frame(height: geo.size.height - topH - gap - 2 * margin - stripH)
                 } else if model.scapesPage, let scapes = state.landscapes {
                     LandscapesPage(scapes: scapes, slots: RemoteAdapter.shortNames(state.slots, title: state.title), trackNames: state.tracks.map(\.name), metrics: .pad) { model.send($0) }
-                        // El crossfader de MORPHING, en directo con los medidores.
+                        // The MORPHING crossfader, live with the meters.
                         .environment(\.lgMorphLive) { [metersModel = model.metersModel] in metersModel.meters.morph }
                         .environment(\.lgOpenClips) { id in
                             if state.landscapes?.current != id { model.send(RemoteLandscapes.launch(id)) }
@@ -255,7 +255,7 @@ struct PadView: View {
                         }
                         .frame(height: geo.size.height - topH - gap - 2 * margin - stripH)
                 } else {
-                // Parrilla del plato A y, deslizando, la del B (`DeckViews.swift`); `state` es la del plato de cada página.
+                // Deck A's grid and, by swiping, deck B's (`DeckViews.swift`); `state` is each page's deck's.
                 DeckPager(model: model, width: geo.size.width - 2 * margin, height: headH + gap + 8 * padH + 7 * gap) { state in
                 HStack(spacing: gap) {
                     ForEach(0..<8, id: \.self) { t in
@@ -265,12 +265,14 @@ struct PadView: View {
                             .frame(width: padW, height: headH)
                             .background(PadColor.panel)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .modifier(ColumnMapTrigger(model: model, track: t)) // mantener: mapa de la columna
+                            .overlay(alignment: .bottom) { SequenceMark(run: state.grid?.running[t]) }
+                            .modifier(ColumnMapTrigger(model: model, track: t)) // hold: map of the column
+                            .modifier(SequenceTrigger(model: model, state: state, track: t)) // tap: sequences
                     }
                     if state.auto != nil {
                     AutoHeader(model: model, state: state, width: sceneW, height: headH)
                     } else {
-                    Text("Escenas").font(.lg(size: 12, weight: .semibold)).lgFit().foregroundColor(PadColor.secondary)
+                    Text("Scenes").font(.lg(size: 12, weight: .semibold)).lgFit().foregroundColor(PadColor.secondary)
                         .frame(width: sceneW, height: headH)
                     }
                 }
@@ -278,11 +280,13 @@ struct PadView: View {
                     ForEach(0..<8, id: \.self) { t in
                         VStack(spacing: gap) {
                             ForEach(0..<8, id: \.self) { s in
-                                PadCell(slot: state.slots[t][s], hue: PadColor.hue(t),
+                                PadCell(slot: ShortNames.slot(state.slots[t][s], title: state.title), hue: PadColor.hue(t),
                                         playing: state.tracks[t].playingSlot == s,
                                         queued: state.tracks[t].queuedSlot == s,
                                         stutter: model.stutterMode && !model.selectMode,
                                         selected: model.selection.contains(track: t, scene: s),
+                                        dimmed: state.grid?.passes(track: t, scene: s) == false,
+                                        clock: state.grid?.clocks[t], beats: model.beatClock,
                                         action: {
                                             if model.player.armMode {
                                                 model.player.arm(track: t, scene: s, drums: state.drums)
@@ -294,7 +298,7 @@ struct PadView: View {
                                                 : model.send(.stutter(track: t, scene: s, on: on)) },
                                         replace: { model.send(.param(target: "dupes/replace/\(t)/\(s)", value: 1)) })
                                 .frame(width: padW, height: padH)
-                                .overlay(SliceArmMark(slices: state.drums?.slices, track: t, scene: s)) // armado / en PADS
+                                .overlay(SliceArmMark(slices: state.drums?.slices, track: t, scene: s)) // armed / in PADS
                             }
                         }
                     }
@@ -326,9 +330,9 @@ struct PadView: View {
                 if xfH > 0 { CrossfaderBar(model: model).frame(height: 32) }
                 }
             }
-            // Ancho fijo: ningún hijo (la barra de arriba) puede ensanchar la columna. Si la barra
-            // no cabía, el VStack crecía, centraba la parrilla y el mezclador más a la derecha y
-            // dejaba un hueco a la izquierda (iPad de 11" en Autónomo).
+            // Fixed width: no child (the top bar) can widen the column. If the bar
+            // didn't fit, the VStack grew, centred the grid and mixer further right and
+            // left a gap on the left (11" iPad in Standalone).
             .frame(width: geo.size.width - 2 * margin, alignment: .top)
             .padding(.horizontal, margin)
             .padding(.vertical, margin)
@@ -337,13 +341,13 @@ struct PadView: View {
         .fullScreenCover(isPresented: $model.showXY) { XYPadView(model: model) }
         .fullScreenCover(isPresented: $model.showScratch) { ScratchScreen(model: model) }
         .overlay(alignment: .top) { ScratchPickBanner(model: model) }
-        .overlay(alignment: .bottom) { DupesNoticeBanner(text: state.dupesNotice) }
+        .overlay(alignment: .bottom) { DupesNoticeBanner(text: state.cloneNotice ?? state.dupesNotice) }
         .modifier(ColumnMapHost(model: model))
         .modifier(DeckSheets(model: model))
     }
 }
 
-/// Mantener pulsado: avisa al tocar y al soltar (el stutter dura lo que dura el dedo).
+/// Press and hold: reports touch down and release (the stutter lasts as long as the finger).
 struct HoldButton<Label: View>: View {
     let hold: (Bool) -> Void
     @ViewBuilder let label: () -> Label
@@ -367,7 +371,7 @@ struct HoldButton<Label: View>: View {
     }
 }
 
-/// Forma de onda de un clip: barras simétricas, de 0 a 255 por tramo.
+/// Waveform of a clip: symmetrical bars, 0 to 255 per segment.
 struct WaveShape: Shape {
     let peaks: [UInt8]
 
@@ -383,7 +387,7 @@ struct WaveShape: Shape {
     }
 }
 
-/// Dispara al tocar, no al soltar: con los dedos, la diferencia se nota.
+/// Fires on touch, not on release: with fingers, the difference shows.
 struct TouchButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
@@ -412,9 +416,14 @@ struct PadCell: View {
     let stutter: Bool
     var compact = false
     var selected = false
+    /// Doesn't pass the filters: dimmed, but it can be launched.
+    var dimmed = false
+    /// Where its track is (nil: unknown) and the beat the bar moves with.
+    var clock: RemoteGrid.Clock? = nil
+    var beats: BeatFollow? = nil
     let action: () -> Void
     let hold: (Bool) -> Void
-    /// «Cambiar por uno distinto» si el clip está marcado como casi igual (≈).
+    /// "Swap for a different one" if the clip is marked as a near duplicate (≈).
     var replace: (() -> Void)? = nil
 
     var body: some View {
@@ -425,6 +434,7 @@ struct PadCell: View {
                 TouchButton(action: action) { content }
             }
         }
+        .opacity(dimmed && !playing && !queued && slot.status != "empty" ? 0.28 : 1)
         .modifier(NearDuplicateMenu(slot: slot, compact: compact, replace: replace))
     }
 
@@ -435,18 +445,18 @@ struct PadCell: View {
                 WaveShape(peaks: slot.waveBytes)
                     .fill(playing ? Color.black.opacity(0.18) : Color.lgVeil(0.12))
                     .padding(.horizontal, compact ? 4 : 6)
-                    // Con letra grande, la onda baja para no pasar por encima del texto.
+                    // With large text, the waveform moves down so it doesn't run over the text.
                     .padding(.top, (compact ? 19 : 34) * min(1.5, max(1, LGTextScale.shared.factor)))
                     .padding(.bottom, compact ? 4 : 6)
             }
             if slot.status != "empty" {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(slot.status == "loading" ? "analizando…" : slot.name)
+                    Text(slot.status == "loading" ? "analyzing…" : slot.name)
                         .font(.lg(size: compact ? 11 : 13, weight: .semibold))
                         .lgFit(keep: 0.85)
-                    // En el iPhone no cabe la segunda línea: la forma de onda dice más.
+                    // On the iPhone there's no room for the second line: the waveform says more.
                     if !compact {
-                        Text(slot.detail)
+                        ClipDetail(detail: slot.detail, playing: playing, queued: queued, clock: clock, beats: beats)
                             .font(.lg(size: 10).monospacedDigit())
                             .foregroundColor(playing ? Color.black.opacity(0.65) : PadColor.secondary)
                             .lgFit(keep: 0.85)
@@ -455,6 +465,9 @@ struct PadCell: View {
                 .foregroundColor(playing ? .black : PadColor.text)
                 .padding(.horizontal, compact ? 5 : 8)
                 .padding(.top, compact ? 4 : 7)
+            }
+            if let clock, let beats, playing || queued {
+                ClipProgress(playing: playing, clock: clock, beats: beats).frame(maxHeight: .infinity, alignment: .bottom)
             }
             if queued { QueuedBorder() }
             if stutter && slot.status == "ready" {
@@ -475,7 +488,7 @@ struct PadCell: View {
     }
 }
 
-/// Borde que parpadea mientras el clip espera a su compás.
+/// Border that blinks while the clip waits for its bar.
 struct QueuedBorder: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
@@ -485,7 +498,7 @@ struct QueuedBorder: View {
     }
 }
 
-// MARK: - Barra superior
+// MARK: - Top bar
 
 struct TopBar: View {
     @ObservedObject var model: PadModel
@@ -494,10 +507,10 @@ struct TopBar: View {
     @State private var bpmDrag: Double?
     @State private var showTextSize = false
 
-    // Si la barra entera no cabe (iPad de 11", Autónomo con SEGUIR y la lupa, zoom de pantalla,
-    // Stage Manager…), sale la compacta (menos hueco, sin el contador de compás) y luego la
-    // estrecha (botones más estrechos, los mismos controles). Si ni esa cabe, se desliza de lado.
-    // La barra nunca debe ser más ancha que la parrilla: ver el ancho fijo en PadView.
+    // If the whole bar doesn't fit (11" iPad, Standalone with FOLLOW and search, screen zoom,
+    // Stage Manager…), the compact one appears (less spacing, no bar counter) and then the
+    // narrow one (narrower buttons, same controls). If even that doesn't fit, it scrolls sideways.
+    // The bar must never be wider than the grid: see the fixed width in PadView.
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row(compact: false, tight: false)
@@ -505,7 +518,7 @@ struct TopBar: View {
             row(compact: true, tight: true)
             ScrollView(.horizontal, showsIndicators: false) { row(compact: true, tight: true) }
         }
-        // Fuera de las versiones de la barra: «Tamaño de letra…» del menú de la sesión.
+        // Outside the bar's variants: "Text size…" in the session menu.
         .modifier(TextScalePopover(show: $showTextSize))
     }
 
@@ -514,19 +527,19 @@ struct TopBar: View {
             Menu {
                 SessionMenuSections(model: model, sessions: state.sessions, current: state.title)
                 Divider()
-                Button(model.mode == .standalone ? "Guardar en el \(Device.name)" : "Guardar en el Mac") { model.send(.saveSession) }
+                Button(model.mode == .standalone ? "Save on the \(Device.name)" : "Save on the Mac") { model.send(.saveSession) }
                 if model.mode == .standalone { HubMenuItems(); RecordMenuItems() }
                 DeckMenuItems(model: model)
-                Button("Ordenar columnas por intensidad") { model.send(.sortByDensity) }
-                Toggle("Ordenar siempre por intensidad", isOn: Binding(
+                Button("Sort columns by intensity") { model.send(.sortByDensity) }
+                Toggle("Always sort by intensity", isOn: Binding(
                     get: { state.autoSort ?? false },
                     set: { model.send(.param(target: "session/autosort", value: $0 ? 1 : 0)) }))
-                Button("Mac y Launch Control…", systemImage: "dial.medium") { model.showLink = true }
-                Button("Tamaño de letra (\(LGTextScale.shared.percentText))…", systemImage: "textformat.size") { showTextSize = true }
-                Button(model.mode == .standalone ? "Cerrar" : "Desconectar", role: .destructive) { model.disconnect() }
+                Button("Mac and Launch Control…", systemImage: "dial.medium") { model.showLink = true }
+                Button("Text size (\(LGTextScale.shared.percentText))…", systemImage: "textformat.size") { showTextSize = true }
+                Button(model.mode == .standalone ? "Close" : "Disconnect", role: .destructive) { model.disconnect() }
             } label: {
                 HStack(spacing: 6) {
-                    Text(state.title + (state.dirty ? " — editada" : "")).lgFit()
+                    Text(state.title + (state.dirty ? " — edited" : "")).lgFit()
                     Image(systemName: "chevron.down").font(.lgIcon(size: 12))
                 }
                 .font(.lg(size: 17, weight: .semibold))
@@ -534,22 +547,22 @@ struct TopBar: View {
             }
             .frame(maxWidth: tight ? 70 : compact ? 90 : 150, alignment: .leading)
 
-            // CLIPS (parrilla y mezclador) ↔ PADS (finger drumming, si el Mac sabe de pads) ↔ SCRATCH
-            // (a pantalla completa, con lo que suena; sin nada sonando, se elige la pista dentro) ↔
-            // PAISAJES (lo que ha sonado, si el Mac sabe de paisajes).
-            let pages = ["CLIPS"] + (state.drums != nil ? ["PADS"] : []) + ["SCRATCH"] + (state.landscapes != nil ? ["PAISAJES"] : [])
-            let current = model.showScratch ? "SCRATCH" : model.drumsPage ? "PADS" : model.scapesPage ? "PAISAJES" : "CLIPS"
+            // CLIPS (grid and mixer) ↔ PADS (finger drumming, if the Mac knows about pads) ↔ SCRATCH
+            // (full screen, with what's playing; with nothing playing, the track is picked inside) ↔
+            // LANDSCAPES (what has played, if the Mac knows about landscapes).
+            let pages = ["CLIPS"] + (state.drums != nil ? ["PADS"] : []) + ["SCRATCH"] + (state.landscapes != nil ? ["LANDSCAPES"] : [])
+            let current = model.showScratch ? "SCRATCH" : model.drumsPage ? "PADS" : model.scapesPage ? "LANDSCAPES" : "CLIPS"
             Segmented(options: pages, selected: pages.firstIndex(of: current) ?? 0,
                       width: tight ? (pages.count > 3 ? 46 : 54) : (pages.count > 3 ? 56 : 62)) { i in
                 switch pages[i] {
                 case "SCRATCH": model.openScratchPlaying()
                 case "PADS": model.drumsPage = true; model.scapesPage = false
-                case "PAISAJES": model.scapesPage = true; model.drumsPage = false
+                case "LANDSCAPES": model.scapesPage = true; model.drumsPage = false
                 default: model.drumsPage = false; model.scapesPage = false
                 }
             }
             if state.drums != nil {
-                // ARMAR un clip de la parrilla y TROCEAR: sus trozos a los pads.
+                // ARM a grid clip and SLICE: its slices to the pads.
                 if model.gridPage {
                     SliceArmControls(player: model.player, slices: state.drums?.slices, height: 40, font: 13, compact: true) {
                         model.drumsPage = true
@@ -559,7 +572,7 @@ struct TopBar: View {
 
             if model.gridPage {
             HStack(spacing: 2) {
-                // El botón dice qué hará un pad mantenido; la flecha elige el efecto (y lo enciende).
+                // The button says what a held pad will do; the arrow picks the effect (and turns it on).
                 let mode = PerformCatalog.entry(state.performMode ?? 0)
                 TouchButton { model.stutterMode.toggle() } label: {
                     Text(mode.button).font(.lg(size: 12, weight: .heavy)).lgFit(min: 0.7)
@@ -569,10 +582,10 @@ struct TopBar: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 Menu {
-                    Section("Repetir y tiempo") {
+                    Section("Repeat and time") {
                         ForEach(PerformCatalog.all.filter { !$0.reorder }) { e in modeButton(e, current: mode.id) }
                     }
-                    Section("Reordenar") {
+                    Section("Reorder") {
                         ForEach(PerformCatalog.all.filter(\.reorder)) { e in modeButton(e, current: mode.id) }
                     }
                     ScratchMenuSection(model: model)
@@ -585,12 +598,14 @@ struct TopBar: View {
                 }
             }
             SelectButton(model: model, width: tight ? 62 : 74)
+            // With STUTTER, its sizes take up the bar: here, just the icon.
+            FilterButton(model: model, width: tight ? (model.stutterMode ? 44 : 80) : compact ? 84 : 104)
             }
 
             HStack(spacing: tight ? 4 : 12) {
                 TouchButton { model.send(.play) } label: { icon("play.fill", width: tight ? 42 : 52) }
                 TouchButton { model.send(.stopAll) } label: { icon("stop.fill", width: tight ? 42 : 52) }
-                // ● REC: graba lo que suena (solo en Autónomo: en Mando suena el Mac).
+                // ● REC: records what's playing (Standalone only: in Remote the Mac plays).
                 if model.mode == .standalone { RecordButton(width: tight ? 50 : compact ? 62 : 70) }
             }
 
@@ -604,7 +619,7 @@ struct TopBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .gesture(DragGesture(minimumDistance: 4)
                         .onChanged { g in
-                            // Arrastrar: 1 BPM cada 8 puntos, en horizontal o en vertical.
+                            // Drag: 1 BPM every 8 points, horizontally or vertically.
                             let d = (g.translation.width - g.translation.height) / 8
                             bpmDrag = min(220, max(40, (state.bpm + d).rounded()))
                         }
@@ -614,12 +629,12 @@ struct TopBar: View {
                         })
                 TouchButton { model.send(.setBpm((state.bpm + 1).rounded())) } label: { small("plus", width: tight ? 30 : 36) }
             }
-            // SEGUIR: escuchar la música de alrededor y ponerse a su ritmo (solo en Autónomo).
+            // FOLLOW: listen to the music around and fall in with its rhythm (Standalone only).
             if model.mode == .standalone { FollowButton(follow: model.follow, compact: compact) }
 
             if model.stutterMode && model.gridPage {
-                // Tamaño del trozo a la vista y sin menús: se cambia con la otra mano mientras
-                // los dedos siguen en los pads (un menú cancelaría esos toques).
+                // Slice size in view and without menus: changed with the other hand while
+                // the fingers stay on the pads (a menu would cancel those touches).
                 let current = state.stutterDivision ?? 0.25
                 HStack(spacing: 2) {
                     ForEach([(2.0, "1/2"), (1.0, "1/4"), (0.5, "1/8"), (0.25, "1/16"), (0.125, "1/32")], id: \.0) { d in
@@ -636,19 +651,19 @@ struct TopBar: View {
                 .background(PadColor.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             } else {
-            // Tonalidad en un solo botón («D menor»): tónica y modo en el mismo menú, para que la
-            // barra quepa en el iPad de 11".
+            // Key in a single button ("D minor"): tonic and mode in the same menu, so that the
+            // bar fits on the 11" iPad.
             Menu {
-                Picker("Modo", selection: Binding(get: { state.keyMinor }, set: { model.send(.setKey(tonic: state.keyTonic, minor: $0)) })) {
-                    Text("mayor").tag(false)
-                    Text("menor").tag(true)
+                Picker("Mode", selection: Binding(get: { state.keyMinor }, set: { model.send(.setKey(tonic: state.keyTonic, minor: $0)) })) {
+                    Text("major").tag(false)
+                    Text("minor").tag(true)
                 }
                 Divider()
                 ForEach(0..<12, id: \.self) { pc in
                     Button(Self.notes[pc]) { model.send(.setKey(tonic: pc, minor: state.keyMinor)) }
                 }
             } label: {
-                Text("\(Self.notes[state.keyTonic]) \(state.keyMinor ? "menor" : "mayor")")
+                Text("\(Self.notes[state.keyTonic]) \(state.keyMinor ? "minor" : "major")")
                     .font(.lg(size: 15, weight: .semibold)).lgFit().fixedSize()
                     .padding(.horizontal, 10).frame(height: 40).background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 6))
             }
@@ -656,7 +671,7 @@ struct TopBar: View {
 
             if !model.drumsPage {
             Menu {
-                ForEach([(0.0, "Sin cuantizar"), (1, "1/4"), (2, "1/2"), (4, "1 compás"), (8, "2 compases")], id: \.0) { q in
+                ForEach([(0.0, "No quantize"), (1, "1/4"), (2, "1/2"), (4, "1 bar"), (8, "2 bars")], id: \.0) { q in
                     Button(q.1) { model.send(.setQuantum(q.0)) }
                 }
             } label: {
@@ -671,12 +686,12 @@ struct TopBar: View {
             SearchButton(model: model)
             SuggestButton(model: model)
             if !compact { Position(meters: meters, playing: state.playing) }
-            // En Autónomo, la conexión y «? Aa ⓘ» van en la tira de los platos (`DeckStrip`): aquí no
-            // cabían en un iPad de 11" y quedaban fuera de la pantalla.
+            // In Standalone, the connection and "? Aa ⓘ" go in the deck strip (`DeckStrip`): here they
+            // didn't fit on an 11" iPad and ended up off screen.
             if !model.decksEnabled {
                 TouchButton { model.showLink = true } label: { ConnectionBadge(model: model, meters: meters, narrow: tight) }
-                    .accessibilityLabel("Mac y Launch Control")
-                // «?» ayuda, «Aa» tamaño de letra, ⓘ versión
+                    .accessibilityLabel("Mac and Launch Control")
+                // "?" help, "Aa" text size, ⓘ version
                 HStack(spacing: 0) { HelpButton(width: tight ? 24 : 30); TextScaleButton(width: tight ? 26 : 30); AboutButton() }
             }
         }
@@ -707,11 +722,11 @@ struct TopBar: View {
 
     private func quantumName(_ q: Double) -> String {
         switch q {
-        case 0: return "Libre"
+        case 0: return "Free"
         case 1: return "1/4"
         case 2: return "1/2"
-        case 8: return "2 comp."
-        default: return "1 comp."
+        case 8: return "2 bars"
+        default: return "1 bar"
         }
     }
 }
@@ -757,14 +772,14 @@ struct Position: View {
 struct ConnectionBadge: View {
     @ObservedObject var model: PadModel
     @ObservedObject var meters: MetersModel
-    /// Barra estrecha: solo el icono y «CPU n%», sin «Autónomo» ni el nombre del aparato.
+    /// Narrow bar: just the icon and "CPU n%", without "Standalone" or the device name.
     var narrow = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
             if model.transport == "ipad" {
                 if narrow { Image(systemName: Device.symbol) } else {
-                    Label("Autónomo", systemImage: Device.symbol).labelStyle(.titleAndIcon)
+                    Label("Standalone", systemImage: Device.symbol).labelStyle(.titleAndIcon)
                 }
                 Text(narrow ? "CPU \(meters.meters.load)%" : "CPU \(Device.name) \(meters.meters.load)%").monospacedDigit()
             } else {
@@ -783,7 +798,7 @@ struct ConnectionBadge: View {
     }
 }
 
-// MARK: - Mezclador
+// MARK: - Mixer
 
 struct MixerRow: View {
     @ObservedObject var model: PadModel
@@ -814,7 +829,7 @@ struct MixerRow: View {
             }
             VStack(spacing: 6) {
                 TouchButton { model.send(.stopAll) } label: {
-                    Text("Parar todo").font(.lg(size: 12, weight: .semibold)).lgFit()
+                    Text("Stop all").font(.lg(size: 12, weight: .semibold)).lgFit()
                         .frame(width: sceneW, height: 30).background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 Fader(db: state.masterDb, meter: MeterSource(meters: meters, track: -1)) { model.send(.setMaster(db: $0)) }
@@ -848,8 +863,8 @@ struct MeterSource {
     let track: Int
 }
 
-/// Fader vertical relativo, como los encoders del Push: arrastrar desde cualquier punto
-/// no salta al dedo, mueve desde donde estaba. Tocar el valor lo deja en 0 dB.
+/// Relative vertical fader, like the Push encoders: dragging from any point
+/// doesn't jump to the finger, it moves from where it was. Tapping the value sets it to 0 dB.
 struct Fader: View {
     let db: Double
     let meter: MeterSource
@@ -880,7 +895,7 @@ struct Fader: View {
                         let p = min(1, max(0, start - g.translation.height / h))
                         let v = (Self.db(p) * 2).rounded() / 2
                         local = v
-                        // Como mucho 40 envíos por segundo; el último siempre sale al soltar.
+                        // At most 40 sends per second; the last one always goes out on release.
                         if Date().timeIntervalSince(lastSent) > 0.025 {
                             lastSent = Date()
                             change(v)
@@ -901,7 +916,7 @@ struct Fader: View {
         }
     }
 
-    /// Escala del fader: los últimos 30 dB ocupan el 80 % del recorrido, como en una mesa.
+    /// Fader scale: the last 30 dB take up 80% of the travel, as on a mixing desk.
     static func position(_ db: Double) -> Double {
         if db <= -60 { return 0 }
         if db < -24 { return (db + 60) / 36 * 0.2 }
@@ -937,9 +952,9 @@ struct Meter: View {
 }
 
 
-// MARK: - Efectos
+// MARK: - Effects
 
-/// Los efectos salen del catálogo compartido con el Mac (`EffectCatalog`).
+/// The effects come from the catalogue shared with the Mac (`EffectCatalog`).
 enum PadEffects {
     static var selectable: [EffectCatalog.Entry] { EffectCatalog.all }
 }
@@ -953,7 +968,8 @@ struct PadFXButton: View {
     var body: some View {
         let fx = state.effects?[track] ?? []
         let active = fx.contains { $0.kind != 0 && $0.amount > 0 && $0.isOn }
-        TouchButton { open = true } label: {
+        // Straight to the 2D surface; the panel only if the track does not have two effects to move.
+        TouchButton { if !model.openXY(track) { open = true } } label: {
             Text("FX").font(.lg(size: 13, weight: .bold)).lgFit()
                 .frame(maxWidth: .infinity).frame(height: 34)
                 .background(active ? Color(hue: PadColor.hue(track), saturation: 0.5, brightness: 0.75) : PadColor.panel)
@@ -961,34 +977,36 @@ struct PadFXButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5))
         }
         .modifier(FXPresentation(open: $open) { PadFXPanel(model: model, track: track) })
-        .onChange(of: model.xySelection.count) { _, n in if n == 2 { open = false } }
         .onAppear {
-            // Pruebas: `-showfx N` abre el panel de la pista N al arrancar, para capturarlo.
+            // Tests: `-showfx N` opens track N's panel at startup, to screenshot it.
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-showfx"), i + 1 < args.count, Int(args[i + 1]) == track + 1 { open = true }
         }
     }
 }
 
-/// iPad: popover junto al botón. iPhone: pantalla completa (un popover no cabe a lo alto
-/// y el Pro Max en horizontal no lo convierte solo en hoja).
+/// iPad: popover next to the button. iPhone: full screen (a popover doesn't fit in height
+/// and the Pro Max in landscape doesn't turn it into a sheet by itself).
 struct FXPresentation<Panel: View>: ViewModifier {
     @Binding var open: Bool
+    var edge = Edge.bottom
     @ViewBuilder let panel: () -> Panel
 
     func body(content: Content) -> some View {
         if Device.isPhone {
             content.fullScreenCover(isPresented: $open, content: panel)
         } else {
-            content.popover(isPresented: $open, arrowEdge: .bottom, content: panel)
+            content.popover(isPresented: $open, arrowEdge: edge, content: panel)
         }
     }
 }
 
-/// Los 3 efectos de una pista: un knob por hueco y, al lado, los efectos para elegir.
+/// A track's 3 effects: one knob per slot and, beside them, the effects to choose.
 struct PadFXPanel: View {
     @ObservedObject var model: PadModel
     let track: Int
+    /// Opened from the 2D surface: closing it is enough to go back there.
+    var onSurface = false
     @Environment(\.dismiss) private var dismiss
     private let compact = Device.isPhone
 
@@ -1004,21 +1022,32 @@ struct PadFXPanel: View {
 
     private var panel: some View {
         let fx = model.state?.effects?[track] ?? []
+        let pad = model.fxPad(track)
         return VStack(alignment: .leading, spacing: compact ? 10 : 18) {
             HStack {
-                Text("Efectos · \(model.state?.tracks[track].name ?? "")").font(.lg(size: 18, weight: .semibold))
+                Text("Effects · \(model.state?.tracks[track].name ?? "")").font(.lg(size: 18, weight: .semibold))
+                Spacer()
+                if !onSurface {
+                    TouchButton(action: openSurface) {
+                        Text("2D surface").font(.lg(size: 16, weight: .semibold))
+                            .padding(.horizontal, 16).frame(height: 36)
+                            .background(pad == nil ? PadColor.panel : PadColor.solo)
+                            .foregroundColor(pad == nil ? PadColor.secondary : .black)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .disabled(pad == nil)
+                }
                 if compact {
-                    Spacer()
                     TouchButton { dismiss() } label: {
-                        Text("Listo").font(.lg(size: 16, weight: .semibold))
+                        Text("Done").font(.lg(size: 16, weight: .semibold))
                             .padding(.horizontal, 16).frame(height: 36).background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                 }
             }
             ForEach(0..<3, id: \.self) { slot in
                 let e = slot < fx.count ? fx[slot] : RemoteState.Effect(kind: 0, amount: 0)
-                let ref = PadModel.FXRef(track: track, slot: slot)
-                let xy = model.xySelection.firstIndex(of: ref)
+                let ref = FXSlotRef(track: track, slot: slot)
+                let axis = pad?.x == ref ? "X" : pad?.y == ref ? "Y" : nil
                 HStack(alignment: .center, spacing: compact ? 10 : 16) {
                     VStack(spacing: compact ? 6 : 8) {
                         TouchButton { model.send(.param(target: "fx/\(track)/\(slot)/on", value: e.isOn ? 0 : 1)) } label: {
@@ -1028,19 +1057,20 @@ struct PadFXPanel: View {
                                 .foregroundColor(e.isOn ? .black : PadColor.secondary)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
-                        TouchButton { model.toggleXY(ref) } label: {
-                            Text(xy.map { $0 == 0 ? "X" : "Y" } ?? "2D").font(.lg(size: 13, weight: .heavy))
+                        TouchButton { pick(ref, in: pad) } label: {
+                            Text(axis ?? "2D").font(.lg(size: 13, weight: .heavy))
                                 .frame(width: 44, height: compact ? 30 : 34)
-                                .background(xy != nil ? PadColor.solo : PadColor.panel)
-                                .foregroundColor(xy != nil ? .black : PadColor.secondary)
+                                .background(axis != nil ? PadColor.solo : PadColor.panel)
+                                .foregroundColor(axis != nil ? .black : PadColor.secondary)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
+                        .disabled(pad == nil || e.kind == 0)
                     }
                     PadKnob(value: e.amount, hue: EffectCatalog.hue(e.kind), enabled: e.kind != 0 && e.isOn) {
                         model.send(.param(target: "fx/\(track)/\(slot)/amount", value: $0))
                     }
                     .frame(width: compact ? 62 : 72, height: compact ? 62 : 72)
-                    // 15 efectos: rejilla de 5 columnas, y "—" al lado.
+                    // 15 effects: a 5-column grid, and "—" beside it.
                     let options = PadEffects.selectable
                     VStack(alignment: .leading, spacing: compact ? 4 : 6) {
                         ForEach(0..<((options.count + 4) / 5), id: \.self) { row in
@@ -1058,7 +1088,7 @@ struct PadFXPanel: View {
                     }
                 }
             }
-            Text("Arrastra el knob arriba o abajo; toca el número para dejarlo a cero. ⏻ enciende o apaga el efecto; 2D lo lleva al Pad 2D (con dos elegidos, sale el pad).")
+            Text("Drag a knob up or down; tap its number for zero. ⏻ turns the effect on or off. X and Y are the two on the 2D surface: tap 2D to put that effect on it, or X or Y to swap them.")
                 .font(.lg(size: 12))
                 .foregroundColor(PadColor.secondary)
         }
@@ -1066,6 +1096,18 @@ struct PadFXPanel: View {
         .foregroundColor(PadColor.text)
         .background(PadColor.background)
             }
+
+    /// An effect on the surface: tapping it swaps X and Y. One that is not: it takes the place of Y.
+    private func pick(_ ref: FXSlotRef, in pad: FXPad?) {
+        guard let pad else { return }
+        model.setFXPad(track, pad.x == ref || pad.y == ref ? FXPad(x: pad.y, y: pad.x) : pad.setting(ref, onX: false))
+    }
+
+    /// First the panel goes (on the iPhone it is full screen and takes longer), then the surface comes.
+    private func openSurface() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + (compact ? 0.6 : 0.35)) { _ = model.openXY(track) }
+    }
 
     private func chip(_ title: String, selected: Bool, hue: Double?, action: @escaping () -> Void) -> some View {
         TouchButton(action: action) {
@@ -1080,42 +1122,34 @@ struct PadFXPanel: View {
     }
 }
 
-/// Pad 2D: el efecto X con el dedo en horizontal y el Y en vertical, a la vez.
+/// 2D surface: the X effect with the finger across and the Y effect with the finger up and down, at once.
 struct XYPadView: View {
     @ObservedObject var model: PadModel
     @State private var local: CGPoint?
     @State private var lastSent = Date.distantPast
+    @State private var panel = false
 
     var body: some View {
-        let refs = model.xySelection
-        let fx = model.state?.effects
-        let value = { (r: PadModel.FXRef) -> RemoteState.Effect in
-            fx.flatMap { r.track < $0.count && r.slot < $0[r.track].count ? $0[r.track][r.slot] : nil } ?? .init(kind: 0, amount: 0)
-        }
+        let track = model.xyTrack
+        // nil if an effect was removed in the panel: the surface waits until there are two again.
+        let pad = model.fxPad(track)
+        let refs = pad.map { [$0.x, $0.y] } ?? []
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
-                TouchButton { model.closeXY() } label: {
-                    Label("Volver", systemImage: "chevron.left").font(.lg(size: 17, weight: .semibold))
+            HStack(spacing: Device.isPhone ? 8 : 16) {
+                TouchButton { model.showXY = false } label: {
+                    Label("Back", systemImage: "chevron.left").font(.lg(size: 17, weight: .semibold)).lgFit()
                         .padding(.horizontal, 14).frame(height: 44).background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                ForEach(Array(refs.enumerated()), id: \.offset) { i, r in
-                    let e = value(r)
-                    TouchButton { model.send(.param(target: "fx/\(r.track)/\(r.slot)/on", value: e.isOn ? 0 : 1)) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "power")
-                            Text("\(i == 0 ? "X" : "Y") · \(model.state?.tracks[r.track].name ?? "") · \(EffectCatalog.title(e.kind)) \(Int((e.amount * 100).rounded()))%")
-                        }
-                        .font(.lg(size: 15, weight: .semibold))
-                        .padding(.horizontal, 12).frame(height: 44)
-                        .background(e.isOn ? Color(hue: EffectCatalog.hue(e.kind), saturation: 0.5, brightness: 0.8) : PadColor.panel)
-                        .foregroundColor(e.isOn ? .black : PadColor.secondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
+                ForEach(Array(refs.enumerated()), id: \.offset) { i, r in axis(r, onX: i == 0, pad: pad, track: track) }
+                Spacer(minLength: 0)
+                TouchButton { panel = true } label: {
+                    Label("Effects", systemImage: "slider.horizontal.3").font(.lg(size: 17, weight: .semibold)).lgFit()
+                        .padding(.horizontal, 14).frame(height: 44).background(PadColor.panel).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                Spacer()
+                .modifier(FXPresentation(open: $panel, edge: .top) { PadFXPanel(model: model, track: track, onSurface: true) })
             }
             GeometryReader { geo in
-                // El punto (44 de diámetro) no se sale por los bordes: recorrido 22 puntos hacia dentro.
+                // The dot (44 in diameter) doesn't go over the edges: travel inset by 22 points.
                 let inset: CGFloat = 22
                 let size = CGSize(width: geo.size.width - 2 * inset, height: geo.size.height - 2 * inset)
                 let x = local?.x ?? CGFloat(refs.first.map { value($0).amount } ?? 0)
@@ -1135,8 +1169,12 @@ struct XYPadView: View {
                         p.move(to: CGPoint(x: 0, y: (1 - y) * size.height)); p.addLine(to: CGPoint(x: size.width, y: (1 - y) * size.height))
                     }
                     .stroke(PadColor.solo.opacity(0.35), lineWidth: 1.5)
+                    if refs.isEmpty {
+                        Text("Choose at least two effects in Effects").font(.lg(size: 17)).foregroundColor(PadColor.secondary)
+                    }
                     Circle().fill(PadColor.solo)
                         .frame(width: 44, height: 44)
+                        .opacity(refs.isEmpty ? 0 : 1)
                         .position(x: x * size.width, y: (1 - y) * size.height)
                 }
                 .frame(width: size.width, height: size.height)
@@ -1157,19 +1195,65 @@ struct XYPadView: View {
                     })
             }
         }
-        .padding(24)
+        .padding(Device.isPhone ? 12 : 24)
         .foregroundColor(PadColor.text)
         .background(PadColor.background.ignoresSafeArea())
                 .statusBarHidden()
     }
 
-    private func send(_ p: CGPoint, _ refs: [PadModel.FXRef]) {
+    private func value(_ r: FXSlotRef) -> RemoteState.Effect {
+        model.state?.effects.flatMap { r.track < $0.count && r.slot < $0[r.track].count ? $0[r.track][r.slot] : nil } ?? .init(kind: 0, amount: 0)
+    }
+
+    /// One axis: ⏻ and, next to it, the effect it moves. Tapping the name lists the others.
+    private func axis(_ r: FXSlotRef, onX: Bool, pad: FXPad?, track: Int) -> some View {
+        let e = value(r)
+        let color = e.isOn ? Color(hue: EffectCatalog.hue(e.kind), saturation: 0.5, brightness: 0.8) : PadColor.panel
+        return HStack(spacing: 2) {
+            TouchButton { model.send(.param(target: "fx/\(r.track)/\(r.slot)/on", value: e.isOn ? 0 : 1)) } label: {
+                Image(systemName: "power").font(.lgIcon(size: 15, weight: .semibold)).frame(width: 44, height: 44).background(color)
+            }
+            Menu {
+                choices(track, onX: onX, pad: pad, current: r)
+                Menu("Other tracks") {
+                    ForEach((0..<8).filter { $0 != track }, id: \.self) { t in
+                        Menu(name(t)) { choices(t, onX: onX, pad: pad, current: r) }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("\(onX ? "X" : "Y") · \(name(r.track)) · \(EffectCatalog.title(e.kind)) \(Int((e.amount * 100).rounded()))%").lgFit()
+                    Image(systemName: "chevron.down").font(.lgIcon(size: 11, weight: .bold))
+                }
+                .font(.lg(size: 15, weight: .semibold))
+                .padding(.horizontal, 12).frame(height: 44).background(color)
+            }
+        }
+        .foregroundColor(e.isOn ? .black : PadColor.secondary)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder private func choices(_ t: Int, onX: Bool, pad: FXPad?, current: FXSlotRef) -> some View {
+        ForEach((0..<3).map { FXSlotRef(track: t, slot: $0) }.filter { value($0).kind != 0 }, id: \.self) { r in
+            Button {
+                if let pad { model.setFXPad(model.xyTrack, pad.setting(r, onX: onX)) }
+            } label: {
+                if r == current { Label(EffectCatalog.title(value(r).kind), systemImage: "checkmark") } else { Text(EffectCatalog.title(value(r).kind)) }
+            }
+        }
+    }
+
+    private func name(_ t: Int) -> String {
+        model.state.flatMap { $0.tracks.indices.contains(t) ? $0.tracks[t].name : nil } ?? "\(t + 1)"
+    }
+
+    private func send(_ p: CGPoint, _ refs: [FXSlotRef]) {
         if let a = refs.first { model.send(.param(target: "fx/\(a.track)/\(a.slot)/amount", value: Double(p.x))) }
         if refs.count > 1 { model.send(.param(target: "fx/\(refs[1].track)/\(refs[1].slot)/amount", value: Double(p.y))) }
     }
 }
 
-/// Knob relativo: arrastrar arriba/abajo (200 puntos = de 0 a 1). Sigue al dedo al momento.
+/// Relative knob: drag up/down (200 points = from 0 to 1). Follows the finger instantly.
 struct PadKnob: View {
     let value: Double
     let hue: Double
